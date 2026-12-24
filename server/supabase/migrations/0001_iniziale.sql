@@ -6,7 +6,7 @@ create table public.piani (
   piano text primary key,
   secondi_giorno integer not null check (secondi_giorno > 0)
 );
--- Metrica provvisoria: secondi di capacità al giorno. Plus = 5 volte Pro. Da approvare.
+-- Metrica: secondi di capacità al giorno. Plus = 5 volte Pro. Approvata da Gian il 24/12/2026.
 insert into public.piani values ('free', 7200), ('pro', 18000), ('plus', 90000);
 
 create table public.profili (

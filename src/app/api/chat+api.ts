@@ -1,7 +1,7 @@
 import { ErroreApi, autentica, correggiUso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
 
-/** Metrica provvisoria: ogni messaggio scritto vale 30 secondi di capacità. */
+/** Metrica approvata da Gian il 24/12/2026: ogni messaggio scritto vale 30 secondi di capacità. */
 const SECONDI_MESSAGGIO = 30;
 
 function valida(v: any): Messaggio[] {
