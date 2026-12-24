@@ -1,0 +1,36 @@
+# Avvio solo manuale. Usa il piano gratuito di EAS Hosting.
+name: Pubblica web
+on:
+  workflow_dispatch:
+    inputs:
+      sottodominio:
+        description: Solo la prima volta, es. gian-ai
+        required: false
+      produzione:
+        description: Pubblica all'indirizzo definitivo (altrimenti anteprima)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  pubblica:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      SOTTODOMINIO: ${{ inputs.sottodominio }}
+      PRODUZIONE: ${{ inputs.produzione }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npx --yes eas-cli@28.5.0 env:exec production "npx expo export --platform web" --non-interactive
+      - run: |
+          opzioni=(--environment production --non-interactive)
+          [ -n "$SOTTODOMINIO" ] && opzioni+=(--dev-domain "$SOTTODOMINIO")
+          [ "$PRODUZIONE" = true ] && opzioni+=(--prod)
+          npx --yes eas-cli@28.5.0 deploy "${opzioni[@]}"

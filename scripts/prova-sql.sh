@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Prova lo schema su un PostgreSQL temporaneo: isolamento fra utenti, permessi, contatori atomici.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1)
+D=$(mktemp -d); PORTA=54329
+come() { if [ "$(id -u)" = 0 ]; then runuser -u postgres -- "$@"; else "$@"; fi; }
+[ "$(id -u)" = 0 ] && chown postgres "$D"
+trap 'come "$BIN/pg_ctl" -D "$D/db" -m immediate stop >/dev/null 2>&1; rm -rf "$D"' EXIT
+come "$BIN/initdb" -D "$D/db" -A trust -U postgres >/dev/null
+come "$BIN/pg_ctl" -D "$D/db" -o "-p $PORTA -k $D -c listen_addresses=" -l "$D/log" -w start >/dev/null
+P=(psql -h "$D" -p "$PORTA" -U postgres -v ON_ERROR_STOP=1 -qAt)
+chmod 755 "$D"
+"${P[@]}" <<'SQL'
+create role anon; create role authenticated; create role service_role bypassrls;
+create schema auth; grant usage on schema auth, public to anon, authenticated, service_role;
+create table auth.users (id uuid primary key, email text);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
+-- come Supabase: privilegi predefiniti larghi, che la migrazione deve togliere
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+SQL
+"${P[@]}" -f server/supabase/migrations/0001_iniziale.sql
+A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
+"${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
+n=0
+uguale() { if [ "$2" = "$3" ]; then n=$((n+1)); echo "ok  $1"; else echo "NO  $1: atteso '$3', ottenuto '$2'"; exit 1; fi; }
+utente() { "${P[@]}" -c "set role authenticated; set request.uid='$1'; $2" 2>&1; }
+rifiutato() { local r; r=$(utente "$2" "$3" || true); uguale "$1" "$(grep -cE 'permission denied|row-level security|foreign key' <<<"$r" || true)" 1; }
+
+uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 2
+C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
+utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
+uguale "A legge il proprio messaggio" "$(utente $A 'select count(*) from messaggi')" 1
+uguale "B non vede le chat di A" "$(utente $B 'select count(*) from conversazioni')" 0
+uguale "B non vede i messaggi di A" "$(utente $B 'select count(*) from messaggi')" 0
+rifiutato "B non scrive nella chat di A" $B "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','x')"
+rifiutato "B non scrive a nome di A" $B "insert into conversazioni (utente,titolo) values ('$A','x')"
+rifiutato "nessuno cambia il proprio piano" $A "update profili set piano='plus'"
+rifiutato "nessuno azzera il proprio uso" $A "update uso_giornaliero set secondi=0"
+rifiutato "il client non prenota uso" $A "select prenota_uso('$A',1)"
+rifiutato "il client non si rimborsa" $A "select correggi_uso('$A',-999)"
+rifiutato "il client non mette in pausa i modelli" $A "select pausa_modello('groq-120b',999)"
+rifiutato "il client non legge le impostazioni" $A "select * from impostazioni"
+uguale "un anonimo non legge nulla" "$( ("${P[@]}" -c 'set role anon; select * from profili' 2>&1 || true) | grep -c 'permission denied')" 1
+
+srv() { "${P[@]}" -c "set role service_role; $1"; }
+uguale "uso entro il limite" "$(srv "select prenota_uso('$A',7000)")" ok
+uguale "uso oltre le 2 ore" "$(srv "select prenota_uso('$A',201)")" limite_giorno
+srv "select correggi_uso('$A',-7000)" >/dev/null
+uguale "rimborso" "$(srv "select secondi from uso_giornaliero where utente='$A'")" 0
+"${P[@]}" -c 'update impostazioni set max_richieste_minuto_utente=1000' 
+# 60 richieste in parallelo su un modello con limite 10: ne passano esattamente 10
+"${P[@]}" -c "select pg_sleep(case when extract(second from now())>45 then 61-extract(second from now()) else 0 end)" >/dev/null
+seq 60 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_modello('m',10,100)" > "$D/esiti"
+uguale "limite per minuto esatto in concorrenza" "$(grep -c '^t$' "$D/esiti")" 10
+seq 60 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_uso('$B',300)" > "$D/esiti2"
+uguale "2 ore esatte in concorrenza" "$(grep -c '^ok$' "$D/esiti2")" 24
+srv "select pausa_modello('p',600)" >/dev/null; srv "select pausa_modello('p',5)" >/dev/null
+uguale "modello in pausa" "$(srv "select prenota_modello('p',10,100)")" f
+uguale "una pausa breve non accorcia la lunga" "$(srv "select pausa_fino > now()+interval '500 s' from uso_modelli where modello='p'")" t
+"${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
+uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
+"${P[@]}" -c 'update impostazioni set attivo=false'
+uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
+"${P[@]}" -c "delete from auth.users where id='$A'"
+uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
+echo "$n controlli superati"

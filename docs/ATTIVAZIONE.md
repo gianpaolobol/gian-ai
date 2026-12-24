@@ -1,0 +1,45 @@
+# Attivazione [Claude] — 2026-12-24
+
+Tutto con piani gratuiti. Non inserire mai una carta di pagamento.
+
+## 1. Supabase
+1. Crea un progetto gratuito su supabase.com, regione UE.
+2. **SQL Editor** → incolla `server/supabase/migrations/0001_iniziale.sql` → Run. Una volta sola.
+3. **Authentication → SMTP**: imposta un SMTP proprio. Il servizio incluso manda 2 email all'ora e solo ai membri del progetto. Con Gmail: `smtp.gmail.com`, porta 465, il tuo indirizzo e una *password per le app* di Google.
+4. **Authentication → Email templates**: in *Confirm sign up* e in *Magic link or OTP* scrivi `Il tuo codice Gian AI è {{ .Token }}`. Nei progetti nuovi si può fare solo dopo il punto 3.
+5. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
+
+## 2. Variabili su Expo (ambiente `production`)
+Le quattro chiavi già inserite devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting.
+
+| Nome | Valore |
+|---|---|
+| `FORNITORI_GRATUITI_VERIFICATI` | i fornitori di cui hai controllato che la fatturazione sia **spenta**, es. `groq,gemini,openrouter,mistral` |
+| `PROPRIETARIO_EMAIL` | la tua email di accesso |
+| `EMAIL_AUTORIZZATE` | facoltativa: chi altro può entrare durante la prova |
+| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
+| `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
+| `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
+
+Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits a zero; Mistral → Admin → piano gratuito.
+
+## 3. Pubblicazione web
+Su GitHub, *Settings → Secrets and variables → Actions*: segreto `EXPO_TOKEN` (expo.dev → Access tokens) e variabile `EAS_PROJECT_ID` (pagina del progetto Expo). Poi *Actions → Pubblica web → Run workflow*. La prima volta indica un sottodominio, es. `gian-ai`. Funziona solo dopo l'unione della PR in `main`.
+
+## 4. Collaudo
+Entra con l'email del proprietario → Impostazioni → **Prova i fornitori**.
+
+## 5. Voce sul Gigabyte
+1. Installa Git, Python 3.11 e ffmpeg. Clona il repository.
+2. In PowerShell, da `server\voce`: `powershell -ExecutionPolicy Bypass -File installa.ps1`
+3. `.\.venv\Scripts\python prepara.py profilo "C:\percorso\Nuova registrazione 3.m4a"`
+4. `.\.venv\Scripts\python prepara.py prova` e ascolta `dati\prova.wav`.
+5. Avvio: imposta `VOCE_TOKEN` (almeno 32 caratteri casuali) ed esegui `.\.venv\Scripts\python servizio.py`.
+6. Per usarla fuori casa: Tailscale Funnel sulla porta 8765, poi su Expo `VOCE_URL` (indirizzo https) e lo stesso `VOCE_TOKEN` (*Sensitive*).
+
+Revoca: `prepara.py elimina` cancella il profilo; senza profilo la voce non può più essere generata.
+
+## Emergenza
+Ferma tutta l'AI all'istante, da Supabase → SQL Editor: `update impostazioni set attivo = false;`
+
+Dopo ogni modifica alle variabili Expo bisogna ripubblicare.

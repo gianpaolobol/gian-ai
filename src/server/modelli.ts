@@ -1,0 +1,64 @@
+/**
+ * Elenco chiuso dei modelli gratuiti. Nessun modello fuori da qui può essere chiamato.
+ * Per cambiare fornitore o modello si modifica solo questo file.
+ *
+ * Limiti verificati il 24/12/2026:
+ * - Groq: 10 richieste/minuto e 100/giorno per modello (console.groq.com/docs/rate-limits)
+ * - OpenRouter gratuito: 20/minuto, 50/giorno in tutto (openrouter.ai/docs/api/reference/limits)
+ * - Gemini e Mistral non pubblicano un numero fisso: valori prudenziali, da allineare
+ *   alla pagina dei limiti dell'account.
+ */
+export type NomeFornitore = 'groq' | 'gemini' | 'openrouter' | 'mistral';
+export type Attitudine = 'ragionamento' | 'codice' | 'veloce' | 'scrittura';
+
+export type Fornitore = {
+  nome: string;
+  base: string;
+  chiave: string;
+  /** I messaggi possono essere usati per addestrare: serve il consenso dell'utente. */
+  usaDati: boolean;
+  /** Utilizzabile solo dall'account del proprietario. */
+  soloProprietario: boolean;
+};
+
+export type Modello = {
+  id: string;
+  fornitore: NomeFornitore;
+  modello: string;
+  etichetta: string;
+  attitudini: Attitudine[];
+  minuto: number;
+  giorno: number;
+  parametri?: Record<string, unknown>;
+};
+
+export const FORNITORI: Record<NomeFornitore, Fornitore> = {
+  groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
+  openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_API_KEY', usaDati: false, soloProprietario: false },
+  mistral: { nome: 'Mistral', base: 'https://api.mistral.ai/v1', chiave: 'MISTRAL_API_KEY', usaDati: true, soloProprietario: false },
+  // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
+  gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
+};
+
+export const MODELLI: Modello[] = [
+  { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
+  { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' } },
+  { id: 'groq-20b', fornitore: 'groq', modello: 'openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
+  { id: 'gemini-flash', fornitore: 'gemini', modello: 'gemini-3.8-flash', etichetta: 'Gemini 3.8 Flash', attitudini: ['ragionamento', 'scrittura', 'codice'], minuto: 5, giorno: 20 },
+  { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
+  { id: 'mistral-small', fornitore: 'mistral', modello: 'mistral-small-latest', etichetta: 'Mistral Small', attitudini: ['scrittura', 'veloce'], minuto: 20, giorno: 100 },
+  { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: { provider: { data_collection: 'deny' } } },
+];
+
+export const TRASCRIZIONE = { id: 'groq-whisper', modello: 'whisper-large-v3-turbo', minuto: 10, giorno: 100 };
+
+/** Seconda barriera, indipendente dall'elenco: OpenRouter solo in forma gratuita. */
+export function gratuito(m: Modello): boolean {
+  return m.fornitore !== 'openrouter' || m.modello === 'openrouter/free' || m.modello.endsWith(':free');
+}
+
+/** Un fornitore è attivo solo con la chiave E con l'account dichiarato gratuito dal proprietario. */
+export function fornitoreAttivo(n: NomeFornitore, env: Record<string, string | undefined> = process.env): boolean {
+  const verificati = (env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',').map((s) => s.trim().toLowerCase());
+  return Boolean(env[FORNITORI[n].chiave]) && verificati.includes(n);
+}

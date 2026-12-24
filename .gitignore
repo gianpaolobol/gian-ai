@@ -1,0 +1,22 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+.env
+.env.*
+!.env.example
+ios/
+android/
+# Voce: campione, profilo e modelli non entrano mai nel repository
+*.wav
+*.m4a
+*.mp3
+*.webm
+*.pth
+*.pt
+*.onnx
+server/voce/dati/
+server/voce/modelli/
+server/voce/OpenVoice/
+__pycache__/
+.venv/

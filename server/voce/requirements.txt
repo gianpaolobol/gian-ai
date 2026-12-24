@@ -1,0 +1,17 @@
+# Provato con Python 3.11. Le versioni di OpenVoice sono del 2023: qui se ne usa solo il convertitore,
+# che funziona con le versioni qui sotto. ATTENZIONE: torch 2.16 non va bene (ha tolto torch.jit.script).
+torch==2.9.1
+fastapi
+uvicorn
+numpy<2.3
+soundfile
+librosa==0.11.0
+wavmark==0.0.3
+eng_to_ipa
+inflect
+unidecode
+pypinyin
+cn2an
+jieba
+kokoro==0.9.4
+huggingface_hub

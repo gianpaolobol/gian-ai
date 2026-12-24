@@ -1,0 +1,109 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Switch, View } from 'react-native';
+import { Avviso, Bottone, Testo } from '@/components/Base';
+import { Pagina, Sezione } from '@/components/Pagina';
+import { chiama } from '@/lib/api';
+import { useStato } from '@/lib/stato';
+import { supabase } from '@/lib/supabase';
+import { colori } from '@/lib/tema';
+
+const NOMI: Record<string, string> = { free: 'Free', pro: 'Pro', plus: 'Plus' };
+type Esito = { fornitore: string; esito: string; modello?: string; ms?: number };
+
+const durata = (sec: number) => `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`;
+
+function Interruttore({ titolo, nota, valore, onChange }: { titolo: string; nota: string; valore: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+      <View style={{ flex: 1, gap: 2 }}><Testo>{titolo}</Testo><Testo tipo="nota">{nota}</Testo></View>
+      <Switch aria-label={titolo} value={valore} onValueChange={onChange} trackColor={{ true: colori.fucsia, false: colori.bordo }} thumbColor={colori.testo} />
+    </View>
+  );
+}
+
+export default function Impostazioni() {
+  const router = useRouter();
+  const { sessione, preferenze, imposta, account } = useStato();
+  const [uso, setUso] = useState<{ piano: string; usati: number; massimo: number } | null>(null);
+  const [errore, setErrore] = useState('');
+  const [conferma, setConferma] = useState(false);
+  const [attesa, setAttesa] = useState<'elimina' | 'collaudo' | null>(null);
+  const [esiti, setEsiti] = useState<Esito[] | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const db = supabase();
+      const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
+      const [p, u] = await Promise.all([
+        db.from('profili').select('piano,piani(secondi_giorno)').single(),
+        db.from('uso_giornaliero').select('secondi').eq('giorno', oggi).maybeSingle(),
+      ]);
+      if (!p.data) throw new Error();
+      const piano = p.data as unknown as { piano: string; piani: { secondi_giorno: number } };
+      setUso({ piano: piano.piano, usati: u.data?.secondi ?? 0, massimo: piano.piani.secondi_giorno });
+    })().catch(() => setErrore('Non riesco a leggere l’uso di oggi.'));
+  }, []);
+
+  const elimina = async () => {
+    setAttesa('elimina'); setErrore('');
+    try { await chiama('account', { method: 'DELETE' }); await supabase().auth.signOut({ scope: 'local' }); }
+    catch (e) { setErrore(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
+  };
+  const collauda = async () => {
+    setAttesa('collaudo'); setErrore('');
+    try { setEsiti((await (await chiama('diagnosi')).json()).fornitori); }
+    catch (e) { setErrore(e instanceof Error ? e.message : 'Collaudo non riuscito.'); }
+    setAttesa(null);
+  };
+
+  return (
+    <Pagina titolo="Impostazioni" indietro="/chat">
+      {errore ? <Avviso>{errore}</Avviso> : null}
+      <Sezione titolo="Uso di oggi">
+        {uso ? (
+          <>
+            <Testo>{durata(uso.usati)} su {durata(uso.massimo)} · piano {NOMI[uso.piano]}</Testo>
+            <View role="progressbar" aria-label="Uso di oggi" aria-valuenow={Math.round((uso.usati / uso.massimo) * 100)} style={{ height: 6, borderRadius: 3, backgroundColor: colori.bordo }}>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: colori.fucsia, width: `${Math.min(100, (uso.usati / uso.massimo) * 100)}%` }} />
+            </View>
+          </>
+        ) : null}
+        <Bottone testo="Vedi i piani" variante="linea" onPress={() => router.push('/abbonamenti')} />
+      </Sezione>
+      <Sezione titolo="Privacy">
+        <Interruttore titolo="Usa anche i modelli che imparano dai messaggi" nota="Se è spento, le domande vanno solo ai fornitori che non le usano per addestrare."
+          valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
+      </Sezione>
+      {account?.vocePersonale ? (
+        <Sezione titolo="Voce">
+          <Interruttore titolo="Rispondi con la mia voce" nota="Quando il computer di casa è spento, uso quella del dispositivo."
+            valore={preferenze.vocePersonale} onChange={(v) => imposta({ vocePersonale: v })} />
+        </Sezione>
+      ) : null}
+      {account?.proprietario ? (
+        <Sezione titolo="Collaudo dei fornitori">
+          <Testo tipo="nota">Fa una domanda vera a ogni fornitore attivo. Usa una richiesta gratuita per ciascuno.</Testo>
+          {esiti?.map((e) => (
+            <View key={e.fornitore} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <Testo>{e.fornitore}</Testo>
+              <Testo style={{ color: e.esito === 'funziona' ? colori.azzurro : colori.tenue, flexShrink: 1, textAlign: 'right' }}>{e.esito}{e.ms ? ` in ${(e.ms / 1000).toFixed(1)} s` : ''}</Testo>
+            </View>
+          ))}
+          <Bottone testo="Prova i fornitori" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} />
+        </Sezione>
+      ) : null}
+      <Sezione titolo="Account">
+        <Testo>{sessione?.user.email}</Testo>
+        <Bottone testo="Esci" variante="linea" onPress={() => supabase().auth.signOut({ scope: 'local' })} />
+        {conferma ? (
+          <>
+            <Testo>Account, chat e contatori verranno cancellati per sempre.</Testo>
+            <Bottone testo="Elimina definitivamente" variante="pericolo" onPress={elimina} attesa={attesa === 'elimina'} />
+            <Bottone testo="Annulla" variante="testo" onPress={() => setConferma(false)} />
+          </>
+        ) : <Bottone testo="Elimina account" variante="testo" onPress={() => setConferma(true)} />}
+      </Sezione>
+    </Pagina>
+  );
+}

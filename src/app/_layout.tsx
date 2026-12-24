@@ -1,0 +1,51 @@
+import { InstrumentSans_400Regular } from '@expo-google-fonts/instrument-sans/400Regular';
+import { InstrumentSans_600SemiBold } from '@expo-google-fonts/instrument-sans/600SemiBold';
+import { Syne_700Bold } from '@expo-google-fonts/syne/700Bold';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import Head from 'expo-router/head';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { FornitoreStato, useStato } from '@/lib/stato';
+import { colori } from '@/lib/tema';
+
+/** Il navigatore resta montato anche mentre si legge la sessione: così l'indirizzo richiesto non va perso. */
+function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
+  const { pronto, sessione, preferenze } = useStato();
+  const visibile = pronto && caratteriPronti;
+  const dentro = Boolean(sessione);
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colori.nero }, animation: 'fade' }}
+      screenLayout={({ children }) => (visibile ? children : <View style={{ flex: 1, backgroundColor: colori.nero }} />)}>
+      <Stack.Screen name="index" />
+      <Stack.Protected guard={!pronto || (!dentro && !preferenze.benvenuto)}><Stack.Screen name="benvenuto" /></Stack.Protected>
+      <Stack.Protected guard={!pronto || !dentro}><Stack.Screen name="accesso" /></Stack.Protected>
+      <Stack.Protected guard={!pronto || dentro}>
+        <Stack.Screen name="chat" />
+        <Stack.Screen name="voce" />
+        <Stack.Screen name="impostazioni" />
+        <Stack.Screen name="abbonamenti" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function Radice() {
+  const [caricati, errore] = useFonts({ Syne_700Bold, InstrumentSans_400Regular, InstrumentSans_600SemiBold });
+  useEffect(() => { if (Platform.OS === 'web') document.documentElement.lang = 'it'; }, []);
+  return (
+    <SafeAreaProvider style={{ backgroundColor: colori.nero }}>
+      {Platform.OS === 'web' ? (
+        <Head>
+          <title>Gian AI</title>
+          <meta name="theme-color" content={colori.nero} />
+          <style>{'html,body{background:#000;color-scheme:dark}:focus-visible{outline:2px solid #82EAFF;outline-offset:2px}'}</style>
+        </Head>
+      ) : null}
+      <StatusBar style="light" />
+      <FornitoreStato><Rotte caratteriPronti={Boolean(caricati || errore)} /></FornitoreStato>
+    </SafeAreaProvider>
+  );
+}
