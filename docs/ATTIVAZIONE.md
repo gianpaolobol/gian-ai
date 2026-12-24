@@ -3,6 +3,8 @@
 Tutto con piani gratuiti. Non inserire mai una carta di pagamento.
 
 ## 1. Supabase
+I punti 1 e 2 sono fatti dal 24/12/2026: progetto `gian-ai`, `https://mjulvraybftmwihfgqzr.supabase.co`. Non rieseguire lo schema.
+
 1. Crea un progetto gratuito su supabase.com, regione UE.
 2. **SQL Editor** → incolla `server/supabase/migrations/0001_iniziale.sql` → Run. Una volta sola.
 3. **Authentication → SMTP**: imposta un SMTP proprio. Il servizio incluso manda 2 email all'ora e solo ai membri del progetto. Con Gmail: `smtp.gmail.com`, porta 465, il tuo indirizzo e una *password per le app* di Google.
@@ -20,6 +22,8 @@ Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROU
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
+
+Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini non controllato. La variabile si imposta dopo la revisione indipendente.
 
 Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati; Mistral → Admin → piano gratuito.
 
