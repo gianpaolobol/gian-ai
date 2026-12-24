@@ -1,21 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
-import { MODELLI, gratuito, type Modello } from '@/server/modelli';
-import { Esaurito, attesaDa, classifica, disponibili, ordina, rispondi, taglia, type Quote } from '@/server/orchestratore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { azzeraControlli } from '@/server/costi';
+import { MODELLI, fornitoreAttivo, gratuito, type Modello } from '@/server/modelli';
+import { Esaurito, attesaDa, classifica, disponibili, ordina, rispondi, taglia, type Pause, type Quote } from '@/server/orchestratore';
 
 vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+beforeEach(azzeraControlli);
+const oggi = new Date().toISOString().slice(0, 10);
+const verificati = (...n: string[]) => n.map((x) => `${x}:${oggi}`).join(',');
 const env = {
-  GROQ_API_KEY: 'g', GEMINI_API_KEY: 'x', OPENROUTER_API_KEY: 'o', MISTRAL_API_KEY: 'm',
-  FORNITORI_GRATUITI_VERIFICATI: 'groq, gemini,openrouter,mistral',
+  GROQ_API_KEY: 'g', GEMINI_API_KEY: 'x', OPENROUTER_APIKEY: 'o', MISTRAL_API_KEY: 'm',
+  FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'gemini', 'openrouter', 'mistral'),
 };
 const domanda = [{ ruolo: 'user' as const, testo: 'ciao' }];
 const ok = (testo: string, extra = {}, headers = {}) => Response.json({ choices: [{ message: { content: testo } }], ...extra }, { headers });
 
-function banco(risposte: (modello: string) => Response | Promise<Response>) {
+function banco(risposte: (modello: string) => Response | Promise<Response>, conto: () => Response = () => Response.json({ data: { is_free_tier: true } })) {
   const chiamate: { modello: string; url: string; corpo: any }[] = [];
   const pause = new Map<string, number>();
-  const quote: Quote = { prenota: async (id) => !pause.has(id), pausa: async (id, s) => { pause.set(id, s); } };
+  const registra = (nuove: Pause) => Object.entries(nuove).forEach(([k, v]) => pause.set(k, v));
+  const quote: Quote = { 
+    prenota: async (candidati, nuove) => {
+      registra(nuove);
+      return candidati.find((c) => !pause.has(c.id) && !pause.has(`fornitore:${c.fornitore}`))?.id ?? null;
+    },
+    pausa: async (nuove) => registra(nuove),
+  };
   const finta = (async (url: string, init: RequestInit) => {
+    if (url.endsWith('/key')) return conto();
     const corpo = JSON.parse(String(init.body));
     chiamate.push({ modello: corpo.model, url, corpo });
     return risposte(corpo.model);
@@ -33,17 +45,41 @@ describe('costo zero', () => {
   it('una chiave senza conferma dell’account gratuito non basta', () => {
     const o = { proprietario: true, consensoDati: true };
     expect(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: '' } })).toEqual([]);
-    expect(new Set(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: 'groq' } }).map((m) => m.fornitore))).toEqual(new Set(['groq']));
+    expect(new Set(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: verificati('groq') } }).map((m) => m.fornitore))).toEqual(new Set(['groq']));
   });
-  it('blocca OpenRouter se compare un costo', async () => {
+  it('una verifica assente, scaduta, futura o non valida spegne il fornitore', () => {
+    const con = (v: string) => fornitoreAttivo('groq', { ...env, FORNITORI_GRATUITI_VERIFICATI: v });
+    const giorno = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+    expect(con(`groq:${giorno(-29)}`)).toBe(true);
+    for (const v of ['', 'groq', 'groq:', 'groq:ieri', `groq:${giorno(-32)}`, `groq:${giorno(3)}`, `mistral:${oggi}`]) expect(con(v), v).toBe(false);
+  });
+  it('fornitore non verificato: zero chiamate', async () => {
+    const b = banco(() => ok('x'));
+    await expect(b.vai({ env: { ...env, FORNITORI_GRATUITI_VERIFICATI: '' } })).rejects.toBeInstanceOf(Esaurito);
+    expect(b.chiamate).toHaveLength(0);
+  });
+  it('OpenRouter non parte se il conto ha acquistato crediti o non risponde', async () => {
+    const solo = { env: { ...env, FORNITORI_GRATUITI_VERIFICATI: verificati('openrouter') } };
+    for (const conto of [() => Response.json({ data: { is_free_tier: false } }), () => Response.json({}), () => new Response('', { status: 500 }), () => { throw new Error('rete'); }]) {
+      const b = banco(() => ok('x'), conto);
+      await expect(b.vai(solo)).rejects.toBeInstanceOf(Esaurito);
+      expect(b.chiamate).toHaveLength(0);
+    }
+  });
+  it('se compare un costo scarta la risposta e blocca il fornitore', async () => {
     const b = banco(() => ok('ciao', { usage: { cost: 0.001 } }));
-    await b.vai({ env: { ...env, FORNITORI_GRATUITI_VERIFICATI: 'openrouter' } });
-    expect(b.pause.get('openrouter-free')).toBeGreaterThan(86_400 * 365);
+    const solo = { env: { ...env, FORNITORI_GRATUITI_VERIFICATI: verificati('openrouter') } };
+    await expect(b.vai(solo)).rejects.toBeInstanceOf(Esaurito);
+    expect(b.pause.get('fornitore:openrouter')).toBeGreaterThan(86_400 * 365);
+    await expect(b.vai(solo)).rejects.toBeInstanceOf(Esaurito);
+    expect(b.chiamate).toHaveLength(1);
   });
-  it('blocca tutto Groq se i limiti sono da account a pagamento', async () => {
-    const b = banco(() => ok('ciao', {}, { 'x-ratelimit-limit-requests': '500000' }));
-    await b.vai();
-    expect([...b.pause.keys()].filter((k) => k.startsWith('groq'))).toHaveLength(3);
+  it('limiti da account a pagamento: risposta scartata, risponde un altro fornitore', async () => {
+    const b = banco((m) => (/gpt-oss|qwen/.test(m) ? ok('da scartare', {}, { 'x-ratelimit-limit-requests': '500000' }) : ok('buona')));
+    const r = await b.vai();
+    expect(r.testo).toBe('buona');
+    expect(b.chiamate.filter((c) => c.url.includes('groq'))).toHaveLength(1);
+    expect(b.pause.has('fornitore:groq')).toBe(true);
   });
 });
 
@@ -81,6 +117,18 @@ describe('passaggio al modello successivo', () => {
     let n = 0;
     const b = banco(() => { n++; if (n === 1) throw new TypeError('rete'); return ok(n === 2 ? '<think>uhm</think>' : 'ok'); });
     expect((await b.vai()).testo).toBe('ok');
+  });
+  it('resta sempre entro le 10 richieste esterne di EAS Hosting', async () => {
+    for (const stato of [429, 500, 401, 200]) {
+      let esterne = 3; // accesso, prenotazione dell'uso, correzione finale
+      const b = banco(() => { esterne++; return stato === 200 ? ok('') : new Response('{}', { status: stato }); }, () => { esterne++; return Response.json({ data: { is_free_tier: true } }); });
+      const { prenota, pausa } = b.quote;
+      b.quote.prenota = (...a) => { esterne++; return prenota(...a); };
+      b.quote.pausa = (...a) => { esterne++; return pausa(...a); };
+      azzeraControlli();
+      await expect(b.vai({ proprietario: true })).rejects.toBeInstanceOf(Esaurito);
+      expect(esterne, `HTTP ${stato}`).toBeLessThanOrEqual(10);
+    }
   });
   it('se sono tutti esauriti lo dice', async () => {
     const b = banco(() => new Response('{}', { status: 429 }));

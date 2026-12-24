@@ -1,4 +1,4 @@
-import type { Quote } from './orchestratore';
+import type { Pause, Quote } from './orchestratore';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
 export class ErroreApi extends Error {
@@ -70,12 +70,14 @@ export async function prenotaUso(utente: string, secondi: number): Promise<void>
   throw new ErroreApi(stato, esito, messaggio);
 }
 
-export const correggiUso = (utente: string, delta: number) =>
-  delta ? rpc<null>('correggi_uso', { p_utente: utente, p_delta: Math.round(delta) }) : Promise.resolve(null);
+export const correggiUso = (utente: string, delta: number, pause: Pause = {}) =>
+  rpc<null>('correggi_uso', { p_utente: utente, p_delta: Math.round(delta), p_pause: pause });
 
 export const quote: Quote = {
-  prenota: (id, minuto, giorno) => rpc<boolean>('prenota_modello', { p_modello: id, p_minuto: minuto, p_giorno: giorno }),
-  pausa: async (id, secondi) => { await rpc('pausa_modello', { p_modello: id, p_secondi: secondi }); },
+  prenota: (candidati, pause) => rpc<string | null>('prenota_modello', {
+    p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
+  }),
+  pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
 };
 
 export async function eliminaUtente(id: string): Promise<void> {

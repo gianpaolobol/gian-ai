@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: 'groq,mistral' };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'mistral'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 

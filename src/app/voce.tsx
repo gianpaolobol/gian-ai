@@ -103,7 +103,7 @@ export default function Voce() {
         {errore.includes('scrivi') ? <Bottone testo="Scrivi invece" variante="linea" onPress={() => router.replace('/chat')} /> : null}
       </ScrollView>
       <Testo tipo="nota" style={{ textAlign: 'center', padding: 14, fontSize: 13 }}>
-        {personale ? 'Voce sintetica, ricreata dalla voce di Gian' : 'Voce sintetica del dispositivo'}
+        La domanda viene trascritta da Groq. {personale ? 'Risponde una voce sintetica, ricreata da quella di Gian.' : 'Risponde la voce sintetica del dispositivo.'}
       </Testo>
     </SafeAreaView>
   );

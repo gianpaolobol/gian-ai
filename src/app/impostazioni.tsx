@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { colori } from '@/lib/tema';
 
 const NOMI: Record<string, string> = { free: 'Free', pro: 'Pro', plus: 'Plus' };
-type Esito = { fornitore: string; esito: string; modello?: string; ms?: number };
+type Esito = { id: string; fornitore: string; esito: string; modello?: string; ms?: number };
 
 const durata = (sec: number) => `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`;
 
@@ -45,6 +45,12 @@ export default function Impostazioni() {
     })().catch(() => setErrore('Non riesco a leggere l’uso di oggi.'));
   }, []);
 
+  // Solo stato: nessuna domanda ai modelli finché non si preme "Prova i fornitori".
+  const proprietario = account?.proprietario;
+  useEffect(() => {
+    if (proprietario) chiama('diagnosi', { method: 'GET' }).then((r) => r.json()).then((d) => setEsiti(d.fornitori)).catch(() => {});
+  }, [proprietario]);
+
   const elimina = async () => {
     setAttesa('elimina'); setErrore('');
     try { await chiama('account', { method: 'DELETE' }); await supabase().auth.signOut({ scope: 'local' }); }
@@ -52,7 +58,12 @@ export default function Impostazioni() {
   };
   const collauda = async () => {
     setAttesa('collaudo'); setErrore('');
-    try { setEsiti((await (await chiama('diagnosi')).json()).fornitori); }
+    try {
+      for (const { id } of esiti ?? []) {
+        const nuovo: Esito = await (await chiama('diagnosi', { body: JSON.stringify({ fornitore: id }) })).json();
+        setEsiti((prima) => prima?.map((e) => (e.id === id ? nuovo : e)) ?? null);
+      }
+    }
     catch (e) { setErrore(e instanceof Error ? e.message : 'Collaudo non riuscito.'); }
     setAttesa(null);
   };
@@ -74,6 +85,7 @@ export default function Impostazioni() {
       <Sezione titolo="Privacy">
         <Interruttore titolo="Usa anche i modelli che imparano dai messaggi" nota="Se è spento, le domande vanno solo ai fornitori che non le usano per addestrare."
           valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
+        <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
       </Sezione>
       {account?.vocePersonale ? (
         <Sezione titolo="Voce">

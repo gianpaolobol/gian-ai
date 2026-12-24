@@ -1,38 +1,43 @@
-import { ErroreApi, autentica, quote, rotta, statoModelli } from '@/server/contesto';
+import { ErroreApi, autentica, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
 import { FORNITORI, MODELLI, fornitoreAttivo, type NomeFornitore } from '@/server/modelli';
 import { Esaurito, rispondi } from '@/server/orchestratore';
 
-/**
- * Collaudo riservato al proprietario: una domanda vera per ogni fornitore attivo.
- * Mostra solo esiti, mai chiavi. Consuma una richiesta gratuita per fornitore.
- */
+const NOMI = Object.keys(FORNITORI) as NomeFornitore[];
+
+async function soloProprietario(req: Request) {
+  if (!(await autentica(req)).proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+}
+
+function stato(n: NomeFornitore) {
+  const esito = !process.env[FORNITORI[n].chiave] ? 'chiave assente' : fornitoreAttivo(n) ? 'pronto' : 'account gratuito da verificare';
+  return { id: n, fornitore: FORNITORI[n].nome, esito };
+}
+
+/** Solo configurazione e contatori: nessuna richiesta ai fornitori. */
+export const GET = rotta(async (req) => {
+  await soloProprietario(req);
+  return Response.json({ fornitori: NOMI.map(stato), modelli: await statoModelli() });
+});
+
+/** Una domanda vera a un solo fornitore, attraverso la stessa barriera dei costi della chat. */
 export const POST = rotta(async (req) => {
-  const utente = await autentica(req);
-  if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
-
-  const fornitori = await Promise.all((Object.keys(FORNITORI) as NomeFornitore[]).map(async (n) => {
-    const chiave = Boolean(process.env[FORNITORI[n].chiave]);
-    if (!fornitoreAttivo(n)) return { fornitore: FORNITORI[n].nome, chiave, esito: chiave ? 'account gratuito da confermare' : 'chiave assente' };
-    const inizio = Date.now();
-    try {
-      const primo = MODELLI.find((m) => m.fornitore === n)!;
-      const r = await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, {
-        proprietario: true, consensoDati: true, scelto: primo.id,
-        env: { ...process.env, FORNITORI_GRATUITI_VERIFICATI: n },
-      });
-      return { fornitore: FORNITORI[n].nome, chiave, esito: 'funziona', modello: r.modello, ms: Date.now() - inizio };
-    } catch (e) {
-      return { fornitore: FORNITORI[n].nome, chiave, esito: e instanceof Esaurito ? 'non risponde o quota esaurita' : 'errore dei contatori' };
-    }
-  }));
-
-  let openrouterMaiPagato: boolean | null = null;
-  if (process.env.OPENROUTER_API_KEY) {
-    const r = await fetch(`${FORNITORI.openrouter.base}/key`, {
-      headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` }, signal: AbortSignal.timeout(8_000),
-    }).catch(() => null);
-    const d = r?.ok ? await r.json().catch(() => null) : null;
-    openrouterMaiPagato = d?.data?.is_free_tier ?? null;
+  await soloProprietario(req);
+  const n = (await leggiJson(req, 1_000))?.fornitore as NomeFornitore;
+  if (!NOMI.includes(n)) throw new ErroreApi(400, 'formato', 'Fornitore sconosciuto.');
+  const s = stato(n);
+  if (!fornitoreAttivo(n)) return Response.json(s);
+  const inizio = Date.now();
+  // Tiene solo la verifica di questo fornitore, con la sua data.
+  const verifica = (process.env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',').find((v: string) => v.trim().toLowerCase().startsWith(`${n}:`));
+  try {
+    const r = await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, {
+      proprietario: true, consensoDati: true, scelto: MODELLI.find((m) => m.fornitore === n)!.id,
+      env: { ...process.env, FORNITORI_GRATUITI_VERIFICATI: verifica },
+    });
+    return Response.json({ ...s, esito: 'funziona', modello: r.modello, ms: Date.now() - inizio });
+  } catch (e) {
+    if (!(e instanceof Esaurito)) throw e;
+    await quote.pausa(e.pause);
+    return Response.json({ ...s, esito: 'non risponde, esaurito o bloccato' });
   }
-  return Response.json({ fornitori, openrouterMaiPagato, modelli: await statoModelli() });
 });

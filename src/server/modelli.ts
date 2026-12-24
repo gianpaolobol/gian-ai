@@ -34,7 +34,7 @@ export type Modello = {
 
 export const FORNITORI: Record<NomeFornitore, Fornitore> = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
-  openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_API_KEY', usaDati: false, soloProprietario: false },
+  openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_APIKEY', usaDati: false, soloProprietario: false },
   mistral: { nome: 'Mistral', base: 'https://api.mistral.ai/v1', chiave: 'MISTRAL_API_KEY', usaDati: true, soloProprietario: false },
   // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
   gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
@@ -50,15 +50,29 @@ export const MODELLI: Modello[] = [
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: { provider: { data_collection: 'deny' } } },
 ];
 
-export const TRASCRIZIONE = { id: 'groq-whisper', modello: 'whisper-large-v3-turbo', minuto: 10, giorno: 100 };
+export const TRASCRIZIONE = { id: 'groq-whisper', fornitore: 'groq' as const, modello: 'whisper-large-v3-turbo', minuto: 10, giorno: 100 };
 
 /** Seconda barriera, indipendente dall'elenco: OpenRouter solo in forma gratuita. */
 export function gratuito(m: Modello): boolean {
   return m.fornitore !== 'openrouter' || m.modello === 'openrouter/free' || m.modello.endsWith(':free');
 }
 
-/** Un fornitore è attivo solo con la chiave E con l'account dichiarato gratuito dal proprietario. */
+/** La verifica del proprietario vale 30 giorni, poi va ripetuta. */
+const GIORNI_VERIFICA = 30;
+
+/**
+ * Un fornitore è attivo solo con la chiave E con una verifica recente dell'account gratuito.
+ * FORNITORI_GRATUITI_VERIFICATI=groq:2026-12-24,mistral:2026-12-24
+ * Data assente, non valida, futura o scaduta = spento.
+ */
 export function fornitoreAttivo(n: NomeFornitore, env: Record<string, string | undefined> = process.env): boolean {
-  const verificati = (env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',').map((s) => s.trim().toLowerCase());
-  return Boolean(env[FORNITORI[n].chiave]) && verificati.includes(n);
+  if (!env[FORNITORI[n].chiave]) return false;
+  for (const voce of (env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',')) {
+    const [nome, data] = voce.trim().toLowerCase().split(':');
+    if (nome !== n || !/^\d{4}-\d{2}-\d{2}$/.test(data ?? '')) continue;
+    const giorni = (Date.now() - Date.parse(`${data}T00:00:00Z`)) / 86_400_000;
+    // un giorno di tolleranza per il fuso orario
+    return giorni >= -1 && giorni <= GIORNI_VERIFICA;
+  }
+  return false;
 }

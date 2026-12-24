@@ -1,9 +1,14 @@
-import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello } from './modelli';
+import { circuito, contoGratuito, rilevaCosto } from './costi';
+import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
+/** Secondi di pausa per id di modello o per `fornitore:nome`. */
+export type Pause = Record<string, number>;
+export type Candidato = { id: string; fornitore: NomeFornitore; minuto: number; giorno: number };
 export type Quote = {
-  prenota(id: string, minuto: number, giorno: number): Promise<boolean>;
-  pausa(id: string, secondi: number): Promise<void>;
+  /** Registra le pause e prenota il primo candidato libero. */
+  prenota(candidati: Candidato[], pause: Pause): Promise<string | null>;
+  pausa(pause: Pause): Promise<void>;
 };
 export type Opzioni = {
   proprietario: boolean;
@@ -13,18 +18,20 @@ export type Opzioni = {
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   attesaMs?: number;
+  /** Richieste esterne ancora concesse da EAS Hosting (10 in tutto con il piano gratuito). */
+  esterne?: number;
   totaleMs?: number;
 };
 export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
 
-export class Esaurito extends Error {}
+/** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
+export class Esaurito extends Error {
+  constructor(readonly pause: Pause = {}) { super('esaurito'); }
+}
 
 const GIORNO = 86_400;
-const BLOCCO_COSTI = 3650 * GIORNO;
 const CARATTERI_CONTESTO = 14_000; // circa 4.000 token: sotto gli 8.000/minuto di Groq insieme alla risposta
 const TOKEN_RISPOSTA = 2_000;
-/** Oltre questa soglia di richieste/giorno l'account Groq non è quello gratuito. */
-const MAX_RPD_GRATUITO = 15_000;
 
 export function classifica(testo: string, vocale = false): Attitudine {
   if (vocale) return 'veloce';
@@ -71,13 +78,6 @@ export function attesaDa(r: Response): number {
   return Number.isFinite(s) ? Math.min(GIORNO, Math.max(1, Math.ceil(s))) : 60;
 }
 
-/** Vero se la risposta contiene un segnale di account a pagamento o di costo. */
-export function sospettoCosto(m: Modello, r: Response, corpo: any): boolean {
-  if (m.fornitore === 'openrouter' && Number(corpo?.usage?.cost ?? 0) > 0) return true;
-  if (m.fornitore === 'groq' && Number(r.headers.get('x-ratelimit-limit-requests') ?? 0) > MAX_RPD_GRATUITO) return true;
-  return false;
-}
-
 function istruzioni(vocale: boolean): string {
   const oggi = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
   return [
@@ -94,26 +94,40 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const env = o.env ?? process.env;
   const chiama = o.fetch ?? fetch;
   const fine = Date.now() + (o.totaleMs ?? 50_000);
+  // 10 meno accesso, prenotazione dell'uso e correzione finale
+  let esterne = o.esterne ?? 7;
   const contesto = taglia(messaggi);
-  const tipo = classifica(contesto.at(-1)?.testo ?? '', o.vocale);
-  const esclusi = new Set<string>();
+  let restanti = ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto);
+  let pause: Pause = {};
 
-  for (const m of ordina(disponibili(o), tipo, o.scelto)) {
-    if (esclusi.has(m.fornitore)) continue;
+  while (restanti.length && esterne >= 2) {
     const tempo = Math.min(o.attesaMs ?? 22_000, fine - Date.now());
     if (tempo < 1_000 && !o.attesaMs) break;
-    if (!(await quote.prenota(m.id, m.minuto, m.giorno))) continue;
+    esterne--;
+    const id = await quote.prenota(restanti, pause);
+    pause = {};
+    const m = restanti.find((x) => x.id === id);
+    if (!m) break;
+    restanti = restanti.filter((x) => x.id !== id);
 
     const f = FORNITORI[m.fornitore];
     const segnala = (motivo: string) => console.warn(`[orchestratore] ${m.id}: ${motivo}`);
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */
-    const fermaFornitore = async (secondi: number) => {
-      esclusi.add(m.fornitore);
-      for (const x of MODELLI.filter((y) => y.fornitore === m.fornitore)) await quote.pausa(x.id, secondi);
-    };
+    const escludi = () => { restanti = restanti.filter((x) => x.fornitore !== m.fornitore); };
+
+    if (m.fornitore === 'openrouter') {
+      if (esterne < 2) break;
+      esterne--;
+      if (!(await contoGratuito(m.fornitore, env, chiama))) {
+        segnala('conto gratuito non confermato');
+        escludi();
+        continue;
+      }
+    }
 
     let r: Response;
     let corpo: any;
+    esterne--;
     try {
       r = await chiama(`${f.base}/chat/completions`, {
         method: 'POST',
@@ -132,20 +146,21 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       corpo = await r.json().catch(() => null);
     } catch {
       segnala('nessuna risposta');
-      await quote.pausa(m.id, 30);
+      pause[m.id] = 30;
       continue;
     }
 
-    if (sospettoCosto(m, r, corpo)) {
-      segnala('BLOCCO COSTI: account non gratuito');
-      await fermaFornitore(BLOCCO_COSTI);
-    } else if (!r.ok) {
+    if (await rilevaCosto(m.fornitore, r, corpo, quote)) {
+      esterne--;
+      escludi();
+      continue; // la risposta si scarta
+    }
+    if (!r.ok) {
       segnala(`HTTP ${r.status}`);
-      if (r.status === 429) await quote.pausa(m.id, attesaDa(r));
-      else if (r.status === 402) await fermaFornitore(GIORNO);
-      else if (r.status === 401 || r.status === 403) await fermaFornitore(3_600);
-      else if (r.status === 404) await quote.pausa(m.id, GIORNO);
-      else if (r.status >= 500) await quote.pausa(m.id, 30);
+      if (r.status === 429) pause[m.id] = attesaDa(r);
+      else if (r.status === 401 || r.status === 403) { pause[circuito(m.fornitore)] = 3_600; escludi(); }
+      else if (r.status === 404) pause[m.id] = GIORNO;
+      else if (r.status >= 500) pause[m.id] = 30;
       continue;
     }
 
@@ -154,5 +169,5 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     if (testo) return { testo, modello: m.etichetta, fornitore: f.nome, id: m.id };
     segnala('risposta vuota');
   }
-  throw new Esaurito();
+  throw new Esaurito(pause);
 }

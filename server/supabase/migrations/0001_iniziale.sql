@@ -137,49 +137,66 @@ begin
   return 'ok';
 end $$;
 
--- Corregge i secondi dopo la risposta (durata reale dell'audio, rimborso se tutto fallisce).
-create function public.correggi_uso(p_utente uuid, p_delta integer) returns void
-language sql security definer set search_path = '' as $$
-  update public.uso_giornaliero set secondi = greatest(0, secondi + p_delta)
-  where utente = p_utente and giorno = (now() at time zone 'Europe/Rome')::date;
-$$;
-
--- Prenota una richiesta su un modello rispettando minuto, giorno (UTC) e pausa.
-create function public.prenota_modello(p_modello text, p_minuto integer, p_giorno integer) returns boolean
-language plpgsql security definer set search_path = '' as $$
-declare
-  m public.uso_modelli%rowtype;
-  oggi date := (now() at time zone 'UTC')::date;
-  questo_minuto timestamptz := date_trunc('minute', now());
-begin
-  insert into public.uso_modelli (modello) values (p_modello) on conflict do nothing;
-  select * into m from public.uso_modelli where modello = p_modello for update;
-  if m.pausa_fino > now() then return false; end if;
-  if m.giorno <> oggi then m.richieste_giorno := 0; end if;
-  if m.minuto <> questo_minuto then m.richieste_minuto := 0; end if;
-  if m.richieste_giorno >= p_giorno or m.richieste_minuto >= p_minuto then return false; end if;
-  update public.uso_modelli set giorno = oggi, minuto = questo_minuto,
-    richieste_giorno = m.richieste_giorno + 1, richieste_minuto = m.richieste_minuto + 1
-    where modello = p_modello;
-  return true;
-end $$;
-
--- Mette in pausa un modello (429, errore, sospetto di costo). Una pausa non accorcia mai la precedente.
-create function public.pausa_modello(p_modello text, p_secondi integer) returns void
+-- Mette in pausa modelli o interi fornitori: {"groq-120b": 90, "fornitore:groq": 3600} (secondi).
+-- Una pausa non accorcia mai la precedente.
+create function public.metti_in_pausa(p_pause jsonb) returns void
 language sql security definer set search_path = '' as $$
   insert into public.uso_modelli (modello, pausa_fino)
-  values (p_modello, now() + make_interval(secs => p_secondi))
+  select key, now() + make_interval(secs => value::integer) from jsonb_each_text(p_pause)
   on conflict (modello) do update set
     pausa_fino = greatest(public.uso_modelli.pausa_fino, excluded.pausa_fino);
 $$;
 
+-- Corregge i secondi dopo la risposta (durata reale dell'audio, rimborso se tutto fallisce)
+-- e registra le ultime pause. Una sola chiamata: EAS Hosting gratuito ne concede 10 per richiesta.
+create function public.correggi_uso(p_utente uuid, p_delta integer, p_pause jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.metti_in_pausa(p_pause);
+  update public.uso_giornaliero set secondi = greatest(0, secondi + p_delta)
+    where utente = p_utente and giorno = (now() at time zone 'Europe/Rome')::date;
+end $$;
+
+-- Registra le pause, poi prenota il primo modello libero fra i candidati, nell'ordine dato:
+-- [{"id": "groq-120b", "fornitore": "groq", "minuto": 10, "giorno": 100}, ...]
+-- Restituisce l'id prenotato, oppure null. Il giorno è quello UTC dei fornitori.
+create function public.prenota_modello(p_candidati jsonb, p_pause jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
+  m public.uso_modelli%rowtype;
+  oggi date := (now() at time zone 'UTC')::date;
+  questo_minuto timestamptz := date_trunc('minute', now());
+begin
+  -- Un solo blocco per tutti: niente attese incrociate fra richieste con ordini diversi.
+  perform pg_advisory_xact_lock(112);
+  perform public.metti_in_pausa(p_pause);
+  for c in select x.* from jsonb_array_elements(p_candidati) with ordinality e (v, n),
+      lateral jsonb_to_record(e.v) as x (id text, fornitore text, minuto integer, giorno integer) order by e.n
+  loop
+    continue when exists (select 1 from public.uso_modelli u
+      where u.modello = 'fornitore:' || c.fornitore and u.pausa_fino > now());
+    insert into public.uso_modelli (modello) values (c.id) on conflict do nothing;
+    select * into m from public.uso_modelli where modello = c.id;
+    continue when m.pausa_fino > now();
+    if m.giorno <> oggi then m.richieste_giorno := 0; end if;
+    if m.minuto <> questo_minuto then m.richieste_minuto := 0; end if;
+    continue when m.richieste_giorno >= c.giorno or m.richieste_minuto >= c.minuto;
+    update public.uso_modelli set giorno = oggi, minuto = questo_minuto,
+      richieste_giorno = m.richieste_giorno + 1, richieste_minuto = m.richieste_minuto + 1
+      where modello = c.id;
+    return c.id;
+  end loop;
+  return null;
+end $$;
+
 revoke execute on function public.crea_profilo() from public, anon, authenticated;
 revoke execute on function public.prenota_uso(uuid, integer) from public, anon, authenticated;
-revoke execute on function public.correggi_uso(uuid, integer) from public, anon, authenticated;
-revoke execute on function public.prenota_modello(text, integer, integer) from public, anon, authenticated;
-revoke execute on function public.pausa_modello(text, integer) from public, anon, authenticated;
+revoke execute on function public.correggi_uso(uuid, integer, jsonb) from public, anon, authenticated;
+revoke execute on function public.prenota_modello(jsonb, jsonb) from public, anon, authenticated;
+revoke execute on function public.metti_in_pausa(jsonb) from public, anon, authenticated;
 grant execute on function public.prenota_uso(uuid, integer) to service_role;
-grant execute on function public.correggi_uso(uuid, integer) to service_role;
-grant execute on function public.prenota_modello(text, integer, integer) to service_role;
-grant execute on function public.pausa_modello(text, integer) to service_role;
+grant execute on function public.correggi_uso(uuid, integer, jsonb) to service_role;
+grant execute on function public.prenota_modello(jsonb, jsonb) to service_role;
+grant execute on function public.metti_in_pausa(jsonb) to service_role;
 grant select on public.uso_modelli, public.impostazioni, public.profili, public.piani, public.uso_giornaliero to service_role;

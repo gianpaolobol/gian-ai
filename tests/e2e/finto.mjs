@@ -13,7 +13,7 @@ export const server = createServer(async (req, res) => {
   const j = () => { try { return JSON.parse(grezzo.toString()); } catch { return null; } };
   const dai = (corpo, codice = 200, testate = {}) => {
     res.writeHead(codice, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', ...testate });
-    res.end(corpo === null ? '' : JSON.stringify(corpo));
+    res.end(codice === 204 || codice === 201 && corpo === null ? '' : JSON.stringify(corpo));
   };
   if (req.method === 'OPTIONS') return dai({});
   const p = u.pathname, uno = String(req.headers.accept).includes('vnd.pgrst.object');
@@ -28,9 +28,10 @@ export const server = createServer(async (req, res) => {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
+    Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
-    if (p.endsWith('prenota_modello')) return dai(!stato.pause[a.p_modello]);
-    if (p.endsWith('pausa_modello')) { stato.pause[a.p_modello] = a.p_secondi; return dai(null, 204); }
+    if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
+    if (p.endsWith('metti_in_pausa')) return dai(null, 204);
   }
   if (p === '/rest/v1/conversazioni') {
     if (req.method === 'GET') return dai([...stato.conversazioni].reverse());

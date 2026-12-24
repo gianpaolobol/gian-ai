@@ -39,26 +39,29 @@ rifiutato "B non scrive a nome di A" $B "insert into conversazioni (utente,titol
 rifiutato "nessuno cambia il proprio piano" $A "update profili set piano='plus'"
 rifiutato "nessuno azzera il proprio uso" $A "update uso_giornaliero set secondi=0"
 rifiutato "il client non prenota uso" $A "select prenota_uso('$A',1)"
-rifiutato "il client non si rimborsa" $A "select correggi_uso('$A',-999)"
-rifiutato "il client non mette in pausa i modelli" $A "select pausa_modello('groq-120b',999)"
+rifiutato "il client non si rimborsa" $A "select correggi_uso('$A',-999,'{}')"
+rifiutato "il client non mette in pausa i modelli" $A "select metti_in_pausa('{\"groq-120b\":999}')"
 rifiutato "il client non legge le impostazioni" $A "select * from impostazioni"
 uguale "un anonimo non legge nulla" "$( ("${P[@]}" -c 'set role anon; select * from profili' 2>&1 || true) | grep -c 'permission denied')" 1
 
 srv() { "${P[@]}" -c "set role service_role; $1"; }
 uguale "uso entro il limite" "$(srv "select prenota_uso('$A',7000)")" ok
 uguale "uso oltre le 2 ore" "$(srv "select prenota_uso('$A',201)")" limite_giorno
-srv "select correggi_uso('$A',-7000)" >/dev/null
+srv "select correggi_uso('$A',-7000,'{}')" >/dev/null
 uguale "rimborso" "$(srv "select secondi from uso_giornaliero where utente='$A'")" 0
 "${P[@]}" -c 'update impostazioni set max_richieste_minuto_utente=1000' 
 # 60 richieste in parallelo su un modello con limite 10: ne passano esattamente 10
 "${P[@]}" -c "select pg_sleep(case when extract(second from now())>45 then 61-extract(second from now()) else 0 end)" >/dev/null
-seq 60 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_modello('m',10,100)" > "$D/esiti"
-uguale "limite per minuto esatto in concorrenza" "$(grep -c '^t$' "$D/esiti")" 10
+seq 60 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_modello('[{\"id\":\"m\",\"fornitore\":\"f\",\"minuto\":10,\"giorno\":100}]',jsonb_build_object())" > "$D/esiti"
+uguale "limite per minuto esatto in concorrenza" "$(grep -c '^m$' "$D/esiti")" 10
 seq 60 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_uso('$B',300)" > "$D/esiti2"
 uguale "2 ore esatte in concorrenza" "$(grep -c '^ok$' "$D/esiti2")" 24
-srv "select pausa_modello('p',600)" >/dev/null; srv "select pausa_modello('p',5)" >/dev/null
-uguale "modello in pausa" "$(srv "select prenota_modello('p',10,100)")" f
-uguale "una pausa breve non accorcia la lunga" "$(srv "select pausa_fino > now()+interval '500 s' from uso_modelli where modello='p'")" t
+pre() { srv "select coalesce(prenota_modello('$1','$2'),'nessuno')"; }
+P1='{"id":"p","fornitore":"x","minuto":10,"giorno":100}'; Q1='{"id":"q","fornitore":"y","minuto":10,"giorno":100}'
+uguale "sceglie il primo candidato" "$(pre "[$P1,$Q1]" '{}')" p
+uguale "modello in pausa: passa al secondo" "$(pre "[$P1,$Q1]" '{"p":600}')" q
+uguale "una pausa breve non accorcia la lunga" "$(pre "[$P1]" '{"p":0}')" nessuno
+uguale "fornitore bloccato: fermi tutti i suoi modelli" "$(pre '[{"id":"nuovo","fornitore":"y","minuto":10,"giorno":100}]' '{"fornitore:y":600}')" nessuno
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
 "${P[@]}" -c 'update impostazioni set attivo=false'

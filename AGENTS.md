@@ -21,3 +21,9 @@ Questo repository fa parte della piattaforma di Gian Paolo Franceschini.
 - Campione e profilo vocale mai nel repository. La voce personale resta riservata al proprietario.
 - Non aggiungere `src/app/+html.tsx`: con Expo 58 la pagina usciva senza script. Titolo e stile sono in `_layout.tsx`.
 - Prima di una PR: `npm run typecheck && npm test && npm run test:sql && npm run test:e2e`.
+
+## [Claude] Barriera dei costi e limiti di EAS Hosting — 2026-12-24
+
+- Ogni richiesta a un fornitore passa dai controlli di `src/server/costi.ts`, anche voce e collaudo. Una risposta con segnale di costo si scarta.
+- Ogni rotta può fare al massimo 10 richieste esterne (piano gratuito). Chi aggiunge una chiamata aggiorna il conto in `rispondi` e il test relativo.
+- La funzione SQL `pausa_modello` si chiama ora `metti_in_pausa`.

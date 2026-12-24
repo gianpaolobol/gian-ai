@@ -1,0 +1,49 @@
+import { FORNITORI, type NomeFornitore } from './modelli';
+import type { Quote } from './orchestratore';
+
+/**
+ * Barriera unica contro i costi per chat, trascrizione e collaudo. Nell'ordine:
+ * 1. `fornitoreAttivo`: verifica del proprietario presente e non scaduta;
+ * 2. `quote.prenota`: circuito del fornitore chiuso e quota disponibile, nello stesso passo del database;
+ * 3. `contoGratuito`: metadati dell'account, dove esistono;
+ * 4. `rilevaCosto` sulla risposta: se c'è un costo la si scarta e si blocca il fornitore per tutti.
+ * Stato ignoto, scaduto o dubbio = nessuna richiesta.
+ */
+type Env = Record<string, string | undefined>;
+
+const BLOCCO = 3650 * 86_400;
+const VALIDITA_CONTROLLO = 10 * 60_000;
+/** Oltre questa soglia di richieste al giorno l'account Groq non è quello gratuito. */
+const MAX_RPD_GRATUITO = 15_000;
+export const circuito = (n: NomeFornitore) => `fornitore:${n}`;
+
+let ultimoControllo: { chiave: string; quando: number } | null = null;
+export const azzeraControlli = () => { ultimoControllo = null; };
+
+/**
+ * Controllo sui metadati dell'account, senza inferenza e senza costo.
+ * Solo OpenRouter lo offre: `is_free_tier` è vero se non sono mai stati acquistati crediti.
+ * Per gli altri vale la verifica datata del proprietario.
+ */
+export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof fetch): Promise<boolean> {
+  if (n !== 'openrouter') return true;
+  const chiave = env[FORNITORI.openrouter.chiave] ?? '';
+  if (ultimoControllo?.chiave === chiave && Date.now() - ultimoControllo.quando < VALIDITA_CONTROLLO) return true;
+  try {
+    const r = await chiama(`${FORNITORI.openrouter.base}/key`, { headers: { authorization: `Bearer ${chiave}` }, signal: AbortSignal.timeout(5_000) });
+    const corpo = r.ok ? ((await r.json()) as { data?: { is_free_tier?: boolean } }) : null;
+    if (corpo?.data?.is_free_tier !== true) return false;
+    ultimoControllo = { chiave, quando: Date.now() };
+    return true;
+  } catch { return false; }
+}
+
+/** Se la risposta segnala un conto a pagamento blocca il fornitore: chi chiama deve scartarla. */
+export async function rilevaCosto(n: NomeFornitore, r: Response, corpo: any, quote: Quote): Promise<boolean> {
+  const costo = Number(corpo?.usage?.cost ?? 0) > 0;
+  const limite = n === 'groq' && Number(r.headers.get('x-ratelimit-limit-requests') ?? 0) > MAX_RPD_GRATUITO;
+  if (!costo && !limite && r.status !== 402) return false;
+  console.warn(`[costi] ${n}: BLOCCATO, il conto non risulta gratuito`);
+  await quote.pausa({ [circuito(n)]: BLOCCO });
+  return true;
+}

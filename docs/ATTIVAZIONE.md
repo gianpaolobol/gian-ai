@@ -10,21 +10,21 @@ Tutto con piani gratuiti. Non inserire mai una carta di pagamento.
 5. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
 
 ## 2. Variabili su Expo (ambiente `production`)
-Le quattro chiavi già inserite devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting.
+Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026.
 
 | Nome | Valore |
 |---|---|
-| `FORNITORI_GRATUITI_VERIFICATI` | i fornitori di cui hai controllato che la fatturazione sia **spenta**, es. `groq,gemini,openrouter,mistral` |
+| `FORNITORI_GRATUITI_VERIFICATI` | fornitori con fatturazione **spenta** e data del controllo, es. `groq:2026-12-24,openrouter:2026-12-24`. Vale 30 giorni, poi il fornitore si spegne finché non ripeti il controllo |
 | `PROPRIETARIO_EMAIL` | la tua email di accesso |
 | `EMAIL_AUTORIZZATE` | facoltativa: chi altro può entrare durante la prova |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 
-Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits a zero; Mistral → Admin → piano gratuito.
+Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati; Mistral → Admin → piano gratuito.
 
 ## 3. Pubblicazione web
-Su GitHub, *Settings → Secrets and variables → Actions*: segreto `EXPO_TOKEN` (expo.dev → Access tokens) e variabile `EAS_PROJECT_ID` (pagina del progetto Expo). Poi *Actions → Pubblica web → Run workflow*. La prima volta indica un sottodominio, es. `gian-ai`. Funziona solo dopo l'unione della PR in `main`.
+Il repository è collegato al progetto Expo dal 24/12/2026: non serve alcun token. Dopo l'unione in `main`, da expo.dev → gian-ai → *Workflows* si avvia **Pubblica web**. Pubblica solo da `main` e solo in produzione: non esiste un'anteprima, che userebbe le stesse chiavi e lo stesso database.
 
 ## 4. Collaudo
 Entra con l'email del proprietario → Impostazioni → **Prova i fornitori**.

@@ -1,13 +1,12 @@
 import type { ExpoConfig } from 'expo/config';
 
-// L'ID del progetto Expo arriva dall'ambiente (variabile EAS_PROJECT_ID): non è un segreto,
-// ma così il repository non resta legato a un account.
-const projectId = process.env.EAS_PROJECT_ID;
+// Identificativo pubblico del progetto Expo: non è un segreto.
+const projectId = '8b6ca872-4917-4e03-844c-be890b2f2178';
 
 const config: ExpoConfig = {
   name: 'Gian AI',
   slug: 'gian-ai',
-  owner: process.env.EXPO_OWNER || undefined,
+  owner: 'gianpaolobol',
   version: '0.1.0',
   scheme: 'gianai',
   orientation: 'portrait',
@@ -32,7 +31,7 @@ const config: ExpoConfig = {
     'expo-font',
   ],
   experiments: { typedRoutes: true },
-  extra: projectId ? { eas: { projectId } } : {},
+  extra: { eas: { projectId } },
 };
 
 export default config;

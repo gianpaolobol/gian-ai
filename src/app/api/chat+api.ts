@@ -26,7 +26,7 @@ export const POST = rotta(async (req) => {
     });
     return Response.json(r);
   } catch (e) {
-    await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
+    await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}).catch(() => null);
     if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');
     throw e;
   }
