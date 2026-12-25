@@ -32,6 +32,15 @@ Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studi
 ## 3. Pubblicazione web
 Il repository è collegato al progetto Expo dal 24/12/2026: non serve alcun token. Dopo l'unione in `main`, da expo.dev → gian-ai → *Workflows* si avvia **Pubblica web**. Pubblica solo da `main` e solo in produzione: non esiste un'anteprima, che userebbe le stesse chiavi e lo stesso database.
 
+## 3 bis. App per iPhone (TestFlight)
+La prima volta serve un computer, perché Apple chiede l'accesso del proprietario. Le password si scrivono solo nella finestra del terminale.
+
+1. Installa Node.js LTS e Git, poi clona il repository ed esegui `npm ci`.
+2. Esegui `npx eas-cli@latest login`.
+3. Esegui `npx eas-cli@latest build --platform ios --profile testflight --auto-submit` e accetta di riusare il certificato di distribuzione esistente.
+
+L'app usa il server già online (`EXPO_PUBLIC_API_URL` nel profilo). Finita la build, compare in TestFlight dopo l'elaborazione di Apple. Non va sull'App Store: per quello serve un invio a parte.
+
 ## 4. Collaudo
 Entra con l'email del proprietario → Impostazioni → **Prova i fornitori**.
 
