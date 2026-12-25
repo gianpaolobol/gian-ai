@@ -10,6 +10,7 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 | Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |
 | Parti di repository GitHub ammessi, solo se la domanda li riguarda | Groq o OpenRouter. Mai Gemini, neppure nei turni successivi della stessa chat | Il testo letto non viene salvato. La risposta, che può citarlo, resta nella chat |
 | Memoria: ricordi salvati dall'utente | Supabase. Quelli utili a una risposta vanno a Groq o OpenRouter. Mai a Gemini, neppure nei turni successivi della stessa chat | Fino a quando l'utente li cancella |
+| Ricerca sul web | Groq (con Exa) riceve gli ultimi messaggi della chat, mai i ricordi, e sceglie le parole da cercare. Tavily, di riserva, riceve l'ultima domanda senza recapiti né numeri lunghi, o le parole scelte dall'AI: i suoi termini ammettono l'addestramento. Mai nelle chat nate da GitHub | Per 3 ore l'impronta della domanda e la risposta trovata, senza testo della domanda né autore, solo per le domande che aprono una chat scritta |
 | Password | Supabase, solo come impronta non reversibile | Fino all'eliminazione dell'account |
 | Email degli invitati | Supabase, visibili solo al proprietario | Finché il proprietario non le toglie |
 | Email | Supabase | Fino all'eliminazione dell'account |

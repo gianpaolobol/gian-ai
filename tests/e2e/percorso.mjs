@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', TAVILY_KEY: 'chiave-tavily-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter", "tavily"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -15,7 +15,7 @@ if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'expor
 for (const f of readdirSync('dist/client', { recursive: true, withFileTypes: true })) {
   if (!f.isFile() || !/\.(js|html|json|map)$/.test(f.name)) continue;
   const t = readFileSync(path.join(f.parentPath, f.name), 'utf8');
-  for (const s of [...Object.values(segreti), 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com']) assert(!t.includes(s), `${s} in ${f.name}`);
+  for (const s of [...Object.values(segreti), 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com', 'api.tavily.com']) assert(!t.includes(s), `${s} in ${f.name}`);
 }
 
 mkdirSync('dist/prove', { recursive: true });
@@ -159,6 +159,14 @@ try {
   await p.getByRole('button', { name: 'Scollega GitHub da questa chat' }).click(); await p.getByRole('button', { name: 'Leggi da GitHub' }).waitFor();
   assert.equal(stato.conversazioni.length, quante + 1);
   passo('repo riconosciuta dal nome, letta e passata all’AI');
+
+  // Ricerca sul web: Groq con fonti vere, poi Tavily quando Groq è esaurito.
+  stato.pause = {}; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').fill('Che film ci sono stasera in TV?'); await premi('Invia');
+  await p.getByText('GPT-OSS 120B · Groq · Web').waitFor(); await p.getByRole('link', { name: 'guidatv.example.it' }).waitFor(); assert.equal(await p.getByText('【').count(), 0); assert.equal(await p.getByText('*').count(), 0); await p.waitForTimeout(400); await foto('15a-web');
+  await p.getByRole('button', { name: 'Ascolta la risposta' }).click(); assert.doesNotMatch((await p.evaluate(() => window.letti)).at(-1), /Fonti|guidatv/); await premi('Ferma la lettura');
+  stato.groqWebEsaurito = true; await p.getByLabel('Messaggio').fill('Che tempo fa domani a Modena?'); await premi('Invia'); await p.getByText('massima 9 gradi').waitFor(); await p.getByRole('link', { name: 'meteo.example.it' }).waitFor();
+  assert.deepEqual(stato.ricerche.map((r) => r[0]), ['groq', 'groq', 'tavily']); assert.match(stato.messaggi.at(-1).testo, /Fonti: \[meteo/); stato.groqWebEsaurito = false; stato.pause = {};
+  passo('ricerca sul web con Groq, poi con Tavily quando Groq è esaurito; fonti con collegamento');
 
   // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();

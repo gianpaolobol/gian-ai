@@ -1,5 +1,6 @@
 import type { Ricordo } from '@/lib/ricordi-formato';
 import type { Pause, Quote } from './orchestratore';
+import type { EsitoPrenotazione, Ricerca } from './ricerca';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
 export class ErroreApi extends Error {
@@ -88,6 +89,14 @@ export const quote: Quote = {
   }),
   pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
 };
+
+export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
+  riusa,
+  prenota: (motori, pause, impronta, prima) => rpc<EsitoPrenotazione>('prenota_ricerca', {
+    p_utente: utente, p_impronta: impronta, p_prima: prima, p_candidati: motori.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
+  }),
+  salva: async (impronta, r) => { await rpc('salva_ricerca', { p_impronta: impronta, p_risposta: r }); },
+});
 
 export async function eliminaUtente(id: string): Promise<void> {
   const r = await comeServer(`/auth/v1/admin/users/${id}`, { method: 'DELETE' });
