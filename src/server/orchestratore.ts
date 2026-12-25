@@ -1,4 +1,6 @@
 import { circuito, contoGratuito, rilevaCosto } from './costi';
+import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
+import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
@@ -19,7 +21,9 @@ export type Opzioni = {
   vocale?: boolean;
   /** Testo letto da GitHub, uguale per tutte le AI: nessuna di loro riceve credenziali. */
   fonti?: string;
-  /** Vero se in qualunque punto della conversazione c'è materiale letto da GitHub. Solo `false` esplicito apre a chi addestra sui messaggi. */
+  /** Ricordi approvati dall'utente, uguali per tutte le AI. Assente = memoria spenta o non raggiunta. */
+  ricordi?: Ricordo[];
+  /** Vero se in qualunque punto della conversazione c'è materiale letto da GitHub o dalla memoria. Solo `false` esplicito apre a chi addestra sui messaggi. */
   riservata?: boolean;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
@@ -28,7 +32,8 @@ export type Opzioni = {
   esterne?: number;
   totaleMs?: number;
 };
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
+/** `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; ricordi: RicordoProposto[] };
 
 /** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
 export class Esaurito extends Error {
@@ -50,7 +55,7 @@ export function classifica(testo: string, vocale = false): Attitudine {
 export function disponibili(o: Opzioni): Modello[] {
   return MODELLI.filter((m) => {
     const f = FORNITORI[m.fornitore];
-    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && o.riservata !== true));
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && !o.ricordi?.length && o.riservata !== true));
   });
 }
 
@@ -113,7 +118,13 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const fine = Date.now() + (o.totaleMs ?? 50_000);
   // 10 meno accesso, prenotazione dell'uso e correzione finale
   let esterne = o.esterne ?? 7;
-  const contesto = taglia(messaggi, CARATTERI_CONTESTO - (o.fonti?.length ?? 0));
+  const fonti = o.fonti?.length ?? 0;
+  const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
+  const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(messaggi.at(-1)?.testo.length ?? 0, fonti, CARATTERI_CONTESTO));
+  const memoria = scelti.length ? testoMemoria(scelti) : '';
+  /** A voce e con testo letto da fuori un'AI non propone ricordi. */
+  const propone = Boolean(o.ricordi) && !o.vocale && !o.fonti;
+  const contesto = taglia(messaggi, CARATTERI_CONTESTO - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   let restanti = ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto);
   let pause: Pause = {};
 
@@ -152,7 +163,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
         body: JSON.stringify({
           model: m.modello,
           messages: [
-            { role: 'system', content: istruzioni(Boolean(o.vocale)) },
+            { role: 'system', content: [istruzioni(Boolean(o.vocale)), memoria, propone && ISTRUZIONI_RICORDO].filter(Boolean).join('\n\n') },
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
             ...contesto.map((x) => ({ role: x.ruolo, content: x.testo })),
           ],
@@ -184,7 +195,10 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
 
     const grezzo = corpo?.choices?.[0]?.message?.content;
     const testo = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
-    if (testo) return { testo, modello: m.etichetta, fornitore: f.nome, id: m.id };
+    if (testo) {
+      const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
+      return { testo: p.testo || 'Va bene.', modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, ricordi: p.ricordi };
+    }
     segnala('risposta vuota');
   }
   throw new Esaurito(pause);

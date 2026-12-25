@@ -67,3 +67,14 @@ Da un rilievo di ChatGPT sulla PR 3: una risposta nata da una repo privata resta
 - Una conversazione che contiene anche una sola risposta nata da GitHub non va mai a un fornitore con `usaDati`, nemmeno se la repo è pubblica. Vale dopo riapertura, scollegamento, cambio di AI e a voce. Il segno è `SEGNO_GITHUB` nell'etichetta salvata; senza un `riservata: false` esplicito il server si chiude.
 - Si leggono e si scrivono solo i repository in `GITHUB_REPO_AMMESSI` (ID numerici, vuoto = nessuno), controllati prima di ogni contenuto.
 - Limite noto: il server si fida del segno inviato dall'app. Il testo copiato a mano da una chat all'altra non è riconoscibile.
+
+## [Claude] Memoria della struttura — 2026-12-25
+
+Decisione di Gian: la memoria resta sempre, qualunque AI si usi.
+
+- I ricordi stanno in `public.ricordi` (Supabase, RLS). Li legge il server in `chat+api.ts` e li passa come testo: nessuna AI ha una memoria propria e nessuna deve essere citata nel codice della memoria.
+- Un'AI propone soltanto, con le righe `<<<RICORDA` di `src/server/memoria.ts`. Salva solo l'utente. Mai proposte a voce o quando ci sono fonti GitHub.
+- «Ricorda che…» lo esegue la struttura senza chiamare un'AI (`comandoRicorda`).
+- Con almeno un ricordo i fornitori con `usaDati` sono esclusi. Le risposte portano `SEGNO_MEMORIA` e la conversazione resta riservata anche dopo.
+- La lettura della memoria usa una delle 10 richieste esterne: `esterne` scende a 6.
+- Mai contenuti dei ricordi nei log.

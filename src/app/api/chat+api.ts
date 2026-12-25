@@ -1,4 +1,4 @@
-import { ErroreApi, autentica, correggiUso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, correggiUso, leggiJson, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
 import { MAX_FONTI } from '@/server/github';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
 
@@ -19,17 +19,21 @@ export const POST = rotta(async (req) => {
   const messaggi = valida(corpo?.messaggi);
   const fonti = typeof corpo.fonti === 'string' && corpo.fonti ? corpo.fonti.slice(0, MAX_FONTI) : undefined;
   if (fonti && !utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
-  await prenotaUso(utente.id, SECONDI_MESSAGGIO);
+  const conMemoria = corpo.memoria !== false;
+  // In parallelo per non rallentare. Se la memoria non risponde la chat continua, ma l'app lo dice.
+  const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, SECONDI_MESSAGGIO)]);
   try {
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
       consensoDati: corpo.consensoDati === true,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
+      ricordi: ricordi ?? undefined,
+      esterne: conMemoria ? 6 : 7,
       riservata: corpo.riservata !== false,
       vocale: corpo.vocale === true,
     });
-    return Response.json(r);
+    return Response.json({ ...r, memoriaPersa: conMemoria && !ricordi });
   } catch (e) {
     await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}).catch(() => null);
     if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');

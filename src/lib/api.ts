@@ -1,6 +1,7 @@
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
 import type { Modifica } from './modifiche';
+import type { RicordoProposto } from './ricordi-formato';
 import { supabase } from './supabase';
 
 const base = Platform.OS === 'web' ? '' : (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
@@ -36,13 +37,18 @@ export async function chiama(percorso: string, init: { method?: string; body?: s
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string; modello?: string | null };
 /** Segna le risposte nate da GitHub. La conversazione che ne contiene una non va mai a chi addestra sui messaggi. */
 export const SEGNO_GITHUB = 'GitHub: ';
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
+/** Segna le risposte che hanno usato la memoria, o che la riguardano: valgono le stesse regole. */
+export const SEGNO_MEMORIA = 'Memoria';
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria?: number; memoriaPersa?: boolean; ricordi?: RicordoProposto[] };
+/** L'etichetta salvata con la risposta. I segni di riservatezza stanno prima dei nomi lunghi, che possono essere tagliati. */
+export const etichetta = (r: Risposta, repo?: string | null) =>
+  [r.modello, r.fornitore, r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
 
-export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
-  const riservata = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
+  const riservata = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB) || m.modello?.includes(SEGNO_MEMORIA));
   return (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto, riservata }), signal })).json();
 }
 

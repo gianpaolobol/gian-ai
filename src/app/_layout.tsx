@@ -26,6 +26,7 @@ function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
         <Stack.Screen name="chat" />
         <Stack.Screen name="voce" />
         <Stack.Screen name="impostazioni" />
+        <Stack.Screen name="memoria" />
         <Stack.Screen name="abbonamenti" />
       </Stack.Protected>
     </Stack>

@@ -5,7 +5,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [] };
 
 export const server = createServer(async (req, res) => {
   const parti = []; for await (const p of req) parti.push(p);
@@ -46,6 +46,13 @@ export const server = createServer(async (req, res) => {
     if (req.method === 'DELETE') { const id = Number(u.searchParams.get('id').slice(3)); stato.messaggi = stato.messaggi.filter((m) => m.id !== id); return dai(null, 204); }
     return dai(stato.messaggi.filter((m) => m.conversazione === u.searchParams.get('conversazione').slice(3)));
   }
+  if (p === '/rest/v1/ricordi') {
+    const id = Number(u.searchParams.get('id')?.replace(/^\w+\./, ''));
+    if (req.method === 'POST') { for (const r of [j()].flat()) stato.ricordi.unshift({ id: ++contatore, ...r }); return dai(null, 201); }
+    if (req.method === 'PATCH') { Object.assign(stato.ricordi.find((r) => r.id === id), j()); return dai(null, 204); }
+    if (req.method === 'DELETE') { stato.ricordi = u.searchParams.get('id').startsWith('gt.') ? [] : stato.ricordi.filter((r) => r.id !== id); return dai(null, 204); }
+    return dai(stato.ricordi);
+  }
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
   if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
@@ -59,12 +66,13 @@ export const server = createServer(async (req, res) => {
   if (p.endsWith('/commits') || p.endsWith('/pulls') || p === '/search/code') return dai(p === '/search/code' ? { items: [] } : []);
   if (p.endsWith('/audio/transcriptions')) { stato.chiamate.push('whisper'); return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
   if (p.endsWith('/chat/completions')) {
-    const c = j(); stato.chiamate.push(c.model);
+    const c = j(); stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
     if (c.messages.at(-1).content.startsWith('Modifica') && JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Aggiorno la fase del progetto.\n\n<<<MODIFICA STATO.md\n<<<CERCA\nFase: beta.\n<<<SOSTITUISCI\nFase: pubblicata.\n<<<FINE' } }] });
     if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
+    if (c.messages.at(-1).content.startsWith('Da gennaio')) return dai({ choices: [{ message: { content: 'Buon lavoro nella nuova sede.\n\n<<<RICORDA fatto: Da gennaio il laboratorio è in via Emilia' } }] });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'
       : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n| Quando | Tono |\n|---|---|\n| Primo invio | **Cordiale** |\n| Dopo 15 giorni | Fermo |\n\nVedi la [guida](https://example.com/guida).\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });

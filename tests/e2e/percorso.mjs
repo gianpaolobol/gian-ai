@@ -120,11 +120,47 @@ try {
   assert.equal(stato.conversazioni.length, quante + 1);
   passo('repo riconosciuta dal nome, letta e passata all’AI');
 
+  // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
+  await p.goto(`${URL_APP}/chat`); await p.getByText('Da dove partiamo?').waitFor();
+  const scrivi = async (t) => { await p.getByLabel('Messaggio').fill(t); await p.getByRole('button', { name: 'Invia' }).click(); };
+  stato.tuttiEsauriti = true; const chiamatePrima = stato.chiamate.length;
+  await scrivi('Ricorda che preferisco risposte senza elenchi'); await p.getByText('Me lo ricordo, con qualunque AI').waitFor(); await p.waitForTimeout(300); await foto('16-ricorda');
+  assert.equal(stato.chiamate.length, chiamatePrima); assert.deepEqual(stato.ricordi.map((r) => [r.tipo, r.testo]), [['regola', 'Preferisco risposte senza elenchi']]);
+  assert.equal(await p.getByRole('button', { name: 'Rifai con un’altra AI' }).count(), 0);
+  stato.tuttiEsauriti = false; stato.pause = {};
+  passo('«ricorda che…» salvato dalla struttura, anche con tutte le AI esaurite');
+
+  await scrivi('Da gennaio il laboratorio si sposta in via Emilia'); await p.getByText('Lo metto in memoria?').waitFor(); await p.waitForTimeout(400); await foto('17-proposta-ricordo');
+  assert.equal(await p.getByText('<<<').count(), 0); assert.equal(stato.ricordi.length, 1, 'niente si salva senza un sì');
+  assert.match(stato.richiesteAi.at(-1).messages[0].content, /Preferisco risposte senza elenchi/); assert.match(stato.messaggi.at(-1).modello, /Memoria/);
+  await p.getByRole('button', { name: 'Ricorda', exact: true }).click(); await p.getByText('Lo metto in memoria?').waitFor({ state: 'detached' });
+  assert.equal(stato.ricordi[0].testo, 'Da gennaio il laboratorio è in via Emilia');
+  const modelli = [];
+  for (const nome of ['GPT-OSS 20B', 'Qwen 3.8 27B']) {
+    await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByRole('button', { name: nome }).click(); await p.getByText(`${nome} · Groq · Memoria`).waitFor();
+    const c = stato.richiesteAi.at(-1); modelli.push(c.model); assert.match(c.messages[0].content, /via Emilia/); assert.match(c.messages[0].content, /senza elenchi/);
+  }
+  assert.notEqual(modelli[0], modelli[1]);
+  passo('proposta approvata e stessa memoria consegnata ad AI diverse');
+
+  await p.getByLabel('Apri cronologia').click(); await p.getByRole('button', { name: 'Memoria', exact: true }).click(); await p.getByRole('button', { name: /^Modifica: Da gennaio/ }).waitFor(); await p.waitForTimeout(400); await foto('18-memoria');
+  await p.getByRole('button', { name: 'Aggiungi' }).click(); await p.getByLabel('Cosa devo ricordare? Uno per riga').fill('- Usa Three.js\n- Vive a Bologna\n- vive a bologna'); await p.waitForTimeout(200); await foto('19-aggiungi');
+  await p.getByRole('button', { name: 'Salva' }).click(); await p.getByText('2 ricordi salvati.').waitFor(); assert.equal(stato.ricordi.length, 4);
+  await p.getByRole('button', { name: 'Modifica: Usa Three.js' }).click(); await p.getByLabel('Ricordo', { exact: true }).fill('Usa Three.js e PHP'); await p.getByRole('button', { name: 'Salva' }).click(); await p.getByText('Ricordo aggiornato.').waitFor();
+  await p.getByRole('button', { name: 'Modifica: Usa Three.js e PHP' }).click(); await p.getByRole('button', { name: 'Cancella questo ricordo' }).click(); await p.getByText('Ricordo cancellato.').waitFor(); assert.equal(stato.ricordi.length, 3);
+  await p.getByRole('button', { name: 'Aggiungi' }).click(); await p.getByLabel('Cosa devo ricordare? Uno per riga').fill('La password è pippo'); await p.getByRole('button', { name: 'Salva' }).click(); await p.getByText('Password e chiavi non vanno in memoria').waitFor(); assert.equal(stato.ricordi.length, 3);
+  await p.getByRole('button', { name: 'Annulla' }).click(); await p.getByRole('button', { name: 'Copia tutto' }).click(); await p.getByText('Memoria copiata.').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Regole\n- Preferisco/);
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('switch', { name: 'Usa la memoria' }).click();
+  await p.goto(`${URL_APP}/chat`); await scrivi('Come si scrive un sollecito?'); await p.getByText('Tre passi').waitFor(); assert.doesNotMatch(JSON.stringify(stato.richiesteAi.at(-1)), /via Emilia|RICORDA/);
+  await p.goto(`${URL_APP}/memoria`); await p.getByText('La memoria è spenta').waitFor(); await p.getByRole('button', { name: 'Accendi la memoria' }).click();
+  await p.getByRole('button', { name: 'Cancella tutto' }).click(); await p.getByRole('button', { name: 'Cancella definitivamente' }).click(); await p.getByText('Memoria cancellata.').waitFor(); assert.equal(stato.ricordi.length, 0);
+  passo('memoria vista, aggiunta, corretta, copiata, spenta e cancellata');
+
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await p.getByText('Accedi a Gian AI').waitFor(); assert(stato.eliminato);
   passo('eliminazione account');
-  assert(!/sollecito|chiave-/.test(registro), 'testi o chiavi nel registro del server');
+  assert(!/sollecito|chiave-|via Emilia|senza elenchi/.test(registro), 'testi o chiavi nel registro del server');
   const gravi = errori.filter((e) => !/status of (401|403|429|503)/.test(e)); if (gravi.length) console.log('errori console:', gravi);
   assert.equal(gravi.length, 0);
 } catch (e) { await foto('errore'); console.error(e); console.error(errori, registro.slice(-1500)); process.exitCode = 1; }

@@ -7,16 +7,18 @@ import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
 import { Proposta } from '@/components/Proposta';
+import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, TUTTI, chiedi, consultaGithub, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, chiedi, consultaGithub, etichetta, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
+import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
 /** `repo` resta solo in memoria: una proposta riaperta dalla cronologia si legge ma non si approva. */
-type Voce = Messaggio & { chiave: string; id?: number; repo?: string };
+type Voce = Messaggio & { chiave: string; id?: number; repo?: string; ricordi?: RicordoProposto[] };
 type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
@@ -25,7 +27,7 @@ const SPUNTI = ['Riassumi un testo che ti incollo', 'Scrivi una mail di sollecit
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 let contatore = 0;
-const voce = (m: Messaggio & { id?: number; repo?: string }): Voce => ({ ...m, chiave: `m${++contatore}` });
+const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++contatore}` });
 
 export default function Chat() {
   const router = useRouter();
@@ -100,12 +102,11 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
-        fonti: letto?.lettura.fonti,
+        fonti: letto?.lettura.fonti, memoria: preferenze.memoria,
         consensoDati: preferenze.consensoDati, signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const etichetta = [r.modello, r.fornitore, letto && `${SEGNO_GITHUB}${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80);
-      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta, repo: letto && letto.repo !== TUTTI ? letto.repo : undefined });
+      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi });
       if (c.signal.aborted) throw new Error('interrotta');
       setMessaggi([...cronologia, risposta]);
       if (conversazione) {
@@ -122,6 +123,18 @@ export default function Chat() {
     } finally {
       if (interruttore.current === c) { interruttore.current = null; setAttesa(false); }
     }
+  };
+
+  /** Un ordine esplicito lo esegue la struttura, senza chiamare nessuna AI: funziona anche quando sono tutte esaurite. */
+  const ricorda = async (r: { tipo: 'regola' | 'fatto'; testo: string }, cronologia: Voce[], conversazione: string | null) => {
+    const mio = turno.current;
+    try {
+      const nuovo = await aggiungiRicordi(r.tipo, r.testo);
+      const esito = voce({ ruolo: 'assistant', testo: nuovo ? `Me lo ricordo, con qualunque AI:\n\n**${r.testo}**\n\nPuoi cambiarlo o cancellarlo in Memoria.` : 'Questo lo ricordavo già.', modello: SEGNO_MEMORIA });
+      if (mio === turno.current) setMessaggi([...cronologia, esito]);
+      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    } catch (e) { if (mio === turno.current) setErrore(e instanceof Error ? e.message : 'Ricordo non salvato. Riprova.'); }
+    if (mio === turno.current) setAttesa(false);
   };
 
   /** L'utente ha visto e approvato la modifica: si apre la pull request e lo si annota nella chat. */
@@ -169,7 +182,9 @@ export default function Chat() {
       await salvaMessaggio(id, { ruolo: 'user', testo });
       caricaElenco().catch(() => {});
     } catch { /* senza cronologia la chat funziona comunque */ }
-    if (mio === turno.current) await genera(cronologia, id);
+    if (mio !== turno.current) return;
+    const ordine = comandoRicorda(testo);
+    if (ordine) await ricorda(ordine, cronologia, id); else await genera(cronologia, id);
   };
 
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
@@ -195,6 +210,7 @@ export default function Chat() {
             <Tasto nome="altro" etichetta={`Gestisci ${item.titolo}`} colore={colori.tenue} misura={22} onPress={() => gestisci(item)} />
           </View>
         )} />
+      <Pressable role="button" onPress={() => { setPannello(null); router.push('/memoria'); }} style={s.voceMenu}><Icona nome="memoria" /><Testo tipo="medio">Memoria</Testo></Pressable>
       <Pressable role="button" onPress={() => { setPannello(null); router.push('/impostazioni'); }} style={s.voceMenu}><Icona nome="impostazioni" /><Testo tipo="medio">Impostazioni</Testo></Pressable>
     </View>
   );
@@ -230,17 +246,18 @@ export default function Chat() {
           renderItem={({ item, index }) => item.ruolo === 'user'
             ? <View style={s.mio}><Testo selectable>{item.testo}</Testo></View>
             : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} />
+                {item.ricordi?.length ? <RicordiProposti ricordi={item.ricordi} onFatto={(r) => setMessaggi((m) => m.map((x) => (x.chiave === item.chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x)))} /> : null}
                 <View style={s.azioni}>
                   <Tasto nome={copiato === item.chiave ? 'fatto' : 'copia'} etichetta={copiato === item.chiave ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiato === item.chiave ? colori.azzurro : colori.tenue} onPress={() => copia(item)} />
                   <Tasto nome={inLettura === item.chiave ? 'ferma' : 'ascolta'} etichetta={inLettura === item.chiave ? 'Ferma la lettura' : 'Ascolta la risposta'} misura={20} colore={inLettura === item.chiave ? colori.azzurro : colori.tenue} onPress={() => ascolta(item)} />
-                  {index === messaggi.length - 1 && !attesa ? <Tasto nome="rifai" etichetta="Rifai con un’altra AI" misura={19} colore={colori.tenue} onPress={() => setPannello('rifai')} /> : null}
+                  {index === messaggi.length - 1 && !attesa && item.modello?.includes(' · ') ? <Tasto nome="rifai" etichetta="Rifai con un’altra AI" misura={19} colore={colori.tenue} onPress={() => setPannello('rifai')} /> : null}
                   {item.modello ? <Testo tipo="nota" numberOfLines={1} style={{ fontSize: 13, flexShrink: 1, marginLeft: 6 }}>{item.modello}</Testo> : null}
                 </View></View>}
           ListFooterComponent={
             <View style={{ gap: 12 }}>
               {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
-                <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => genera(messaggi, attuale)} /></View>)}</> : null}
+                <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => { const o = comandoRicorda(messaggi.at(-1)!.testo); if (o) { setAttesa(true); setErrore(''); ricorda(o, messaggi, attuale); } else genera(messaggi, attuale); }} /></View>)}</> : null}
             </View>} />
 
         <View style={[s.colonna, { paddingBottom: 12, paddingTop: 6 }]}>
