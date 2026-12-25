@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_LETTURA: 'chiave-github-prova', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -102,6 +102,15 @@ try {
   assert.equal(await p.getByText('Collaudo dei fornitori').count(), 0);
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');
   passo('impostazioni e piani');
+
+  await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Leggi da GitHub' }).click(); await p.getByRole('radio', { name: 'girello' }).waitFor(); await p.waitForTimeout(350); await foto('14b-github');
+  await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 80 } });
+  const quante = stato.conversazioni.length;
+  await p.getByLabel('Messaggio').fill('A che punto è la repo Penna Viva?'); await p.getByRole('button', { name: 'Invia' }).click();
+  await p.getByText('GitHub: penna-viva').waitFor(); await p.getByText('è in beta').waitFor(); await p.getByRole('button', { name: 'GitHub: penna-viva. Cambia' }).waitFor(); await foto('14c-github-risposta');
+  await p.getByRole('button', { name: 'Scollega GitHub da questa chat' }).click(); await p.getByRole('button', { name: 'Leggi da GitHub' }).waitFor();
+  assert.equal(stato.conversazioni.length, quante + 1);
+  passo('repo riconosciuta dal nome, letta e passata all’AI');
 
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();

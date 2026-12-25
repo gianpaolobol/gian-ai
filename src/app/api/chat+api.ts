@@ -1,4 +1,5 @@
 import { ErroreApi, autentica, correggiUso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
+import { MAX_FONTI } from '@/server/github';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
 
 /** Metrica approvata da Gian il 24/12/2026: ogni messaggio scritto vale 30 secondi di capacità. */
@@ -16,12 +17,16 @@ export const POST = rotta(async (req) => {
   const utente = await autentica(req);
   const corpo = await leggiJson(req, 1_000_000);
   const messaggi = valida(corpo?.messaggi);
+  const fonti = typeof corpo.fonti === 'string' && corpo.fonti ? corpo.fonti.slice(0, MAX_FONTI) : undefined;
+  if (fonti && !utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
   await prenotaUso(utente.id, SECONDI_MESSAGGIO);
   try {
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
       consensoDati: corpo.consensoDati === true,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
+      fonti,
+      fontiPubbliche: corpo.fontiPubbliche === true,
       vocale: corpo.vocale === true,
     });
     return Response.json(r);

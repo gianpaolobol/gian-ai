@@ -35,13 +35,46 @@ export async function chiama(percorso: string, init: { method?: string; body?: s
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string; modello?: string | null };
 export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
 
-export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; fontiPubbliche?: boolean; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
   return (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto }), signal })).json();
 }
 
 export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
-export type Account = { proprietario: boolean; vocePersonale: boolean; modelli: ModelloDisponibile[] };
+export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; modelli: ModelloDisponibile[] };
 export const leggiAccount = async (consenso: boolean): Promise<Account> =>
   (await chiama(`account?consenso=${consenso ? 'si' : 'no'}`, { method: 'GET' })).json();
+
+export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
+/** Valore che indica l'elenco di tutti i repository. */
+export const TUTTI = '*';
+export const elencaRepo = async (): Promise<Repo[]> => (await (await chiama('github', { method: 'GET' })).json()).repo;
+export type Lettura = { fonti: string; file: string[]; pubblico: boolean };
+export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> =>
+  (await chiama('github', { body: JSON.stringify({ repo, domanda }), signal })).json();
+
+/** Se la domanda parla di repo o GitHub sceglie quale leggere: quella nominata, altrimenti l'elenco. */
+export function riconosciRepo(testo: string, repo: Repo[]): string | null {
+  if (!/\b(repo|repos|repository|github)\b/i.test(testo)) return null;
+  const piano = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const t = piano(testo);
+  const nominate = repo.filter((r) => t.includes(piano(r.nome.split('/')[1])));
+  return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? TUTTI;
+}
+
+let elenco: Repo[] | null = null;
+export const repoDisponibili = async (): Promise<Repo[]> => (elenco ??= await elencaRepo());
+export const nomeRepo = (r: string) => (r === TUTTI ? 'tutte le repo' : r.split('/').at(-1)!);
+
+/** Un solo punto di lettura per chat e voce: qualunque AI risponda riceve lo stesso testo, senza credenziali. */
+export async function consultaGithub(messaggi: Messaggio[], attuale: string | null, signal?: AbortSignal): Promise<{ repo: string; lettura: Lettura } | null> {
+  const domande = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo);
+  const ultima = domande.at(-1) ?? '';
+  let repo = attuale;
+  if (riconosciRepo(ultima, [])) {
+    const nominata = riconosciRepo(ultima, await repoDisponibili());
+    if (nominata && (nominata !== TUTTI || !repo)) repo = nominata;
+  }
+  return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
+}

@@ -33,3 +33,20 @@ Questo repository fa parte della piattaforma di Gian Paolo Franceschini.
 - Un modello entra nell'elenco solo dopo essere risultato `FUNZIONA` nel workflow `Prova fornitori`. Chi è `sospeso` in `FORNITORI` resta spento anche con chiave e verifica.
 - La somma dei modelli OpenRouter non supera 20 richieste al minuto e 50 al giorno: il limite è del conto, non del modello.
 - Le operazioni sulla cronologia passano da `src/lib/cronologia.ts`.
+
+## [Claude] Struttura fissa, AI sostituibile — 2026-12-25
+
+Decisione di Gian: Gian AI è il sistema di gestione, le AI sono pezzi intercambiabili, in futuro anche una locale.
+
+- Accessi, memoria, chat, collegamenti ai servizi, regole e limiti stanno nella struttura e non dipendono da nessuna AI.
+- Un'AI riceve solo testo e restituisce solo testo. Non riceve mai chiavi di altri servizi.
+- Un servizio (GitHub e i prossimi) si collega una volta sola in `src/server/`: la struttura legge e passa lo stesso testo a chi risponde.
+- Un'AI si aggiunge o si toglie in `src/server/modelli.ts`. Nessuna schermata e nessun collegamento deve citarne una per funzionare.
+- Un'AI locale entra come nuovo fornitore se espone un'interfaccia compatibile con OpenAI. Non ancora realizzato.
+
+## [Claude] GitHub in sola lettura — 2026-12-25
+
+- `GITHUB_TOKEN_LETTURA` è una chiave fine-grained in sola lettura. Solo richieste GET, solo per il proprietario.
+- Il testo di un repository privato non va mai a un fornitore con `usaDati`. Se la visibilità non è certa si considera privato.
+- File riservati esclusi e segreti riconoscibili oscurati in `src/server/github.ts`. Mai nomi, percorsi o contenuti nei log.
+- La rotta usa già tutte le 10 richieste esterne: per aggiungerne una se ne toglie un'altra.

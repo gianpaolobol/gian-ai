@@ -7,14 +7,14 @@ import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
 import { Sfera } from '@/components/Sfera';
-import { chiedi, type Messaggio } from '@/lib/api';
+import { TUTTI, chiedi, consultaGithub, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
 type Voce = Messaggio & { chiave: string; id?: number };
-type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | null;
+type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
 const daLeggere = (t: string) => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
@@ -40,6 +40,8 @@ export default function Chat() {
   const [titolo, setTitolo] = useState('');
   const [copiato, setCopiato] = useState('');
   const [inLettura, setInLettura] = useState('');
+  const [repo, setRepo] = useState<Repo[] | null>(null);
+  const [fonte, setFonte] = useState<string | null>(null);
   const lista = useRef<FlatList<Voce>>(null);
   const aperta = useRef<string | null>(null);
   /** Cambia quando si passa a un'altra chat: ciò che era in corso non deve più toccare lo schermo. */
@@ -53,10 +55,12 @@ export default function Chat() {
   // Al ritorno dalla voce l'elenco comprende la conversazione appena fatta.
   useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { zitto(); }; }, [caricaElenco]));
 
+  const apriGithub = () => { setErrore(''); setPannello('github'); repoDisponibili().then(setRepo).catch((e) => { setPannello(null); setErrore(e instanceof Error ? e.message : 'GitHub non risponde. Riprova.'); }); };
+
   const nuova = () => {
     interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; zitto();
     setAttesa(false);
-    setAttuale(null); setMessaggi([]); setErrore(''); setPannello(null);
+    setAttuale(null); setMessaggi([]); setFonte(null); setErrore(''); setPannello(null);
   };
   const apri = async (id: string) => {
     nuova(); setAttuale(id);
@@ -89,11 +93,15 @@ export default function Chat() {
     interruttore.current = c;
     setAttesa(true); setErrore('');
     try {
+      const letto = account?.github ? await consultaGithub(cronologia, fonte, c.signal) : null;
+      if (c.signal.aborted) throw new Error('interrotta');
+      if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
+        fonti: letto?.lettura.fonti, fontiPubbliche: letto?.lettura.pubblico,
         consensoDati: preferenze.consensoDati, signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const etichetta = `${r.modello} · ${r.fornitore}`;
+      const etichetta = [r.modello, r.fornitore, letto && `GitHub: ${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80);
       const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta });
       if (c.signal.aborted) throw new Error('interrotta');
       setMessaggi([...cronologia, risposta]);
@@ -224,6 +232,15 @@ export default function Chat() {
             </View>} />
 
         <View style={[s.colonna, { paddingBottom: 12, paddingTop: 6 }]}>
+          {account?.github ? (
+            <View style={s.fonte}>
+              <Pressable role="button" aria-label={fonte ? `GitHub: ${nomeRepo(fonte)}. Cambia` : 'Leggi da GitHub'} onPress={apriGithub} style={[s.pastiglia, fonte ? { borderColor: colori.azzurro } : null]}>
+                <Icona nome="codice" misura={16} colore={fonte ? colori.azzurro : colori.tenue} />
+                <Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: fonte ? colori.azzurro : colori.tenue }}>{fonte ? nomeRepo(fonte) : 'GitHub'}</Testo>
+              </Pressable>
+              {fonte ? <Tasto nome="chiudi" etichetta="Scollega GitHub da questa chat" misura={16} colore={colori.tenue} onPress={() => setFonte(null)} /> : null}
+            </View>
+          ) : null}
           <View style={s.composizione}>
             <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
               multiline maxLength={12_000} style={s.ingresso}
@@ -246,6 +263,19 @@ export default function Chat() {
             <Campo etichetta="Nome della chat" value={titolo} onChangeText={setTitolo} maxLength={120} onSubmitEditing={rinomina} returnKeyType="done" />
             <Bottone testo="Salva il nome" onPress={rinomina} disabilitato={!titolo.trim()} />
             <Bottone testo="Elimina la chat" variante="pericolo" onPress={() => scelta && elimina(scelta.id)} />
+          </View>
+        ) : pannello === 'github' ? (
+          <View style={s.foglio}>
+            <Testo tipo="medio">Quale repo leggo?</Testo>
+            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Sola lettura. Vale per tutte le AI. A Gemini vanno solo le repo pubbliche, se lo hai acceso.</Testo>
+            {repo ? <ScrollView style={{ flexGrow: 0 }}>
+              {[{ nome: TUTTI, privato: true, descrizione: 'Solo l’elenco, senza aprirle', aggiornato: '' }, ...repo].map((r) => (
+                <Pressable key={r.nome} role="radio" aria-label={nomeRepo(r.nome)} aria-checked={r.nome === fonte} onPress={() => { setFonte(r.nome); setPannello(null); }} style={[s.voceMenu, { minHeight: 58 }]}>
+                  <View style={[s.pallino, r.nome === fonte && { backgroundColor: colori.fucsia, borderColor: colori.fucsia }]} />
+                  <View style={{ flex: 1 }}><Testo>{r.nome === TUTTI ? 'Tutte le repo' : nomeRepo(r.nome)}</Testo><Testo tipo="nota" numberOfLines={1} style={{ fontSize: 13 }}>{r.nome === TUTTI ? r.descrizione : [r.privato ? 'privata' : 'pubblica', r.descrizione].filter(Boolean).join(' · ')}</Testo></View>
+                </Pressable>
+              ))}
+            </ScrollView> : <Sfera dimensione={44} fase="pensa" />}
           </View>
         ) : (
           <View style={s.foglio}>
@@ -278,6 +308,8 @@ const s = StyleSheet.create({
   tasto: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   mio: { alignSelf: 'flex-end', maxWidth: '86%', backgroundColor: '#2A0A21', borderRadius: 20, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 11 },
   spunto: { minHeight: 48, justifyContent: 'center', borderTopWidth: 1, borderColor: colori.bordo },
+  fonte: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  pastiglia: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, maxWidth: '80%', paddingHorizontal: 12, borderWidth: 1, borderColor: colori.bordo, borderRadius: 17 },
   composizione: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colori.bordo, borderRadius: 27, backgroundColor: colori.superficie, paddingLeft: 18, paddingRight: 5, paddingVertical: 4 },
   ingresso: { flex: 1, color: colori.testo, fontFamily: caratteri.corpo, fontSize: 16, lineHeight: 22, maxHeight: 150, paddingVertical: 11, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : {}) },
   invia: { width: 42, height: 42, margin: 1, borderRadius: 21, backgroundColor: colori.fucsia, alignItems: 'center', justifyContent: 'center' },
