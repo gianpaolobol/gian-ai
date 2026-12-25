@@ -26,7 +26,7 @@ export const POST = rotta(async (req) => {
       consensoDati: corpo.consensoDati === true,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
-      fontiPubbliche: corpo.fontiPubbliche === true,
+      riservata: corpo.riservata !== false,
       vocale: corpo.vocale === true,
     });
     return Response.json(r);

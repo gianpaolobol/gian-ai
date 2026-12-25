@@ -1,6 +1,6 @@
 import type { Modifica } from '@/lib/modifiche';
 import { ErroreApi } from './contesto';
-import { baseRepo, github, leggibile } from './github';
+import { github, leggibile, schedaAmmessa } from './github';
 
 /**
  * Applica una modifica approvata dal proprietario: sempre su un ramo nuovo e con una pull request.
@@ -66,13 +66,10 @@ function codifica(t: string): string {
 }
 
 export async function apriPullRequest(repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
-  const base = baseRepo(repo);
   const file = [...new Set(modifiche.map((m) => m.file))];
   const permesso = (r: Response) => { if (r.status === 403 || r.status === 404) throw no('La chiave di GitHub non ha il permesso di scrivere in questa repo.', 403); };
 
-  const scheda = await github(base);
-  if (!scheda.ok) throw no('Non trovo questa repo.', 404);
-  const principale = ((await scheda.json()) as { default_branch: string }).default_branch;
+  const { base, principale } = await schedaAmmessa(repo);
   const rif = await github(`${base}/git/ref/heads/${percorsoApi(principale)}`);
   if (!rif.ok) throw no('Questa repo è vuota: serve prima un ramo principale.');
   const partenza = ((await rif.json()) as { object: { sha: string } }).object.sha;

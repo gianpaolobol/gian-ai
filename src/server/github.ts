@@ -5,12 +5,12 @@ import { ErroreApi } from './contesto';
  * Non si registrano mai nomi, percorsi o contenuti: i repository possono essere privati.
  */
 export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
-export type Lettura = { fonti: string; file: string[]; pubblico: boolean };
+export type Lettura = { fonti: string; file: string[] };
 
 const API = 'https://api.github.com';
 /** Insieme a 5.000 caratteri di conversazione resta sotto gli 8.000 token/minuto di Groq. */
 export const MAX_FONTI = 9_000;
-/** 10 richieste per rotta: accesso, visibilità, albero, commit, PR, ricerca e al massimo 4 file. */
+/** 10 richieste per rotta: accesso, scheda, albero, commit, PR, ricerca e al massimo 4 file. */
 const MAX_FILE = 4;
 const NOME = /^[\w.-]{1,100}$/;
 
@@ -22,7 +22,21 @@ const VUOTE = new Set('alla alle allo anche come cosa cosi dalla dalle dammi del
 export const senzaSegreti = (t: string) => t.replace(SEGRETI, '[segreto nascosto]');
 export const leggibile = (p: string) => !ESCLUSI.test(p) && !RISERVATI.test(p);
 
-export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO);
+/**
+ * Repository ammessi, per ID numerico: il nome può cambiare, l'ID no. Elenco vuoto = nessuno.
+ * Serve anche con una chiave ristretta, perché GitHub lascia sempre leggere ogni repository pubblico.
+ */
+export const ammessi = (env: Record<string, string | undefined> = process.env) => new Set((env.GITHUB_REPO_AMMESSI ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)));
+export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && ammessi(env).size > 0;
+
+/** Da chiamare prima di leggere o scrivere qualunque contenuto. */
+export async function schedaAmmessa(repo: string): Promise<{ base: string; principale: string }> {
+  const base = baseRepo(repo);
+  const r = await github(base);
+  const x = r.ok ? ((await r.json()) as { id: number; default_branch: string }) : null;
+  if (!x || !ammessi().has(String(x.id))) throw new ErroreApi(403, 'github', 'Questa repo non è fra quelle collegate a Gian AI.');
+  return { base, principale: x.default_branch };
+}
 
 export async function github(percorso: string, o: { grezzo?: boolean; method?: 'GET' | 'POST' | 'PUT'; corpo?: object } = {}): Promise<Response> {
   const chiave = process.env.GITHUB_TOKEN_REPO;
@@ -48,7 +62,8 @@ const facoltativo = async (percorso: string): Promise<any> => {
 export async function elencaRepo(): Promise<Repo[]> {
   const r = await github('/user/repos?per_page=100&sort=pushed&affiliation=owner');
   if (!r.ok) throw new ErroreApi(502, 'github', 'Non riesco a leggere l’elenco dei repository.');
-  return ((await r.json()) as any[]).map((x) => ({ nome: x.full_name, privato: Boolean(x.private), descrizione: x.description ?? '', aggiornato: String(x.pushed_at ?? '').slice(0, 10) }));
+  const si = ammessi();
+  return ((await r.json()) as any[]).filter((x) => si.has(String(x.id))).map((x) => ({ nome: x.full_name, privato: Boolean(x.private), descrizione: x.description ?? '', aggiornato: String(x.pushed_at ?? '').slice(0, 10) }));
 }
 
 export function parole(domanda: string): string[] {
@@ -101,19 +116,16 @@ export function finestra(testo: string, spazio: number, chiavi: string[]): { tes
 }
 
 export async function leggiRepo(repo: string, domanda: string): Promise<Lettura> {
-  const base = baseRepo(repo);
+  const { base } = await schedaAmmessa(repo);
   const modifica = chiedeModifica(domanda);
   const termini = parole(domanda).slice(0, 3);
-  const [scheda, albero, commit, pr, ricerca] = await Promise.all([
-    facoltativo(base),
+  const [albero, commit, pr, ricerca] = await Promise.all([
     github(`${base}/git/trees/HEAD?recursive=1`),
     facoltativo(`${base}/commits?per_page=6`),
     facoltativo(`${base}/pulls?state=open&per_page=10`),
     termini.length ? facoltativo(`/search/code?per_page=10&q=${encodeURIComponent(`${termini.join(' OR ')} repo:${repo}`)}`) : null,
   ]);
-  // Nel dubbio si considera privato.
-  const pubblico = scheda?.private === false;
-  if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [], pubblico };
+  if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [] };
   if (!albero.ok) throw new ErroreApi(404, 'github', 'Non trovo questo repository, o la chiave non può leggerlo.');
   const a = (await albero.json()) as { tree: { path: string; type: string; size?: number }[] };
   const percorsi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path)).map((x) => x.path);
@@ -144,11 +156,11 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
     const t = `--- File ${f.p}${v.intero ? '' : v.inizio ? ' (solo una parte, dal mezzo)' : ' (solo l’inizio)'}\n${v.testo}`;
     pezzi.push(t); resto -= t.length + 2;
   });
-  return { fonti: senzaSegreti([testa, ...pezzi].join('\n\n')).slice(0, MAX_FONTI), file: letti.map((f) => f.p), pubblico };
+  return { fonti: senzaSegreti([testa, ...pezzi].join('\n\n')).slice(0, MAX_FONTI), file: letti.map((f) => f.p) };
 }
 
 export async function riassumiRepo(): Promise<Lettura> {
   const r = await elencaRepo();
   const righe = r.map((x) => `- ${x.nome} (${x.privato ? 'privato' : 'pubblico'}, ultimo aggiornamento ${x.aggiornato})${x.descrizione ? `: ${x.descrizione.slice(0, 90)}` : ''}`);
-  return { fonti: senzaSegreti(`Repository GitHub dell’utente (${r.length}${r.length === 100 ? ', i 100 più recenti' : ''}). Per il contenuto di uno serve che l’utente lo scelga.\n${righe.join('\n')}`).slice(0, MAX_FONTI), file: [], pubblico: false };
+  return { fonti: senzaSegreti(`Repository GitHub dell’utente (${r.length}${r.length === 100 ? ', i 100 più recenti' : ''}). Per il contenuto di uno serve che l’utente lo scelga.\n${righe.join('\n')}`).slice(0, MAX_FONTI), file: [] };
 }

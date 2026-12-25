@@ -8,7 +8,7 @@ import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
 import { Proposta } from '@/components/Proposta';
 import { Sfera } from '@/components/Sfera';
-import { TUTTI, chiedi, consultaGithub, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, TUTTI, chiedi, consultaGithub, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
@@ -100,11 +100,11 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
-        fonti: letto?.lettura.fonti, fontiPubbliche: letto?.lettura.pubblico,
+        fonti: letto?.lettura.fonti,
         consensoDati: preferenze.consensoDati, signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const etichetta = [r.modello, r.fornitore, letto && `GitHub: ${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80);
+      const etichetta = [r.modello, r.fornitore, letto && `${SEGNO_GITHUB}${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80);
       const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta, repo: letto && letto.repo !== TUTTI ? letto.repo : undefined });
       if (c.signal.aborted) throw new Error('interrotta');
       setMessaggi([...cronologia, risposta]);
@@ -128,7 +128,7 @@ export default function Chat() {
   const approva = async (repoScelto: string, titoloPr: string, modifiche: Modifica[]) => {
     const mio = turno.current, conversazione = attuale;
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
-    const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.` });
+    const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) setMessaggi((m) => [...m, esito]);
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
@@ -279,7 +279,7 @@ export default function Chat() {
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo leggo?</Testo>
-            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Vale per tutte le AI. Ogni modifica passa dalla tua approvazione. A Gemini vanno solo le repo pubbliche, se lo hai acceso.</Testo>
+            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Una chat che legge GitHub non va mai a Gemini. Ogni modifica passa dalla tua approvazione. A Gemini vanno solo le repo pubbliche, se lo hai acceso.</Testo>
             {repo ? <ScrollView style={{ flexGrow: 0 }}>
               {[{ nome: TUTTI, privato: true, descrizione: 'Solo l’elenco, senza aprirle', aggiornato: '' }, ...repo].map((r) => (
                 <Pressable key={r.nome} role="radio" aria-label={nomeRepo(r.nome)} aria-checked={r.nome === fonte} onPress={() => { setFonte(r.nome); setPannello(null); }} style={[s.voceMenu, { minHeight: 58 }]}>

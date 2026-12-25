@@ -19,8 +19,8 @@ export type Opzioni = {
   vocale?: boolean;
   /** Testo letto da GitHub, uguale per tutte le AI: nessuna di loro riceve credenziali. */
   fonti?: string;
-  /** Falso o assente = repository privato: il testo non va a chi addestra sui messaggi. */
-  fontiPubbliche?: boolean;
+  /** Vero se in qualunque punto della conversazione c'è materiale letto da GitHub. Solo `false` esplicito apre a chi addestra sui messaggi. */
+  riservata?: boolean;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   attesaMs?: number;
@@ -50,7 +50,7 @@ export function classifica(testo: string, vocale = false): Attitudine {
 export function disponibili(o: Opzioni): Modello[] {
   return MODELLI.filter((m) => {
     const f = FORNITORI[m.fornitore];
-    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && (!o.fonti || o.fontiPubbliche === true)));
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && o.riservata !== true));
   });
 }
 

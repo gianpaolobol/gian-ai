@@ -34,12 +34,16 @@ export async function chiama(percorso: string, init: { method?: string; body?: s
 }
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string; modello?: string | null };
+/** Segna le risposte nate da GitHub. La conversazione che ne contiene una non va mai a chi addestra sui messaggi. */
+export const SEGNO_GITHUB = 'GitHub: ';
 export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
 
-export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; fontiPubbliche?: boolean; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
-  return (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto }), signal })).json();
+  // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
+  const riservata = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
+  return (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto, riservata }), signal })).json();
 }
 
 export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
@@ -51,7 +55,7 @@ export type Repo = { nome: string; privato: boolean; descrizione: string; aggior
 /** Valore che indica l'elenco di tutti i repository. */
 export const TUTTI = '*';
 export const elencaRepo = async (): Promise<Repo[]> => (await (await chiama('github', { method: 'GET' })).json()).repo;
-export type Lettura = { fonti: string; file: string[]; pubblico: boolean };
+export type Lettura = { fonti: string; file: string[] };
 export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> =>
   (await chiama('github', { body: JSON.stringify({ repo, domanda }), signal })).json();
 

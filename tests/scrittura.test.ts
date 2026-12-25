@@ -10,7 +10,7 @@ let guasto = '';
 const b64 = (t: string) => Buffer.from(t).toString('base64');
 beforeEach(() => {
   chiamate = []; email = 'io@x.it'; guasto = '';
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't' })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET';
     chiamate.push({ url, metodo, corpo: init.body && JSON.parse(String(init.body)) });
@@ -18,7 +18,8 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     if (metodo === 'POST' && url.endsWith('/pulls')) return Response.json({ number: 5, html_url: 'https://github.com/io/a/pull/5' }, { status: 201 });
     if (metodo !== 'GET') return Response.json({}, { status: 201 });
-    if (url.endsWith('/repos/io/a')) return Response.json({ default_branch: 'main' });
+    if (url.endsWith('/repos/io/a')) return Response.json({ id: 7, default_branch: 'main' });
+    if (url.endsWith('/repos/io/altra')) return Response.json({ id: 8, default_branch: 'main' });
     if (url.includes('/git/ref/')) return Response.json({ object: { sha: 'abc' } });
     if (url.includes('/contents/nuovo.md')) return Response.json({}, { status: 404 });
     if (url.includes('/contents/')) return Response.json({ sha: 'f1', encoding: 'base64', content: b64('uno\nperché\ntre\ntre\n') });
@@ -57,6 +58,7 @@ it('rifiuta senza scrivere nulla', async () => {
   ];
   for (const [c, stato] of casi) expect((await invia(c)).status, JSON.stringify(c)).toBe(stato);
   expect((await invia([m('a.txt')], 'io/../x')).status).toBe(400);
+  expect((await invia([m('a.txt')], 'io/altra')).status).toBe(403);
   email = 'altro@x.it';
   expect((await invia([m('a.txt')])).status).toBe(403);
   expect(scritture()).toHaveLength(0);
