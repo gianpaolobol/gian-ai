@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState, Platform } from 'react-native';
 import { leggiAccount, type Account } from './api';
 import { configurato, supabase } from './supabase';
 
@@ -41,6 +42,15 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
     })();
     const ascolto = configurato ? supabase().auth.onAuthStateChange((_e, s) => setSessione(s)) : null;
     return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
+  }, []);
+
+  // Sul telefono il rinnovo della sessione si ferma in secondo piano: va ripreso al ritorno, altrimenti l'accesso scade.
+  useEffect(() => {
+    if (Platform.OS === 'web' || !configurato) return;
+    const segui = (s?: string | null) => { void (s === 'active' ? supabase().auth.startAutoRefresh() : supabase().auth.stopAutoRefresh()); };
+    segui(AppState.currentState);
+    const ascolto = AppState.addEventListener('change', segui);
+    return () => ascolto.remove();
   }, []);
 
   const utente = sessione?.user.id;

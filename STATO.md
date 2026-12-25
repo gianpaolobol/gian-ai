@@ -7,7 +7,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 `test interno`
 
 ## Dove è pubblicata
-Web: https://gian-ai.expo.app (accesso riservato al proprietario). Non pubblicata sugli store.
+Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Prossimi passi
 1. Prova su iPhone, compreso il parlato.
@@ -51,3 +51,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] PR 6 pubblicata (f13e43d) con la tabella `ricordi`; prova online della memoria con le AI vere ancora da fare.
 - 2026-12-25 [Claude] Account con email e password, chiesti da Gian, e inviti per gli amici gestiti dall'app. Provati con Supabase simulato. Da fare prima della pubblicazione: `0003_inviti.sql` e hook `controlla_invito`. Revisione indipendente non fatta. Passo successivo deciso da Gian: app per iPhone.
 - 2026-12-25 [Claude] Gian ha confermato in chat: inviti nel database, blocco delle registrazioni senza invito, unione e pubblicazione della PR 7 con la pagina sui dati a suo nome, senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] PR 7 pubblicata (21c3f2a) con inviti e hook attivi; minimo password a 8 anche su Supabase, confermato da Gian. Registrazione reale di un invitato non ancora provata.
+- 2026-12-25 [Claude] Preparata l'app per iPhone: indirizzo del server nel profilo `testflight` e rinnovo dell'accesso al ritorno in primo piano. Il pacchetto iOS si compone; nessuna build firmata, nessuna prova su iPhone.
