@@ -1,8 +1,8 @@
-import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type AudioRecorder } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErroreRete } from './api';
 import { haParlato } from './ascolto';
-import { REGISTRAZIONE, scarta, trascrivi, zitto } from './audio';
+import { scarta, trascrivi, zitto } from './audio';
+import { useMicrofono } from './microfono';
 
 export type FaseDettatura = 'spenta' | 'avvio' | 'ascolto' | 'trascrive';
 /** Due minuti restano ben sotto il limite di caricamento del server. */
@@ -12,14 +12,12 @@ const MINIMO_MS = 500;
 
 /** Dettatura nella casella di testo: un tocco avvia, un tocco ferma e restituisce il testo. */
 export function useDettatura(memoria: boolean) {
-  const registratore = useAudioRecorder(REGISTRAZIONE);
+  const microfono = useMicrofono();
   const [fase, setFase] = useState<FaseDettatura>('spenta');
   /** Registrazione non ancora trascritta per un errore: si può riprovare senza ripetere. */
   const [sospesa, setSospesa] = useState<string | null>(null);
   const tenuta = useRef<string | null>(null);
   const partenza = useRef(0);
-  const livelli = useRef<number[]>([]);
-  const onLivello = useCallback((db: number) => { livelli.current.push(db); }, []);
   const attuale = useRef<FaseDettatura>('spenta');
   /** Cambia quando si annulla: ciò che era in corso non deve più produrre testo. */
   const giro = useRef(0);
@@ -29,29 +27,17 @@ export function useDettatura(memoria: boolean) {
     tenuta.current = uri; setSospesa(uri);
   }, []);
 
-  const spegni = useCallback(async () => {
-    try { await registratore.stop(); } catch { /* già ferma o già liberata */ }
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
-  }, [registratore]);
-
-  const inizia = useCallback(async () => {
+  /** `interrotta`: il telefono ha tolto il microfono; ciò che è stato detto fin lì si può ancora trascrivere. */
+  const inizia = useCallback(async (interrotta?: () => void) => {
     if (attuale.current !== 'spenta') return;
     const mio = ++giro.current;
     vai('avvio'); zitto(); tieni(null);
     try {
-      const { granted } = await requestRecordingPermissionsAsync();
-      if (mio !== giro.current) return;
-      if (!granted) throw new Error('Per parlare serve il permesso del microfono. Attivalo nelle impostazioni del dispositivo.');
-      try {
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-        await registratore.prepareToRecordAsync();
-        if (mio !== giro.current) { await spegni(); return; }
-        registratore.record();
-        partenza.current = Date.now(); livelli.current = [];
-      } catch { throw new Error('Il microfono non è disponibile.'); }
+      if (!(await microfono.avvia(() => { if (mio === giro.current) interrotta?.(); })) || mio !== giro.current) return;
+      partenza.current = Date.now();
       vai('ascolto');
-    } catch (e) { if (mio === giro.current) vai('spenta'); throw e; }
-  }, [registratore, spegni, tieni]);
+    } catch (e) { if (mio !== giro.current) return; vai('spenta'); throw e; }
+  }, [microfono, tieni]);
 
   const leggi = useCallback(async (uri: string, mio: number): Promise<string | null> => {
     try {
@@ -74,11 +60,10 @@ export function useDettatura(memoria: boolean) {
     const breve = Date.now() - partenza.current < MINIMO_MS;
     vai('trascrive');
     try {
-      await spegni();
-      const uri = registratore.uri;
+      const { uri, livelli } = await microfono.ferma();
       if (breve || !uri) { scarta(uri); throw new Error('Troppo breve: tocca il microfono, parla e tocca di nuovo.'); }
       // Sul silenzio Whisper inventa frasi come «Grazie»: non si manda.
-      if (!haParlato(livelli.current)) { scarta(uri); throw new Error('Non ho sentito nulla. Controlla il microfono e riprova.'); }
+      if (!haParlato(livelli)) { scarta(uri); throw new Error('Non ho sentito nulla. Controlla il microfono e riprova.'); }
       if (mio !== giro.current) { scarta(uri); return null; }
       tieni(uri);
       return await leggi(uri, mio);
@@ -86,7 +71,7 @@ export function useDettatura(memoria: boolean) {
       if (mio === giro.current) throw e;
       return null;
     } finally { if (mio === giro.current) vai('spenta'); }
-  }, [registratore, spegni, leggi, tieni]);
+  }, [microfono, leggi, tieni]);
 
   const riprova = useCallback(async (): Promise<string | null> => {
     if (attuale.current !== 'spenta' || !tenuta.current) return null;
@@ -96,12 +81,11 @@ export function useDettatura(memoria: boolean) {
   }, [leggi]);
 
   const annulla = useCallback(() => {
-    const registrava = attuale.current === 'ascolto';
     giro.current++; tieni(null);
     if (attuale.current !== 'spenta') vai('spenta');
-    if (registrava) spegni().then(() => scarta(registratore.uri));
-  }, [registratore, spegni, tieni]);
+    microfono.annulla().catch(() => {});
+  }, [microfono, tieni]);
   useEffect(() => () => { giro.current++; scarta(tenuta.current); }, []);
 
-  return { fase, sospesa: sospesa !== null, registratore: registratore as AudioRecorder, onLivello, inizia, ferma, riprova, annulla };
+  return { fase, sospesa: sospesa !== null, livello: microfono.livello, inizia, ferma, riprova, annulla };
 }

@@ -6,18 +6,27 @@ import { supabase } from './supabase';
 
 const base = Platform.OS === 'web' ? '' : (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 
+/** Oltre il tempo massimo del server, che è 50 secondi per la chat. */
+const SCADENZA_MS = 75_000;
+
 export class ErroreRete extends Error {
   constructor(messaggio: string, readonly codice = 'rete') { super(messaggio); }
 }
 
 export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal } = {}): Promise<Response> {
   const { data } = await supabase().auth.getSession();
+  // Una rete che non risponde non deve lasciare lo schermo in attesa per sempre.
+  const limite = new AbortController();
+  const interrompi = () => limite.abort();
+  if (init.signal?.aborted) interrompi();
+  init.signal?.addEventListener('abort', interrompi);
+  const scadenza = setTimeout(interrompi, SCADENZA_MS);
   let r: Response;
   try {
     r = (await (Platform.OS === 'web' ? fetch : (fetchExpo as unknown as typeof fetch))(`${base}/api/${percorso}`, {
       method: init.method ?? 'POST',
       body: init.body as BodyInit | undefined,
-      signal: init.signal,
+      signal: limite.signal,
       headers: {
         authorization: `Bearer ${data.session?.access_token ?? ''}`,
         ...(init.body ? { 'content-type': init.tipo ?? 'application/json' } : {}),
@@ -25,8 +34,8 @@ export async function chiama(percorso: string, init: { method?: string; body?: s
     })) as Response;
   } catch (e) {
     if (init.signal?.aborted) throw e;
-    throw new ErroreRete('Connessione assente. Controlla la rete e riprova.');
-  }
+    throw new ErroreRete(limite.signal.aborted ? 'La risposta non arriva. Controlla la rete e riprova.' : 'Connessione assente. Controlla la rete e riprova.');
+  } finally { clearTimeout(scadenza); }
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { errore?: string; codice?: string } | null;
     throw new ErroreRete(e?.errore ?? 'Il server non risponde. Riprova.', e?.codice);

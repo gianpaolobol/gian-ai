@@ -121,3 +121,10 @@ Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e T
 - Servono `CLOUDFLARE_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `cloudflare:data` nelle verifiche. L'indirizzo si compone solo sul server con `baseDi`: mai l'identificativo nel client, nei log o nel repository.
 - I 10.000 neuroni al giorno sono comuni a tutti i suoi modelli. Chi aggiunge un modello rifà la stima scritta in `modelli.ts`.
 - Il costo resta zero solo con il piano Workers Free: a quota finita risponde 3036 e il fornitore si ferma fino a mezzanotte UTC. Con Workers Paid va tolto dalle verifiche: la risposta non segnala un costo.
+
+## [Claude] Microfono e uso intensivo — 2026-12-25
+
+- Il microfono si usa solo con `useMicrofono` (`src/lib/microfono.web.ts` per il sito, `microfono.ts` per iOS e Android). Mai `useAudioRecorder` nelle schermate: sul web resta appeso se iOS lo interrompe e può lasciare il microfono acceso.
+- Volume non misurabile (`undefined`) non vuol dire silenzio: la registrazione si trascrive lo stesso.
+- Un'interruzione del telefono conclude la registrazione con ciò che è stato detto.
+- Chi tocca microfono, chat o rete esegue anche `npm run test:stress`: usa servizi finti e non consuma quote.
