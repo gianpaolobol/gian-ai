@@ -49,7 +49,7 @@ describe('fornitori veri', () => {
     expect(fornitoreAttivo('groq', env) && (await contoGratuito('groq', env, fetch))).toBe(true);
     const modulo = new FormData();
     // voce sintetica generica, creata per la prova
-    modulo.append('file', new Blob([readFileSync(new URL('./domanda.ogg', import.meta.url))]), 'domanda.ogg');
+    modulo.append('file', new Blob([new Uint8Array(readFileSync('tests/reali/domanda.ogg'))]), 'domanda.ogg');
     modulo.append('model', TRASCRIZIONE.modello);
     modulo.append('response_format', 'verbose_json');
     const r = await fetch(`${FORNITORI.groq.base}/audio/transcriptions`, { method: 'POST', headers: { authorization: `Bearer ${env.GROQ_API_KEY}` }, body: modulo });
