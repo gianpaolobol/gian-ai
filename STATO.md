@@ -59,3 +59,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Schermata iniziale essenziale e Gemini sempre acceso per il solo proprietario, chiesti da Gian; tolta la scelta anche dalle impostazioni. Il motto è da scegliere.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 10 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Chat vuota con la sola sfera al centro, senza titolo né suggerimenti, chiesta da Gian; sfera centrata anche nell'accesso.
+- 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 11 senza un'altra revisione. Vale solo per questa PR.
