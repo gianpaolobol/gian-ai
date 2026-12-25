@@ -19,7 +19,7 @@ const quota = (id: string): Quote => ({
 
 describe('fornitori veri', () => {
   for (const m of MODELLI.filter((x) => !FORNITORI[x.fornitore].sospeso)) {
-    it(m.id, async () => {
+    it(m.id, async (ctx) => {
       azzeraControlli();
       expect(fornitoreAttivo(m.fornitore, env), 'chiave o verifica mancante').toBe(true);
       let dettaglio = '';
@@ -32,18 +32,38 @@ describe('fornitori veri', () => {
         } else dettaglio = `metadati HTTP ${r.status} is_free_tier=${corpo?.data?.is_free_tier}`;
         return r;
       };
-      const inizio = Date.now();
-      try {
-        const r = await rispondi([{ ruolo: 'user', testo: 'Quanti metri sono un chilometro? Rispondi con una frase breve.' }], quota(m.id),
-          { proprietario: true, consensoDati: true, env, fetch: spia, scelto: m.id, attesaMs: 40_000 });
-        righe.push(`FUNZIONA   ${m.id} ${Date.now() - inizio}ms ${dettaglio} risposta="${pulisci(r.testo)}"`);
-        expect(r.testo).toMatch(/1[.,\s]?000|mille/i);
-      } catch (e) {
-        if (!righe.at(-1)?.includes(` ${m.id} `)) righe.push(`NON VA     ${m.id} ${Date.now() - inizio}ms ${dettaglio}`);
-        throw e;
+      for (let tentativo = 1; ; tentativo++) {
+        const inizio = Date.now();
+        try {
+          const r = await rispondi([{ ruolo: 'user', testo: 'Quanti metri sono un chilometro? Rispondi con una frase breve.' }], quota(m.id),
+            { proprietario: true, consensoDati: true, env, fetch: spia, soltanto: m.id, attesaMs: 40_000 });
+          righe.push(`FUNZIONA   ${m.id} ${Date.now() - inizio}ms ${dettaglio} risposta="${pulisci(r.testo)}"`);
+          expect(r.testo).toMatch(/1[.,\s]?000|mille/i);
+          return;
+        } catch (e) {
+          const affollato = /HTTP (429|503)/.test(dettaglio);
+          if (affollato && tentativo < 3) { await new Promise((f) => setTimeout(f, 8_000)); continue; }
+          righe.push(`${affollato ? 'AFFOLLATO ' : 'NON VA    '} ${m.id} ${Date.now() - inizio}ms ${dettaglio}`);
+          // affollato non è un guasto dell'app: si segna come non provato
+          if (affollato) return ctx.skip();
+          throw e;
+        }
       }
-    }, 60_000);
+    }, 150_000);
   }
+
+  // Candidati gratuiti che dichiarano di non addestrare: si guarda solo chi risponde.
+  it('sonda', async () => {
+    if (!(await contoGratuito('openrouter', env, fetch))) return;
+    for (const model of (env.SONDA_MODELLI ?? '').split(',').filter((x) => x.endsWith(':free'))) {
+      const r = await fetch(`${FORNITORI.openrouter.base}/chat/completions`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENROUTER_APIKEY}` }, signal: AbortSignal.timeout(40_000),
+        body: JSON.stringify({ model, provider: { data_collection: 'deny' }, max_tokens: 1500, messages: [{ role: 'user', content: 'Spiega in due frasi, in italiano, a cosa serve un parafulmine.' }] }),
+      }).catch(() => null);
+      const c = await r?.json().catch(() => null) as any;
+      righe.push(`SONDA ${model} HTTP ${r?.status} costo=${c?.usage?.cost ?? 'n/d'} ${pulisci(c?.choices?.[0]?.message?.content ?? JSON.stringify(c?.error?.message ?? c))}`);
+    }
+  }, 250_000);
 
   it('trascrizione', async () => {
     expect(fornitoreAttivo('groq', env) && (await contoGratuito('groq', env, fetch))).toBe(true);

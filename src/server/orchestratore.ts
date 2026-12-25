@@ -14,6 +14,8 @@ export type Opzioni = {
   proprietario: boolean;
   consensoDati: boolean;
   scelto?: string;
+  /** Collaudo: prova solo questo modello, senza riserve. */
+  soltanto?: string;
   vocale?: boolean;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
@@ -44,7 +46,7 @@ export function classifica(testo: string, vocale = false): Attitudine {
 export function disponibili(o: Opzioni): Modello[] {
   return MODELLI.filter((m) => {
     const f = FORNITORI[m.fornitore];
-    return gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || o.consensoDati);
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!(f.usaDati || m.usaDati) || o.consensoDati);
   });
 }
 

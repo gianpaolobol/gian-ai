@@ -41,6 +41,7 @@ export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; 
   return (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto }), signal })).json();
 }
 
-export type Account = { proprietario: boolean; vocePersonale: boolean; modelli: { id: string; etichetta: string }[] };
+export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
+export type Account = { proprietario: boolean; vocePersonale: boolean; modelli: ModelloDisponibile[] };
 export const leggiAccount = async (consenso: boolean): Promise<Account> =>
   (await chiama(`account?consenso=${consenso ? 'si' : 'no'}`, { method: 'GET' })).json();

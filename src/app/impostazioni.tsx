@@ -4,12 +4,13 @@ import { Switch, View } from 'react-native';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Sezione } from '@/components/Pagina';
 import { chiama } from '@/lib/api';
+import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
 import { supabase } from '@/lib/supabase';
 import { colori } from '@/lib/tema';
 
 const NOMI: Record<string, string> = { free: 'Free', pro: 'Pro', plus: 'Plus' };
-type Esito = { id: string; fornitore: string; esito: string; modello?: string; ms?: number };
+type Esito = { id: string; etichetta: string; fornitore: string; attivo: boolean; esito: string; ms?: number };
 
 const durata = (sec: number) => `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`;
 
@@ -27,6 +28,7 @@ export default function Impostazioni() {
   const { sessione, preferenze, imposta, account } = useStato();
   const [uso, setUso] = useState<{ piano: string; usati: number; massimo: number } | null>(null);
   const [errore, setErrore] = useState('');
+  const [parlando, setParlando] = useState(false);
   const [conferma, setConferma] = useState(false);
   const [attesa, setAttesa] = useState<'elimina' | 'collaudo' | null>(null);
   const [esiti, setEsiti] = useState<Esito[] | null>(null);
@@ -45,11 +47,20 @@ export default function Impostazioni() {
     })().catch(() => setErrore('Non riesco a leggere l’uso di oggi.'));
   }, []);
 
-  // Solo stato: nessuna domanda ai modelli finché non si preme "Prova i fornitori".
+  // Solo stato: nessuna domanda ai modelli finché non si preme "Prova tutte le AI".
   const proprietario = account?.proprietario;
   useEffect(() => {
-    if (proprietario) chiama('diagnosi', { method: 'GET' }).then((r) => r.json()).then((d) => setEsiti(d.fornitori)).catch(() => {});
+    if (proprietario) chiama('diagnosi', { method: 'GET' }).then((r) => r.json()).then((d) => setEsiti(d.modelli)).catch(() => {});
   }, [proprietario]);
+
+  useEffect(() => zitto, []);
+  const provaVoce = async () => {
+    if (parlando) { zitto(); return; }
+    setParlando(true);
+    try { sblocca(); await parla('Ciao, sono Gian AI. Questa è la voce con cui ti rispondo.', Boolean(account?.vocePersonale && preferenze.vocePersonale)); }
+    catch { setErrore('La voce non è disponibile su questo dispositivo.'); }
+    setParlando(false);
+  };
 
   const elimina = async () => {
     setAttesa('elimina'); setErrore('');
@@ -59,8 +70,8 @@ export default function Impostazioni() {
   const collauda = async () => {
     setAttesa('collaudo'); setErrore('');
     try {
-      for (const { id } of esiti ?? []) {
-        const nuovo: Esito = await (await chiama('diagnosi', { body: JSON.stringify({ fornitore: id }) })).json();
+      for (const { id } of (esiti ?? []).filter((e) => e.attivo)) {
+        const nuovo: Esito = await (await chiama('diagnosi', { body: JSON.stringify({ modello: id }) })).json();
         setEsiti((prima) => prima?.map((e) => (e.id === id ? nuovo : e)) ?? null);
       }
     }
@@ -83,26 +94,27 @@ export default function Impostazioni() {
         <Bottone testo="Vedi i piani" variante="linea" onPress={() => router.push('/abbonamenti')} />
       </Sezione>
       <Sezione titolo="Privacy">
-        <Interruttore titolo="Usa anche i modelli che imparano dai messaggi" nota="Se è spento, le domande vanno solo ai fornitori che non le usano per addestrare."
+        <Interruttore titolo="Usa anche i modelli che imparano dai messaggi" nota="Se è spento, le domande vanno solo ai modelli che non le usano per addestrare."
           valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
         <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
       </Sezione>
-      {account?.vocePersonale ? (
-        <Sezione titolo="Voce">
+      <Sezione titolo="Voce">
+        {account?.vocePersonale ? (
           <Interruttore titolo="Rispondi con la mia voce" nota="Quando il computer di casa è spento, uso quella del dispositivo."
             valore={preferenze.vocePersonale} onChange={(v) => imposta({ vocePersonale: v })} />
-        </Sezione>
-      ) : null}
+        ) : <Testo tipo="nota">Le risposte sono lette dalla voce italiana del tuo dispositivo.</Testo>}
+        <Bottone testo={parlando ? 'Ferma' : 'Ascolta una prova'} variante="linea" onPress={provaVoce} />
+      </Sezione>
       {account?.proprietario ? (
-        <Sezione titolo="Collaudo dei fornitori">
-          <Testo tipo="nota">Fa una domanda vera a ogni fornitore attivo. Usa una richiesta gratuita per ciascuno.</Testo>
+        <Sezione titolo="Collaudo delle AI">
+          <Testo tipo="nota">Fa una domanda vera a ogni modello attivo. Usa una richiesta gratuita per ciascuno.</Testo>
           {esiti?.map((e) => (
-            <View key={e.fornitore} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-              <Testo>{e.fornitore}</Testo>
+            <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <View style={{ flexShrink: 1 }}><Testo>{e.etichetta}</Testo><Testo tipo="nota">{e.fornitore}</Testo></View>
               <Testo style={{ color: e.esito === 'funziona' ? colori.azzurro : colori.tenue, flexShrink: 1, textAlign: 'right' }}>{e.esito}{e.ms ? ` in ${(e.ms / 1000).toFixed(1)} s` : ''}</Testo>
             </View>
           ))}
-          <Bottone testo="Prova i fornitori" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} />
+          <Bottone testo="Prova tutte le AI" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} />
         </Sezione>
       ) : null}
       <Sezione titolo="Account">

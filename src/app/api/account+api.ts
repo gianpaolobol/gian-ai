@@ -1,4 +1,5 @@
 import { autentica, eliminaUtente, rotta } from '@/server/contesto';
+import { FORNITORI } from '@/server/modelli';
 import { disponibili } from '@/server/orchestratore';
 
 /** Modelli utilizzabili e funzioni disponibili per l'utente collegato. */
@@ -8,7 +9,7 @@ export const GET = rotta(async (req) => {
   return Response.json({
     proprietario: utente.proprietario,
     vocePersonale: utente.proprietario && Boolean(process.env.VOCE_URL && process.env.VOCE_TOKEN),
-    modelli: disponibili({ proprietario: utente.proprietario, consensoDati }).map((m) => ({ id: m.id, etichetta: m.etichetta })),
+    modelli: disponibili({ proprietario: utente.proprietario, consensoDati }).map((m) => ({ id: m.id, etichetta: m.etichetta, fornitore: FORNITORI[m.fornitore].nome, attitudini: m.attitudini })),
   });
 });
 

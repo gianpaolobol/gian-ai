@@ -9,6 +9,7 @@ jobs:
     env:
       # account controllati senza fatturazione: vale solo per questa prova
       FORNITORI_GRATUITI_VERIFICATI: groq:2026-12-24,openrouter:2026-12-24,gemini:2026-12-24
+      SONDA_MODELLI: prime-intellect/intellect-4:free,particle-ai/particle-1:free,recursive/flint-v1.1:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-super-vl:free
     steps:
       - uses: eas/checkout
       - uses: eas/install_node_modules

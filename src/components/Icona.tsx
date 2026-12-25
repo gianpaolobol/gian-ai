@@ -12,6 +12,12 @@ const forme = {
   impostazioni: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
   elimina: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   giu: 'M7 10l5 5 5-5',
+  copia: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  fatto: 'M5 12.5l4.5 4.5L19 7.5',
+  ascolta: 'M4 10v4h3l5 4V6l-5 4H4M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10',
+  rifai: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4',
+  altro: 'M6 12h.01M12 12h.01M18 12h.01',
+  cerca: 'M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M15.5 15.5L20 20',
 };
 
 export function Icona({ nome, colore = colori.testo, misura = 24 }: { nome: keyof typeof forme; colore?: string; misura?: number }) {

@@ -32,6 +32,8 @@ export type Modello = {
   attitudini: Attitudine[];
   minuto: number;
   giorno: number;
+  /** Come per il fornitore: questo modello impara dai messaggi, serve il consenso. */
+  usaDati?: boolean;
   parametri?: Record<string, unknown>;
 };
 
@@ -53,7 +55,7 @@ export const MODELLI: Modello[] = [
   { id: 'gemini-flash', fornitore: 'gemini', modello: 'gemini-3.8-flash', etichetta: 'Gemini 3.8 Flash', attitudini: ['ragionamento', 'scrittura', 'codice'], minuto: 5, giorno: 20 },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
   { id: 'mistral-small', fornitore: 'mistral', modello: 'mistral-small-latest', etichetta: 'Mistral Small', attitudini: ['scrittura', 'veloce'], minuto: 20, giorno: 100 },
-  { id: 'or-nemotron', fornitore: 'openrouter', modello: 'nvidia/nemotron-3-ultra-550b-a55b:free', etichetta: 'Nemotron 3 Ultra', attitudini: ['ragionamento'], minuto: 4, giorno: 12, parametri: SENZA_RACCOLTA },
+  { id: 'or-nemotron', fornitore: 'openrouter', modello: 'nvidia/nemotron-3-ultra-550b-a55b:free', etichetta: 'Nemotron 3 Ultra', attitudini: ['ragionamento'], minuto: 4, giorno: 12, usaDati: true },
   { id: 'or-glm', fornitore: 'openrouter', modello: 'z-ai/glm-5.3:free', etichetta: 'GLM 5.3', attitudini: ['codice'], minuto: 4, giorno: 12, parametri: SENZA_RACCOLTA },
   { id: 'or-gemma', fornitore: 'openrouter', modello: 'google/gemma-4-31b-it:free', etichetta: 'Gemma 4 31B', attitudini: ['scrittura'], minuto: 4, giorno: 12, parametri: SENZA_RACCOLTA },
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 4, giorno: 12, parametri: SENZA_RACCOLTA },

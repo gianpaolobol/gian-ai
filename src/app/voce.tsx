@@ -8,6 +8,7 @@ import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
 import { chiedi, type Messaggio } from '@/lib/api';
 import { parla, REGISTRAZIONE, sblocca, trascrivi, zitto } from '@/lib/audio';
+import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
 import { useStato } from '@/lib/stato';
 import { colori } from '@/lib/tema';
 
@@ -30,6 +31,7 @@ export default function Voce() {
   const [errore, setErrore] = useState('');
   const viva = useRef(true);
   const ultimoSuono = useRef<number | null>(null);
+  const conversazione = useRef<string | null>(null);
   const controllo = useRef<AbortController | null>(null);
   const personale = Boolean(account?.vocePersonale && preferenze.vocePersonale);
 
@@ -65,7 +67,14 @@ export default function Voce() {
       setScambi(finora);
       const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, vocale: true, signal: c.signal });
       if (!viva.current) return;
-      setScambi([...finora, { ruolo: 'assistant', testo: r.testo }]);
+      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: `${r.modello} · ${r.fornitore}` };
+      setScambi([...finora, risposta]);
+      // Lo scambio si ritrova tra le chat. Se il salvataggio fallisce la conversazione continua.
+      (async () => {
+        conversazione.current = await preparaConversazione(conversazione.current, domanda.testo);
+        await salvaMessaggio(conversazione.current, domanda);
+        await salvaMessaggio(conversazione.current, risposta);
+      })().catch(() => { if (viva.current) setErrore('Risposta non salvata nella cronologia.'); });
       setFase('parla');
       await parla(r.testo, personale);
     } catch (e) {
