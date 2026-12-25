@@ -62,3 +62,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 11 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Microfono al posto delle onde nella chat, chiesto da Gian: un tocco registra, un tocco ferma e lascia il testo nella casella; la freccia invia anche durante la registrazione. Massimo due minuti, nessuna fine automatica per silenzio. La conversazione a voce con la sfera resta in Impostazioni. Provata con microfono simulato, non su iPhone.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 12 senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] Tolta dall'accesso la frase sul riconoscimento del dispositivo, chiesta da Gian.

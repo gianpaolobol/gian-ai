@@ -12,7 +12,7 @@ import { colori } from '@/lib/tema';
 
 type Passo = 'entra' | 'registrati' | 'dimenticata' | 'codice';
 const TESTI: Record<Passo, [string, string]> = {
-  entra: ['Accedi a Gian AI', 'Lo fai una volta: poi questo dispositivo ti riconosce.'],
+  entra: ['Accedi a Gian AI', ''],
   registrati: ['Crea il tuo account', 'Gian AI è su invito: usa l’indirizzo email che ha ricevuto l’invito.'],
   dimenticata: ['Scegli una nuova password', 'Ti mandiamo un codice per confermare che sei tu. Vale anche se una password non l’hai mai avuta.'],
   codice: ['Controlla la posta', ''],
@@ -62,7 +62,7 @@ export default function Accesso() {
           <View style={{ alignItems: 'center' }}><Sfera dimensione={120} fase={attesa ? 'pensa' : 'riposo'} /></View>
           <View style={{ gap: 8 }}>
             <Testo tipo="titolo" role="heading" style={{ textAlign: 'center' }}>{titolo}</Testo>
-            <Testo style={{ color: colori.tenue, textAlign: 'center' }}>{passo === 'codice' ? `Abbiamo scritto a ${indirizzo}. Inserisci il codice che trovi nell’email. Se non la vedi, guarda nello spam.` : sotto}</Testo>
+            {passo === 'entra' ? null : <Testo style={{ color: colori.tenue, textAlign: 'center' }}>{passo === 'codice' ? `Abbiamo scritto a ${indirizzo}. Inserisci il codice che trovi nell’email. Se non la vedi, guarda nello spam.` : sotto}</Testo>}
           </View>
           <Modulo key={passo === 'codice' ? 'codice' : passo}>
             {passo === 'codice' ? (
