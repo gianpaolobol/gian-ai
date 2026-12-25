@@ -1,0 +1,11 @@
+# Avvio solo manuale, da expo.dev. Prova la ricerca web di Tavily con la chiave vera e non pubblica nulla.
+name: Prova ricerca
+on:
+  workflow_dispatch: {}
+jobs:
+  prova:
+    name: Prova ricerca
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - run: node tests/reali/ricerca.mjs
