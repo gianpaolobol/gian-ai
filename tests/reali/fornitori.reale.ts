@@ -11,10 +11,10 @@ import { rispondi, type Quote } from '@/server/orchestratore';
 const env = process.env;
 const righe: string[] = [];
 const pulisci = (t: string) => t.replace(/[A-Za-z0-9_-]{20,}/g, '…').replace(/\s+/g, ' ').slice(0, 220);
-const bloccati: string[] = [];
+const bloccati = new Set<string>();
 const quota = (id: string): Quote => ({
-  prenota: async (c) => (bloccati.length ? null : c.find((x) => x.id === id)?.id ?? null),
-  pausa: async (p) => { bloccati.push(...Object.keys(p)); },
+  prenota: async (c) => c.find((x) => x.id === id && !bloccati.has(`fornitore:${x.fornitore}`))?.id ?? null,
+  pausa: async (p) => { Object.keys(p).forEach((k) => bloccati.add(k)); },
 });
 
 describe('fornitori veri', () => {
@@ -27,9 +27,9 @@ describe('fornitori veri', () => {
         const r = await fetch(u, i);
         const corpo = await r.clone().json().catch(() => null) as any;
         if (String(u).endsWith('/chat/completions')) {
-          const errore = Array.isArray(corpo) ? corpo[0]?.error : corpo?.error;
+          const errore = r.ok ? null : corpo;
           dettaglio = `HTTP ${r.status} modello=${corpo?.model ?? '-'} costo=${corpo?.usage?.cost ?? 'n/d'} limite=${r.headers.get('x-ratelimit-limit-requests') ?? '-'} ${errore ? pulisci(JSON.stringify(errore)) : ''}`;
-        } else if (!r.ok) dettaglio = `metadati HTTP ${r.status}`;
+        } else dettaglio = `metadati HTTP ${r.status} is_free_tier=${corpo?.data?.is_free_tier}`;
         return r;
       };
       const inizio = Date.now();
