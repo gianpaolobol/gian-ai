@@ -78,3 +78,12 @@ Decisione di Gian: la memoria resta sempre, qualunque AI si usi.
 - Con almeno un ricordo i fornitori con `usaDati` sono esclusi. Le risposte portano `SEGNO_MEMORIA` e la conversazione resta riservata anche dopo.
 - La lettura della memoria usa una delle 10 richieste esterne: `esterne` scende a 6.
 - Mai contenuti dei ricordi nei log.
+
+## [Claude] Account e inviti — 2026-12-25
+
+- Accesso con email e password; il codice via email serve solo a confermare un account nuovo o a rifare la password. Le operazioni passano da `src/lib/accesso.ts`. `mandaCodice` non crea mai account.
+- Chi può entrare sta in `public.inviti`, gestita solo dal proprietario con `/api/inviti`. `EMAIL_AUTORIZZATE` non esiste più.
+- Due barriere: l'hook `controlla_invito` impedisce la registrazione; `prenota_uso` rifiuta l'uso delle AI. La seconda vale anche se l'hook è spento o se l'invito viene tolto dopo.
+- 100 richieste al giorno del tetto globale restano al proprietario.
+- La migrazione `0003_inviti.sql` va eseguita prima di pubblicare: senza, chiunque si registri potrebbe usare le AI.
+- Se cambia dove vanno i dati si aggiorna anche `src/app/dati.tsx`.

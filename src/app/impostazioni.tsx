@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
+import { Amici } from '@/components/Amici';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Sezione } from '@/components/Pagina';
 import { chiama } from '@/lib/api';
@@ -100,6 +101,7 @@ export default function Impostazioni() {
         ) : null}
         <Testo tipo="nota">Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.</Testo>
         <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
+        <Bottone testo="Come usiamo i tuoi dati" variante="testo" onPress={() => router.push('/dati')} />
       </Sezione>
       <Sezione titolo="Memoria">
         <Interruttore titolo="Usa la memoria" nota="Ogni AI che risponde riceve i ricordi utili. Con dei ricordi salvati Gemini non risponde, perché potrebbe usarli per addestrarsi."
@@ -125,8 +127,10 @@ export default function Impostazioni() {
           <Bottone testo="Prova tutte le AI" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} />
         </Sezione>
       ) : null}
+      {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Account">
         <Testo>{sessione?.user.email}</Testo>
+        <Bottone testo="Cambia password" variante="linea" onPress={() => router.push('/password')} />
         <Bottone testo="Esci" variante="linea" onPress={() => supabase().auth.signOut({ scope: 'local' })} />
         {conferma ? (
           <>

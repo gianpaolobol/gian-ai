@@ -18,8 +18,6 @@ const config = () => {
 
 export type Utente = { id: string; email: string; proprietario: boolean };
 
-const elenco = (v?: string) => (v ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-
 export async function autentica(req: Request): Promise<Utente> {
   const { url, pubblica } = config();
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
@@ -33,10 +31,6 @@ export async function autentica(req: Request): Promise<Utente> {
   if (!u.id || !u.email || !u.email_confirmed_at) throw new ErroreApi(403, 'email', 'Conferma prima il tuo indirizzo email.');
   const email = u.email.toLowerCase();
   const proprietario = email === process.env.PROPRIETARIO_EMAIL?.trim().toLowerCase();
-  const autorizzate = elenco(process.env.EMAIL_AUTORIZZATE);
-  if (autorizzate.length && !proprietario && !autorizzate.includes(email)) {
-    throw new ErroreApi(403, 'invito', 'Gian AI è in prova su invito: questo indirizzo non è ancora abilitato.');
-  }
   return { id: u.id, email, proprietario };
 }
 
@@ -71,6 +65,7 @@ async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise
 }
 
 const RIFIUTI: Record<string, [number, string]> = {
+  non_invitato: [403, 'Gian AI è su invito: questo indirizzo non è abilitato. Chiedi a chi te ne ha parlato.'],
   spento: [503, 'Gian AI è temporaneamente in pausa.'],
   limite_minuto: [429, 'Troppe richieste ravvicinate: riprova tra un minuto.'],
   limite_giorno: [429, 'Hai raggiunto il limite di oggi. Si azzera a mezzanotte.'],
@@ -97,6 +92,22 @@ export const quote: Quote = {
 export async function eliminaUtente(id: string): Promise<void> {
   const r = await comeServer(`/auth/v1/admin/users/${id}`, { method: 'DELETE' });
   if (!r.ok) throw new ErroreApi(502, 'eliminazione', 'Non è stato possibile eliminare l’account. Riprova.');
+}
+
+const erroreInviti = () => new ErroreApi(502, 'inviti', 'Elenco degli inviti non raggiungibile. Riprova.');
+export async function elencaInviti(): Promise<string[]> {
+  const r = await comeServer('/rest/v1/inviti?select=email&proprietario=is.false&order=creato_il.desc');
+  if (!r.ok) throw erroreInviti();
+  return ((await r.json()) as { email: string }[]).map((x) => x.email);
+}
+export async function aggiungiInvito(email: string): Promise<void> {
+  const r = await comeServer('/rest/v1/inviti', { method: 'POST', body: JSON.stringify({ email }) });
+  // 409: c'è già
+  if (!r.ok && r.status !== 409) throw erroreInviti();
+}
+export async function togliInvito(email: string): Promise<void> {
+  const r = await comeServer(`/rest/v1/inviti?proprietario=is.false&email=eq.${encodeURIComponent(email)}`, { method: 'DELETE' });
+  if (!r.ok) throw erroreInviti();
 }
 
 export async function statoModelli(): Promise<unknown> {

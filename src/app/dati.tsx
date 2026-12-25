@@ -1,0 +1,19 @@
+import { Testo } from '@/components/Base';
+import { Pagina, Sezione } from '@/components/Pagina';
+
+const PARTI: [string, string[]][] = [
+  ['Chi se ne occupa', ['Gian AI è un progetto personale di Gian Paolo Franceschini, in prova gratuita e su invito. Per qualunque richiesta scrivi a chi ti ha invitato.']],
+  ['Cosa salviamo', ['Email, password in forma cifrata, chat, ricordi che scegli di salvare e quanto usi l’app. Stanno su Supabase, in un centro dati a Francoforte.', 'Nell’app nessun altro utente vede le tue chat e i tuoi ricordi. Chi gestisce il progetto ha accesso tecnico al database: non scrivere cose che non vorresti affidargli.']],
+  ['Cosa ricevono le AI', ['Per risponderti mandiamo la domanda, i messaggi recenti della chat e i ricordi utili a Groq o a OpenRouter, che possono trovarsi fuori dall’Unione Europea. Chiediamo a OpenRouter di usare solo fornitori che non conservano i messaggi per addestrare.', 'Le domande a voce vanno a Groq per essere trascritte. Noi non conserviamo la registrazione.']],
+  ['Cosa puoi fare', ['Nell’app puoi cancellare ogni chat e ogni ricordo, oppure eliminare l’account con tutto il suo contenuto: Impostazioni, Elimina account.']],
+  ['Cosa è meglio non scrivere', ['Password, dati sanitari, documenti e informazioni private di altre persone. Le AI possono sbagliare: non usarle per decisioni mediche, legali o di sicurezza.']],
+];
+
+export default function Dati() {
+  return (
+    <Pagina titolo="Come usiamo i tuoi dati" indietro="/">
+      {PARTI.map(([titolo, frasi]) => <Sezione key={titolo} titolo={titolo}>{frasi.map((f) => <Testo key={f}>{f}</Testo>)}</Sezione>)}
+      <Testo tipo="nota">Versione di prova del 25 dicembre 2026.</Testo>
+    </Pagina>
+  );
+}

@@ -12,7 +12,7 @@ come "$BIN/pg_ctl" -D "$D/db" -o "-p $PORTA -k $D -c listen_addresses=" -l "$D/l
 P=(psql -h "$D" -p "$PORTA" -U postgres -v ON_ERROR_STOP=1 -qAt)
 chmod 755 "$D"
 "${P[@]}" <<'SQL'
-create role anon; create role authenticated; create role service_role bypassrls;
+create role anon; create role authenticated; create role service_role bypassrls; create role supabase_auth_admin;
 create schema auth; grant usage on schema auth, public to anon, authenticated, service_role;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
@@ -20,15 +20,18 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 SQL
-for f in server/supabase/migrations/*.sql; do "${P[@]}" -f "$f"; done
+for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
+"${P[@]}" -c "insert into auth.users values ('00000000-0000-0000-0000-000000000001','Prima@x.it')"
+"${P[@]}" -f server/supabase/migrations/0003_inviti.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
+"${P[@]}" -c "insert into inviti values ('a@x.it',true)"
 n=0
 uguale() { if [ "$2" = "$3" ]; then n=$((n+1)); echo "ok  $1"; else echo "NO  $1: atteso '$3', ottenuto '$2'"; exit 1; fi; }
 utente() { "${P[@]}" -c "set role authenticated; set request.uid='$1'; $2" 2>&1; }
 rifiutato() { local r; r=$(utente "$2" "$3" || true); uguale "$1" "$(grep -cE 'permission denied|row-level security|foreign key' <<<"$r" || true)" 1; }
 
-uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 2
+uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 3
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
 uguale "A legge il proprio messaggio" "$(utente $A 'select count(*) from messaggi')" 1
@@ -55,6 +58,20 @@ rifiutato "il client non legge le impostazioni" $A "select * from impostazioni"
 uguale "un anonimo non legge nulla" "$( ("${P[@]}" -c 'set role anon; select * from profili' 2>&1 || true) | grep -c 'permission denied')" 1
 
 srv() { "${P[@]}" -c "set role service_role; $1"; }
+uguale "chi aveva già un account resta, come proprietario" "$(srv "select proprietario from inviti where email='prima@x.it'")" t
+uguale "senza invito l'uso è rifiutato" "$(srv "select prenota_uso('$B',1)")" non_invitato
+rifiutato "il client non legge gli inviti" $B "select * from inviti"
+rifiutato "il client non si invita da solo" $B "insert into inviti (email) values ('b@x.it')"
+rifiutato "il client non interroga l'elenco dall'hook" $B "select controlla_invito('{}')"
+hook() { "${P[@]}" -c "set role supabase_auth_admin; select controlla_invito('$1') #>> '{error,message}'"; }
+uguale "registrazione rifiutata senza invito" "$(hook '{"user":{"email":"b@x.it"}}')" non_invitato
+uguale "registrazione rifiutata senza email" "$(hook '{"user":{}}')" non_invitato
+srv "insert into inviti (email) values ('b@x.it')" >/dev/null
+uguale "registrazione ammessa con invito" "$(hook '{"user":{"email":" B@x.it"}}')" ''
+"${P[@]}" -c 'update impostazioni set richieste=max_richieste_giorno-100, giorno=(now() at time zone $$Europe/Rome$$)::date'
+uguale "agli amici non tocca la parte riservata" "$(srv "select prenota_uso('$B',1)")" limite_globale
+uguale "il proprietario la può usare" "$(srv "select prenota_uso('$A',1)")" ok
+srv "select correggi_uso('$A',-1,'{}')" >/dev/null; "${P[@]}" -c 'update impostazioni set richieste=0'
 uguale "uso entro il limite" "$(srv "select prenota_uso('$A',7000)")" ok
 uguale "uso oltre le 2 ore" "$(srv "select prenota_uso('$A',201)")" limite_giorno
 srv "select correggi_uso('$A',-7000,'{}')" >/dev/null
