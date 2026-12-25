@@ -116,18 +116,28 @@ try {
   await p.getByLabel('Messaggio').fill('Ancora una'); await p.getByRole('button', { name: 'Invia' }).click();
   await p.getByText('tutti occupati o esauriti').waitFor(); await foto('9-esaurito'); assert.equal(stato.uso, prima);
   stato.tuttiEsauriti = false; stato.pause = {};
-  await p.getByRole('button', { name: 'Riprova' }).click(); await p.getByText('tutti occupati').waitFor({ state: 'detached' }); await p.getByRole('button', { name: 'Parla con Gian AI' }).waitFor();
+  await p.getByRole('button', { name: 'Riprova' }).click(); await p.getByText('tutti occupati').waitFor({ state: 'detached' }); await p.getByRole('button', { name: 'Registra la voce' }).waitFor();
   passo('esaurimento spiegato, uso rimborsato, Riprova funziona');
 
-  await p.getByRole('button', { name: 'Parla con Gian AI' }).click(); await p.getByText('Tocca la sfera e parla').waitFor(); await p.waitForTimeout(400); await foto('10-voce');
+  // Dettatura: il microfono avvia e ferma, il testo resta nella casella; la freccia ferma e invia.
+  const detta = p.getByRole('button', { name: 'Registra la voce' }), freccia = p.getByRole('button', { name: 'Invia', exact: true });
+  await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(1200); await foto('9b-dettatura');
+  await premi('Ferma la registrazione'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]').value.startsWith('Che tempo fa')); await foto('9c-dettato');
+  await detta.waitFor(); await p.getByLabel('Messaggio').fill('Dimmi:'); await detta.click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(1200); await freccia.click();
+  await p.getByText('Dimmi: Che tempo fa di solito a dicembre a Bologna?').first().waitFor(); await detta.waitFor(); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
+  await detta.click(); await p.getByText('Ti ascolto').waitFor(); await premi('Nuova chat'); await p.getByText('Ti ascolto').waitFor({ state: 'detached' }); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
+  passo('dettatura: microfono per iniziare e fermare, freccia per inviare, annullata cambiando chat');
+
+  const primaVoce = stato.conversazioni.length;
+  await p.goto(`${URL_APP}/voce`); await p.getByText('Tocca la sfera e parla').waitFor(); await p.waitForTimeout(400); await foto('10-voce');
   await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(900); await foto('11-ascolto');
   if (await p.getByRole('button', { name: /Ti ascolto/ }).count()) await p.getByRole('button', { name: /Ti ascolto/ }).click({ timeout: 2000 }).catch(() => {});
   await p.getByText('Di solito fa freddo').waitFor(); await foto('12-risposta-voce'); assert(stato.chiamate.includes('whisper'));
-  for (let i = 0; i < 20 && stato.conversazioni.length < 2; i++) await p.waitForTimeout(100);
-  assert.match(stato.conversazioni[1].titolo, /Che tempo fa/);
+  for (let i = 0; i < 20 && stato.conversazioni.length <= primaVoce; i++) await p.waitForTimeout(100);
+  assert.match(stato.conversazioni.at(-1).titolo, /^Che tempo fa/);
   passo('domanda a voce, trascrizione, risposta, scambio in cronologia');
 
-  await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await p.getByRole('button', { name: 'Parla con Gian AI' }).waitFor();
+  await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await detta.waitFor();
   await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');
   assert.equal(await p.getByText('Collaudo dei fornitori').count(), 0);
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');

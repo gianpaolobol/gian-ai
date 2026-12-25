@@ -6,7 +6,7 @@ const forme = {
   nuova: 'M12 5v14M5 12h14',
   invia: 'M12 19V5M6 11l6-6 6 6',
   ferma: 'M8 8h8v8H8z',
-  voce: 'M5 10v4M9 6v12M13 9v6M17 4v16M21 10v4',
+  microfono: 'M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3',
   chiudi: 'M6 6l12 12M18 6L6 18',
   indietro: 'M15 5l-7 7 7 7',
   impostazioni: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
