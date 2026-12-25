@@ -21,7 +21,7 @@ beforeEach(() => {
   tavily = () => Response.json({ results: [{ title: 'Guida', url: 'https://tv.it/oggi', content: 'Elf Me alle 21:30' }] });
   ai = () => 'Ecco la risposta.';
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', TAVILY_API_KEY: 'tv', FORNITORI_GRATUITI_VERIFICATI: `groq:${giorno},tavily:${giorno}` })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', TAVILY_KEY: 'tv', FORNITORI_GRATUITI_VERIFICATI: `groq:${giorno},tavily:${giorno}` })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     esterne++;
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'amico@x.it', email_confirmed_at: '2026-01-01' });

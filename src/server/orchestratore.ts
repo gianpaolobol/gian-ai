@@ -164,7 +164,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       try {
         r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : 'https://api.tavily.com/search', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_API_KEY']}` },
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_KEY']}` },
           body: JSON.stringify(groq ? {
             model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',

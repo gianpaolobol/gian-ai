@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', TAVILY_API_KEY: 'chiave-tavily-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter", "tavily"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', TAVILY_KEY: 'chiave-tavily-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter", "tavily"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 

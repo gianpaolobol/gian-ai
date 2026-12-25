@@ -10,7 +10,7 @@ import type { Candidato, Pause } from './orchestratore';
 export type Motore = Candidato & { id: 'web-groq' | 'web-tavily' };
 export const MOTORI: (Motore & { chiave: string })[] = [
   { id: 'web-groq', fornitore: 'groq', minuto: 1, giorno: 30, chiave: 'GROQ_API_KEY' },
-  { id: 'web-tavily', fornitore: 'tavily', minuto: 10, giorno: 32, chiave: 'TAVILY_API_KEY' },
+  { id: 'web-tavily', fornitore: 'tavily', minuto: 10, giorno: 32, chiave: 'TAVILY_KEY' },
 ];
 export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] => MOTORI.filter((m) => env[m.chiave] && fornitoreVerificato(m.fornitore, env));
 
