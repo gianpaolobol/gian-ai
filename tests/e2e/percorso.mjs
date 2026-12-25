@@ -38,6 +38,13 @@ try {
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
+  // Dalla schermata Home del telefono: nome, icona e apertura a tutto schermo.
+  const home = await p.evaluate(async () => {
+    const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json();
+    const icona = await fetch(document.querySelector('link[rel=apple-touch-icon]').href);
+    return [m.display, m.short_name, icona.headers.get('content-type'), document.querySelector('meta[name=apple-mobile-web-app-title]').content];
+  });
+  assert.deepEqual(home, ['standalone', 'Gian AI', 'image/png', 'Gian AI']); console.log('ok  sito installabile dalla schermata Home');
   await p.getByRole('button', { name: 'Inizia' }).click();
   const campo = (n) => p.getByLabel(n, { exact: true }), premi = (n) => p.getByRole('button', { name: n, exact: true }).click(), esci = async () => { await p.goto(`${URL_APP}/impostazioni`); await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor(); };
   await p.getByText('Accedi a Gian AI').waitFor(); await p.waitForTimeout(300); await foto('2-accesso');

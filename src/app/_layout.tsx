@@ -44,6 +44,11 @@ export default function Radice() {
         <Head>
           <title>Gian AI</title>
           <meta name="theme-color" content={colori.nero} />
+          <link rel="manifest" href="/manifest.webmanifest" />
+          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-title" content="Gian AI" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="black" />
           <style>{'html,body{background:#000;color-scheme:dark}:focus-visible{outline:2px solid #82EAFF;outline-offset:2px}[data-interno]:focus-visible{outline:none}:has(>[data-interno]:focus-visible){outline:2px solid #82EAFF}'}</style>
         </Head>
       ) : null}
