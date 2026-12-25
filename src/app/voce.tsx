@@ -1,4 +1,3 @@
-import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -8,7 +7,8 @@ import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
 import { SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, type Messaggio } from '@/lib/api';
 import { altezza, creaAscolto } from '@/lib/ascolto';
-import { parla, REGISTRAZIONE, sblocca, scarta, trascrivi, zitto } from '@/lib/audio';
+import { parla, sblocca, scarta, trascrivi, zitto } from '@/lib/audio';
+import { useMicrofono } from '@/lib/microfono';
 import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
 import { aggiungiRicordi, comandoRicorda } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
@@ -26,12 +26,14 @@ export default function Voce() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const { preferenze, account } = useStato();
-  const registratore = useAudioRecorder(REGISTRAZIONE);
-  const stato = useAudioRecorderState(registratore, 120);
+  const microfono = useMicrofono();
+  const [volume, setVolume] = useState(0);
   const [fase, setFase] = useState<FaseSfera>('riposo');
   const [scambi, setScambi] = useState<Messaggio[]>([]);
   const [errore, setErrore] = useState('');
   const viva = useRef(true);
+  /** Un avvio o una chiusura alla volta: tocco, pausa e interruzione possono arrivare insieme. */
+  const occupato = useRef(false);
   const orecchio = useRef(creaAscolto(0));
   /** Dopo ogni risposta si torna ad ascoltare da soli, finché qualcuno parla. */
   const continua = useRef(false);
@@ -46,35 +48,37 @@ export default function Voce() {
   }, []);
 
   const inizia = useCallback(async () => {
+    if (occupato.current) return;
+    occupato.current = true;
     setErrore('');
     try {
-      const { granted } = await requestRecordingPermissionsAsync();
-      if (!granted) { setFase('riposo'); setErrore('Per parlare serve il permesso del microfono. Attivalo nelle impostazioni del dispositivo.'); return; }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await registratore.prepareToRecordAsync();
-      if (!viva.current) { registratore.stop().catch(() => {}); return; }
+      const partito = await microfono.avvia(() => fine.current());
+      if (!partito || !viva.current) return;
       orecchio.current = creaAscolto(Date.now());
-      registratore.record();
       setFase('ascolto');
-    } catch { if (viva.current) { setFase('riposo'); setErrore('Il microfono non è disponibile.'); } }
-  }, [registratore]);
+    } catch (e) {
+      continua.current = false;
+      if (viva.current) { setFase('riposo'); setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.'); }
+    } finally { occupato.current = false; }
+  }, [microfono]);
 
   /** Nessuno parla: si spegne il microfono senza spendere una trascrizione. */
   const smetti = useCallback(async () => {
     continua.current = false;
-    setFase('riposo');
-    await registratore.stop().catch(() => {});
-    scarta(registratore.uri);
-  }, [registratore]);
+    await microfono.annulla();
+    if (viva.current) setFase('riposo');
+  }, [microfono]);
 
   const concludi = useCallback(async () => {
+    if (occupato.current) return;
+    occupato.current = true;
     setFase('pensa');
     const c = new AbortController();
     controllo.current = c;
     try {
-      await registratore.stop();
-      if (!registratore.uri) throw new Error('Non ho sentito nulla. Riprova.');
-      const domanda: Messaggio = { ruolo: 'user', testo: await trascrivi(registratore.uri, preferenze.memoria).finally(() => scarta(registratore.uri)) };
+      const { uri } = await microfono.ferma().finally(() => { occupato.current = false; });
+      if (!uri) throw new Error('Non ho sentito nulla. Riprova.');
+      const domanda: Messaggio = { ruolo: 'user', testo: await trascrivi(uri, preferenze.memoria).finally(() => scarta(uri)) };
       if (!viva.current) return;
       const finora = [...scambi, domanda];
       setScambi(finora);
@@ -108,23 +112,30 @@ export default function Voce() {
       if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
     }
     if (viva.current) setFase('riposo');
-  }, [registratore, scambi, preferenze.memoria, account?.github, personale, inizia]);
+  }, [microfono, scambi, preferenze.memoria, account?.github, personale, inizia]);
 
+  const fine = useRef(concludi);
+  fine.current = concludi;
   // Fine automatica: dopo una pausa, al minuto, o se nessuno parla.
-  const { metering, durationMillis } = stato;
   useEffect(() => {
     if (fase !== 'ascolto') return;
-    const esito = metering === undefined ? 'continua' : orecchio.current.senti(metering, Date.now());
-    if (esito === 'silenzio') smetti();
-    else if (esito === 'finito' || durationMillis > MASSIMO_MS) concludi();
-  }, [metering, durationMillis, fase, concludi, smetti]);
+    const da = Date.now();
+    const t = setInterval(() => {
+      const db = microfono.livello();
+      setVolume(altezza(db));
+      const esito = db === undefined ? 'continua' : orecchio.current.senti(db, Date.now());
+      if (esito === 'silenzio') { clearInterval(t); smetti(); }
+      else if (esito === 'finito' || Date.now() - da > MASSIMO_MS) { clearInterval(t); fine.current(); }
+    }, 120);
+    return () => clearInterval(t);
+  }, [fase, microfono, smetti]);
 
   const tocca = () => {
     if (fase === 'riposo') { sblocca(); continua.current = true; inizia(); }
     else if (fase === 'ascolto') concludi();
     else if (fase === 'parla') zitto();
   };
-  const livello = fase === 'ascolto' ? altezza(metering) : 0;
+  const livello = fase === 'ascolto' ? volume : 0;
   const ultimi = scambi.slice(-2);
 
   return (

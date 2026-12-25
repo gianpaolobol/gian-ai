@@ -1,4 +1,3 @@
-import { useAudioRecorderState, type AudioRecorder } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { altezza } from '@/lib/ascolto';
@@ -9,16 +8,19 @@ const BARRE = 26;
 const PASSO_MS = 100;
 
 /** Il livello della voce mentre si detta: si vede subito se il microfono sente. A parte, per non ridisegnare la chat. */
-export function Onda({ registratore, onLivello }: { registratore: AudioRecorder; onLivello: (db: number) => void }) {
-  const { metering, durationMillis } = useAudioRecorderState(registratore, PASSO_MS);
+export function Onda({ livello }: { livello: () => number | undefined }) {
   const [inizio] = useState(Date.now);
   const livelli = useRef<number[]>(Array(BARRE).fill(0));
   const [, disegna] = useState(0);
   useEffect(() => {
-    livelli.current = [...livelli.current.slice(1), altezza(metering)];
-    if (metering !== undefined) onLivello(metering);
-    disegna((n) => n + 1);
-  }, [metering, durationMillis, onLivello]);
+    const t = setInterval(() => {
+      const db = livello();
+      // Volume non misurabile: un'onda bassa e regolare, perché si sta comunque registrando.
+      livelli.current = [...livelli.current.slice(1), db === undefined ? 0.2 + 0.12 * Math.sin(Date.now() / 220) : altezza(db)];
+      disegna((n) => n + 1);
+    }, PASSO_MS);
+    return () => clearInterval(t);
+  }, [livello]);
   const s = Math.floor((Date.now() - inizio) / 1000);
   return (
     <View style={st.riga}>

@@ -192,9 +192,12 @@ export default function Chat() {
     setInLettura((c) => (c === m.chiave ? '' : c));
   };
 
+  const inviando = useRef(false);
   const invia = async (contenuto = bozza) => {
     const testo = contenuto.trim();
-    if (!testo || attesa) return;
+    // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
+    if (!testo || attesa || inviando.current) return;
+    inviando.current = true; setTimeout(() => { inviando.current = false; }, 400);
     const cronologia = [...messaggi, voce({ ruolo: 'user', testo })];
     setBozza(''); porta('fondo'); setMessaggi(cronologia); setErrore(''); setAttesa(true);
     let id = attuale;
@@ -213,7 +216,7 @@ export default function Chat() {
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
   const adesso = useRef({ invia, bozza });
   adesso.current = { invia, bozza };
-  const avviaDettatura = () => { setErrore(''); dettatura.inizia().catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  const avviaDettatura = () => { setErrore(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -334,7 +337,7 @@ export default function Chat() {
           <View style={s.composizione}>
             {ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
               : account?.github && !fonte && !occupata ? <Tasto nome="codice" etichetta="Leggi da GitHub" misura={20} colore={colori.tenue} onPress={apriGithub} /> : <View style={{ width: 14 }} />}
-            {ascoltando ? <Onda registratore={dettatura.registratore} onLivello={dettatura.onLivello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
+            {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
                           <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
                 multiline maxLength={12_000} style={s.ingresso}
                 onKeyPress={(e) => {

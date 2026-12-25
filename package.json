@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:reale": "vitest run --config vitest.reale.mts",
     "test:sql": "bash scripts/prova-sql.sh",
-    "test:e2e": "node tests/e2e/percorso.mjs"
+    "test:e2e": "node tests/e2e/percorso.mjs",
+    "test:stress": "node tests/e2e/stress.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/instrument-sans": "^0.4.2",
