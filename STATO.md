@@ -54,3 +54,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] PR 7 pubblicata (21c3f2a) con inviti e hook attivi; minimo password a 8 anche su Supabase, confermato da Gian. Registrazione reale di un invitato non ancora provata.
 - 2026-12-25 [Claude] Preparata l'app per iPhone: indirizzo del server nel profilo `testflight` e rinnovo dell'accesso al ritorno in primo piano. Il pacchetto iOS si compone; nessuna build firmata, nessuna prova su iPhone.
 - 2026-12-25 [Claude] Gian ha confermato in chat l'unione della PR 8 (app per iPhone) senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] Sito installabile dalla schermata Home: icona, nome e apertura a tutto schermo. Gian per ora non può usare il PC, quindi la build TestFlight aspetta. Non provato su un iPhone reale.
+- 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 9 (schermata Home) senza un'altra revisione. Vale solo per questa PR.
