@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', CLOUDFLARE_TOKEN: 'chiave-cloudflare-prova', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily", "cloudflare"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -15,7 +15,7 @@ if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'expor
 for (const f of readdirSync('dist/client', { recursive: true, withFileTypes: true })) {
   if (!f.isFile() || !/\.(js|html|json|map)$/.test(f.name)) continue;
   const t = readFileSync(path.join(f.parentPath, f.name), 'utf8');
-  for (const s of [...Object.values(segreti), 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com', 'api.tavily.com']) assert(!t.includes(s), `${s} in ${f.name}`);
+  for (const s of [...Object.values(segreti), 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com', 'api.tavily.com', 'api.cloudflare.com']) assert(!t.includes(s), `${s} in ${f.name}`);
 }
 
 mkdirSync('dist/prove', { recursive: true });
@@ -80,8 +80,8 @@ try {
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');
   await p.getByRole('button', { name: 'Invia' }).click();
   await p.getByRole('button', { name: 'Interrompi' }).waitFor(); await p.waitForTimeout(300); await foto('5-attesa');
-  await p.getByText('Qwen 3.8 27B · Groq').waitFor(); await p.waitForTimeout(400); await foto('6-risposta');
-  assert.deepEqual(stato.chiamate, ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']); assert.equal(stato.pause['groq-120b'], 90);
+  await p.getByText('GPT-OSS 120B · Cloudflare').waitFor(); await p.waitForTimeout(400); await foto('6-risposta');
+  assert.deepEqual(stato.chiamate, ['openai/gpt-oss-120b', '@cf/openai/gpt-oss-120b']); assert.equal(stato.pause['groq-120b'], 90);
   passo('429 sul primo modello, risponde il secondo');
 
   await p.getByRole('button', { name: 'Copia la risposta' }).click(); await p.getByRole('button', { name: 'Copiato', exact: true }).waitFor();

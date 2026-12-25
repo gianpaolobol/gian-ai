@@ -2,7 +2,7 @@ import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, motoriAttivi, paroleDa, risultatiTavily, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
-import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
+import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
 /** Secondi di pausa per id di modello o per `fornitore:nome`. */
@@ -62,10 +62,23 @@ export function disponibili(o: Opzioni): Modello[] {
   });
 }
 
+/** Per i menu: la stessa AI presso due fornitori è una scelta sola. */
+export function sceltePer(modelli: Modello[]) {
+  const scelte = new Map<string, { id: string; etichetta: string; fornitore: string; attitudini: Attitudine[] }>();
+  for (const m of modelli) {
+    const nome = FORNITORI[m.fornitore].nome, gia = scelte.get(m.etichetta);
+    if (gia) gia.fornitore += `, ${nome}`;
+    else scelte.set(m.etichetta, { id: m.id, etichetta: m.etichetta, fornitore: nome, attitudini: m.attitudini });
+  }
+  return [...scelte.values()];
+}
+
 /** Ordine di tentativo: scelta dell'utente, poi attitudine più adatta, poi l'ordine dell'elenco. */
 export function ordina(modelli: Modello[], tipo: Attitudine, scelto?: string): Modello[] {
+  const nome = MODELLI.find((m) => m.id === scelto)?.etichetta;
   const peso = (m: Modello) => {
-    if (m.id === scelto) return -1;
+    if (m.id === scelto) return -2;
+    if (m.etichetta === nome) return -1; // la stessa AI presso un altro fornitore
     const i = m.attitudini.indexOf(tipo);
     return i < 0 ? 10 : i;
   };
@@ -91,6 +104,10 @@ export function attesaDa(r: Response): number {
   const s = Number.isFinite(n) ? n : (Date.parse(v) - Date.now()) / 1000;
   return Number.isFinite(s) ? Math.min(GIORNO, Math.max(1, Math.ceil(s))) : 60;
 }
+
+/** Cloudflare: 3036 = quota gratuita del giorno finita, comune a tutti i suoi modelli. 3040 = solo affollato. */
+const quotaFinita = (r: Response, corpo: any) => r.status === 429 && [corpo?.errors].flat().some((e) => Number(e?.code) === 3036);
+const finoAMezzanotteUtc = () => GIORNO - (Math.floor(Date.now() / 1000) % GIORNO);
 
 function istruzioni(vocale: boolean, web = ''): string {
   const oggi = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
@@ -240,7 +257,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     let corpo: any;
     esterne--;
     try {
-      r = await chiama(`${f.base}/chat/completions`, {
+      r = await chiama(`${baseDi(m.fornitore, env)}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${env[f.chiave]}` },
         body: JSON.stringify({
@@ -271,9 +288,10 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     }
     if (!r.ok) {
       segnala(`HTTP ${r.status}`);
-      if (r.status === 429) pause[m.id] = attesaDa(r);
+      if (m.fornitore === 'cloudflare' && quotaFinita(r, corpo)) { pause[circuito(m.fornitore)] = finoAMezzanotteUtc(); escludi(); }
+      else if (r.status === 429) pause[m.id] = attesaDa(r);
       else if (r.status === 401 || r.status === 403) { pause[circuito(m.fornitore)] = 3_600; escludi(); }
-      else if (r.status === 404) pause[m.id] = GIORNO;
+      else if (r.status === 404 || r.status === 410) pause[m.id] = GIORNO;
       else if (r.status >= 500) pause[m.id] = 30;
       continue;
     }
