@@ -50,3 +50,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat: tabella dei ricordi su Supabase, unione e pubblicazione della PR 6 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] PR 6 pubblicata (f13e43d) con la tabella `ricordi`; prova online della memoria con le AI vere ancora da fare.
 - 2026-12-25 [Claude] Account con email e password, chiesti da Gian, e inviti per gli amici gestiti dall'app. Provati con Supabase simulato. Da fare prima della pubblicazione: `0003_inviti.sql` e hook `controlla_invito`. Revisione indipendente non fatta. Passo successivo deciso da Gian: app per iPhone.
+- 2026-12-25 [Claude] Gian ha confermato in chat: inviti nel database, blocco delle registrazioni senza invito, unione e pubblicazione della PR 7 con la pagina sui dati a suo nome, senza un'altra revisione. Vale solo per questa PR.
