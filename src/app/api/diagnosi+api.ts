@@ -15,7 +15,7 @@ function stato(m: Modello) {
 /** Solo configurazione e contatori: nessuna richiesta ai fornitori. */
 export const GET = rotta(async (req) => {
   await soloProprietario(req);
-  return Response.json({ modelli: MODELLI.map(stato), contatori: await statoModelli() });
+  return Response.json({ modelli: MODELLI.filter((m) => !FORNITORI[m.fornitore].sospeso).map(stato), contatori: await statoModelli() });
 });
 
 /** Una domanda vera a un solo modello, attraverso la stessa barriera dei costi della chat. */
