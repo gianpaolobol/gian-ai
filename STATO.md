@@ -4,21 +4,20 @@
 Assistente personale per iOS, Android e web, scritto e a voce, che usa più modelli AI gratuiti con passaggio automatico dall'uno all'altro.
 
 ## Fase
-`in sviluppo`
+`test interno`
 
 ## Dove è pubblicata
-Non pubblicata.
+Web: https://gian-ai.expo.app (accesso riservato al proprietario). Non pubblicata sugli store.
 
 ## Prossimi passi
-1. Revisione indipendente della PR iniziale (Codex): accesso, RLS, contatori, blocco costi.
-2. Completare email e variabili secondo `docs/ATTIVAZIONE.md`, poi prova della web app pubblicata.
+1. Prova su iPhone, compreso il parlato.
+2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
 3. Voce personale: per ora resta quella del dispositivo; Gian la sostituirà quando vorrà (`VOCE_URL`, `VOCE_TOKEN`).
-4. Prova su iPhone e build TestFlight/APK.
+4. Build TestFlight/APK.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
-- SMTP di Supabase e chiave segreta di Supabase su Expo (Gian).
-- Revisione indipendente (Codex).
+Nessuno per la prova web.
 
 ## Componenti condivisi
 - Usa da altri repository: nessuno. `MAPPA_COLLEGAMENTI.md` non è pubblica, quindi il controllo sul riuso resta da fare.
@@ -36,3 +35,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Prova con i fornitori veri (workflow `Prova fornitori`): funzionano GPT-OSS 120B, Qwen 3.8 27B, GPT-OSS 20B e la trascrizione su Groq, Gemini 3.5 Flash-Lite e OpenRouter Free, a costo zero. Mistral spento: l'API ora chiede il pagamento a consumo. Tolti Gemini 3.8 Flash, Nemotron, GLM e Gemma perché non rispondevano in modo affidabile.
 - 2026-12-25 [Claude] Interfaccia completata: copia, ascolto e rifacimento della risposta con un'altra AI, ricerca e nome delle chat, tabelle e link nelle risposte, conversazioni a voce in cronologia, prova della voce, collaudo per singola AI. Provata nel browser con fornitori simulati, non ancora su iPhone.
 - 2026-12-25 [Claude] Decisioni di Gian: repository pubblico; Gemini senza pagamenti attivi; voce attuale, sostituibile più avanti.
+- 2026-12-25 [Claude] Revisione di ChatGPT su 062a130: NO-GO temporaneo per un solo rilievo, il possibile addebito di Groq e Gemini prima del controllo sulla risposta. Isolamento dei dati e segreti a posto. Gian ha deciso di tenere attivi Groq, Gemini e OpenRouter accettando il rischio residuo, con accesso solo per sé. Il piano gratuito di Groq è stato controllato; quello di Gemini si basa su quanto dichiarato da Gian.
+- 2026-12-25 [Claude] Prima pubblicazione web da `main` (f18bff0) sul piano gratuito di Expo. Provati online: accesso con codice email, rifiuto senza accesso su `/api/account` e `/api/diagnosi`, una domanda in chat ritrovata in cronologia, collaudo delle cinque AI attive. Non provati online: voce, iPhone.
