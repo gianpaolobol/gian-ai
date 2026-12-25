@@ -1,4 +1,4 @@
-# Avvio solo manuale, da expo.dev. Prova la ricerca web di Groq con la chiave vera e non pubblica nulla.
+# Avvio solo manuale, da expo.dev. Prova la ricerca web di Tavily con la chiave vera e non pubblica nulla.
 name: Prova ricerca
 on:
   workflow_dispatch: {}
