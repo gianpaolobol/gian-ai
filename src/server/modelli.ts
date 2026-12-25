@@ -3,7 +3,8 @@
  * Per cambiare fornitore o modello si modifica solo questo file.
  *
  * Limiti verificati il 24/12/2026:
- * - Groq: 10 richieste/minuto e 100/giorno per modello (console.groq.com/docs/rate-limits)
+ * - Groq: 10 richieste/minuto e 100/giorno per modello (console.groq.com/docs/rate-limits).
+ *   GPT-OSS 120B ne lascia 30 alla ricerca sul web (`ricerca.ts`), che usa lo stesso modello.
  * - OpenRouter gratuito: 20/minuto, 50/giorno in tutto (openrouter.ai/docs/api/reference/limits),
  *   perciò la somma dei suoi modelli qui sotto resta sotto 20 e 50.
  * - Provati il 25/12/2026 e lasciati fuori: Gemini 3.8 Flash (sovraccarico in tre prove su tre), Nemotron 3 Ultra
@@ -49,7 +50,7 @@ export const FORNITORI: Record<NomeFornitore, Fornitore> = {
 const SENZA_RACCOLTA = { provider: { data_collection: 'deny' } };
 
 export const MODELLI: Modello[] = [
-  { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
+  { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 70, parametri: { reasoning_effort: 'low' } },
   { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' } },
   { id: 'groq-20b', fornitore: 'groq', modello: 'openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
@@ -69,11 +70,15 @@ const GIORNI_VERIFICA = 30;
 
 /**
  * Un fornitore è attivo solo con la chiave E con una verifica recente dell'account gratuito.
- * FORNITORI_GRATUITI_VERIFICATI=groq:2026-12-24,mistral:2026-12-24
+ * FORNITORI_GRATUITI_VERIFICATI=groq:2026-12-24,tavily:2026-12-24
  * Data assente, non valida, futura o scaduta = spento.
  */
 export function fornitoreAttivo(n: NomeFornitore, env: Record<string, string | undefined> = process.env): boolean {
-  if (FORNITORI[n].sospeso || !env[FORNITORI[n].chiave]) return false;
+  return !FORNITORI[n].sospeso && Boolean(env[FORNITORI[n].chiave]) && fornitoreVerificato(n, env);
+}
+
+/** Solo la data: vale anche per i motori di ricerca, che non sono AI. */
+export function fornitoreVerificato(n: string, env: Record<string, string | undefined>): boolean {
   for (const voce of (env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',')) {
     const [nome, data] = voce.trim().toLowerCase().split(':');
     if (nome !== n || !/^\d{4}-\d{2}-\d{2}$/.test(data ?? '')) continue;

@@ -23,6 +23,7 @@ SQL
 for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
 "${P[@]}" -c "insert into auth.users values ('00000000-0000-0000-0000-000000000001','Prima@x.it')"
 "${P[@]}" -f server/supabase/migrations/0003_inviti.sql
+"${P[@]}" -f server/supabase/migrations/0004_ricerca.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
@@ -89,6 +90,28 @@ uguale "sceglie il primo candidato" "$(pre "[$P1,$Q1]" '{}')" p
 uguale "modello in pausa: passa al secondo" "$(pre "[$P1,$Q1]" '{"p":600}')" q
 uguale "una pausa breve non accorcia la lunga" "$(pre "[$P1]" '{"p":0}')" nessuno
 uguale "fornitore bloccato: fermi tutti i suoi modelli" "$(pre '[{"id":"nuovo","fornitore":"y","minuto":10,"giorno":100}]' '{"fornitore:y":600}')" nessuno
+# Ricerca sul web
+W='[{"id":"web-groq","fornitore":"groq","minuto":1000,"giorno":1000}]'; I=$(printf 'x' | sha256sum | cut -d' ' -f1)
+web() { srv "select prenota_ricerca('$1',$2,$3,'$W','{}')"; }
+"${P[@]}" -c "update uso_giornaliero set ricerche=0"
+uguale "ricerca prenotata" "$(web $B null true)" '{"id": "web-groq"}'
+uguale "il secondo motore non conta due volte" "$(web $B null false; "${P[@]}" -c "select ricerche from uso_giornaliero where utente='$B'")" $'{"id": "web-groq"}\n1'
+seq 30 | xargs -P 15 -I{} "${P[@]}" -c "set role service_role; select prenota_ricerca('$B',null,true,'$W',jsonb_build_object())" > "$D/esiti3"
+uguale "10 ricerche al giorno per un invitato, anche in concorrenza" "$(grep -c web-groq "$D/esiti3")" 9
+uguale "finite le ricerche lo dice" "$(web $B null true)" '{"limite": true}'
+"${P[@]}" -c "update uso_giornaliero set ricerche=39 where utente='$A'"
+uguale "il proprietario arriva a 40" "$(web $A null true)$(web $A null true)" '{"id": "web-groq"}{"limite": true}'
+srv "select salva_ricerca('$I','{\"testo\":\"ciao\"}')" >/dev/null
+uguale "ricerca uguale riusata, anche a limite raggiunto" "$(web $B "'$I'" true)" '{"risposta": {"testo": "ciao"}}'
+"${P[@]}" -c "update ricerche_recenti set creata_il=now()-interval '4 hours'"
+uguale "dopo 3 ore non si riusa" "$(web $B "'$I'" true)" '{"limite": true}'
+srv "select salva_ricerca('$(printf 'y' | sha256sum | cut -d' ' -f1)','{}')" >/dev/null
+uguale "le vecchie si cancellano" "$("${P[@]}" -c 'select count(*) from ricerche_recenti')" 1
+rifiutato "il client non legge le ricerche recenti" $B "select * from ricerche_recenti"
+rifiutato "il client non prenota ricerche" $B "select prenota_ricerca('$B',null,true,'$W','{}')"
+rifiutato "il client non scrive ricerche" $B "select salva_ricerca('$I','{}')"
+"${P[@]}" -c "delete from inviti where email='b@x.it'"
+uguale "tolto l'invito niente ricerche" "$(web $B null false)" '{"limite": true}'
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
 "${P[@]}" -c 'update impostazioni set attivo=false'

@@ -1,12 +1,13 @@
 import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, motoriAttivi, paroleDa, risultatiTavily, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
 import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
 /** Secondi di pausa per id di modello o per `fornitore:nome`. */
 export type Pause = Record<string, number>;
-export type Candidato = { id: string; fornitore: NomeFornitore; minuto: number; giorno: number };
+export type Candidato = { id: string; fornitore: NomeFornitore | 'tavily'; minuto: number; giorno: number };
 export type Quote = {
   /** Registra le pause e prenota il primo candidato libero. */
   prenota(candidati: Candidato[], pause: Pause): Promise<string | null>;
@@ -25,6 +26,8 @@ export type Opzioni = {
   ricordi?: Ricordo[];
   /** Vero se in qualunque punto della conversazione c'è materiale letto da GitHub o dalla memoria. Solo `false` esplicito apre a chi addestra sui messaggi. */
   riservata?: boolean;
+  /** Presente = in questa chat si può cercare sul web. Mai insieme a materiale di GitHub. */
+  ricerca?: Ricerca;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   attesaMs?: number;
@@ -32,8 +35,8 @@ export type Opzioni = {
   esterne?: number;
   totaleMs?: number;
 };
-/** `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; ricordi: RicordoProposto[] };
+/** `web` = la risposta viene da una ricerca. `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; web: boolean; ricordi: RicordoProposto[] };
 
 /** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
 export class Esaurito extends Error {
@@ -89,11 +92,12 @@ export function attesaDa(r: Response): number {
   return Number.isFinite(s) ? Math.min(GIORNO, Math.max(1, Math.ceil(s))) : 60;
 }
 
-function istruzioni(vocale: boolean): string {
+function istruzioni(vocale: boolean, web = ''): string {
   const oggi = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
   return [
     'Sei Gian AI, un assistente chiaro e concreto. Rispondi nella lingua dell’utente, di norma in italiano.',
-    `Oggi è ${oggi}. Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo.`,
+    `Oggi è ${oggi}.`,
+    web || 'Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo e spiega che qui non puoi cercarlo.',
     vocale
       ? 'La risposta verrà letta ad alta voce: massimo tre frasi brevi, niente elenchi, simboli, codice o markdown.'
       : 'Vai subito al punto. Usa elenchi e blocchi di codice solo quando servono.',
@@ -127,6 +131,85 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const contesto = taglia(messaggi, CARATTERI_CONTESTO - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   let restanti = ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto);
   let pause: Pause = {};
+
+  // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
+  const web = o.fonti || o.soltanto ? undefined : o.ricerca;
+  let motori: Motore[] = web ? motoriAttivi(env) : [];
+  let trovati: Fonte[] = [];
+  let avviso = '';
+  let cercato = false;
+  const ultima = messaggi.at(-1)?.testo ?? '';
+  /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
+  const cerca = async (parole: string): Promise<Risposta | null> => {
+    cercato = true;
+    const sola = messaggi.length === 1 && !o.vocale;
+    const impronta = sola ? await improntaDi(ultima, new Date().toISOString().slice(0, 10)) : null;
+    let prima = true;
+    avviso = 'Non sono riuscito a cercare sul web in questo momento.';
+    // Tavily serve solo se restano due richieste per far scrivere la risposta.
+    for (;;) {
+      const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
+      if (!usabili.length || !web) return null;
+      esterne--;
+      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch(() => null);
+      pause = {}; prima = false;
+      if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
+      if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
+      const m = usabili.find((x) => x.id === esito?.id);
+      if (!m) return null;
+      motori = motori.filter((x) => x !== m);
+      const groq = m.id === 'web-groq';
+      esterne--;
+      let r: Response, corpo: any;
+      try {
+        r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : 'https://api.tavily.com/search', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_API_KEY']}` },
+          body: JSON.stringify(groq ? {
+            model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
+            tools: [{ type: 'browser_search' }], tool_choice: 'required',
+            // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
+            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
+          } : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', country: 'italy' }),
+          signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
+        });
+        corpo = await r.json().catch(() => null);
+      } catch {
+        console.warn(`[ricerca] ${m.id}: nessuna risposta`);
+        pause[m.id] = 30;
+        continue;
+      }
+      if (groq && await rilevaCosto('groq', r, corpo, quote)) {
+        esterne--;
+        restanti = restanti.filter((x) => x.fornitore !== 'groq');
+        continue;
+      }
+      if (!r.ok) {
+        console.warn(`[ricerca] ${m.id}: HTTP ${r.status}`);
+        // 402, 432 e 433: crediti finiti. Ci si ferma, senza mai passare a consumo.
+        if (r.status === 429) pause[m.id] = attesaDa(r);
+        else if ([401, 402, 403, 432, 433].includes(r.status)) pause[m.id] = GIORNO;
+        else pause[m.id] = 60;
+        continue;
+      }
+      if (!groq) {
+        trovati = risultatiTavily(corpo);
+        if (!trovati.length) continue;
+        avviso = '';
+        return null;
+      }
+      const scritto = corpo?.choices?.[0]?.message;
+      const testo = typeof scritto?.content === 'string' ? conFonti(scritto.content, o.vocale ? [] : fontiGroq(scritto.executed_tools)) : '';
+      if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota`); continue; }
+      const salvata = { testo, modello: 'GPT-OSS 120B', fornitore: 'Groq', id: 'groq-120b' };
+      if (impronta && esterne > 0) { esterne--; await web.salva(impronta, salvata).catch(() => {}); }
+      return { ...salvata, memoria: 0, web: true, ricordi: [] };
+    }
+  };
+  if (web && motori.length && vaCercato(ultima)) {
+    const r = await cerca(paroleDa(ultima));
+    if (r) return r;
+  }
 
   while (restanti.length && esterne >= 2) {
     const tempo = Math.min(o.attesaMs ?? 22_000, fine - Date.now());
@@ -163,9 +246,11 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
         body: JSON.stringify({
           model: m.modello,
           messages: [
-            { role: 'system', content: [istruzioni(Boolean(o.vocale)), memoria, propone && ISTRUZIONI_RICORDO].filter(Boolean).join('\n\n') },
+            // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && memoria, !trovati.length && propone && ISTRUZIONI_RICORDO].filter(Boolean).join('\n\n') },
+            ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
-            ...contesto.map((x) => ({ role: x.ruolo, content: x.testo })),
+            ...(trovati.length ? taglia(messaggi, 6_000) : contesto).map((x) => ({ role: x.ruolo, content: x.testo })),
           ],
           [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: TOKEN_RISPOSTA,
           ...m.parametri,
@@ -195,9 +280,19 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
 
     const grezzo = corpo?.choices?.[0]?.message?.content;
     const testo = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
+    const parole = web && testo ? chiedeRicerca(testo) : null;
+    if (parole) {
+      if (cercato) { segnala('ha chiesto un’altra ricerca'); continue; }
+      const r2 = await cerca(parole);
+      if (r2) return r2;
+      // L'AI è libera e ha capito la domanda: le si ridà la parola, con i risultati o senza.
+      restanti = [m, ...restanti];
+      continue;
+    }
+    if (testo && trovati.length) return { testo: conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] };
     if (testo) {
       const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
-      return { testo: p.testo || 'Va bene.', modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, ricordi: p.ricordi };
+      return { testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi };
     }
     segnala('risposta vuota');
   }

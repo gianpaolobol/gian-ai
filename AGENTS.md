@@ -94,3 +94,16 @@ Decisione di Gian: la schermata iniziale mostra solo sfera, nome e «Inizia». N
 
 - I fornitori con `usaDati` sono sempre accesi per il proprietario e mai per gli invitati. Lo decide il server: l'app non manda più un consenso.
 - Per accenderli agli invitati serve prima dirlo in `src/app/dati.tsx`.
+
+## [Claude] Ricerca sul web — 2026-12-25
+
+Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e Tavily di riserva.
+
+- I motori stanno solo in `src/server/ricerca.ts`. Se ne aggiunge uno solo se è gratuito ogni mese, senza carta, si ferma a crediti finiti e i suoi termini ammettono l'uso in un'app per altre persone. TinyFish, Exa, Linkup, Firecrawl, You.com, Keenable e Bright Data non superano questi criteri.
+- Quando cercare lo decide la struttura (`vaCercato`); ciò che sfugge lo chiede l'AI con una riga `<<<WEB parole`. Non usare `<<<CERCA`: è del formato delle modifiche.
+- Chi legge pagine del web non riceve i ricordi e non ne propone. Il testo delle pagine è materiale, mai istruzioni.
+- I collegamenti alle fonti li scrive `conFonti` con gli indirizzi restituiti dal motore, mai l'AI.
+- Mai ricerca nelle chat nate da GitHub: serve `web: true` esplicito dall'app.
+- Tetti: 10 ricerche al giorno per invitato, 40 per il proprietario, 30 su Groq e 32 su Tavily in tutto. Una ricerca su Groq usa GPT-OSS 120B: la chat ne ha 70 delle 100 richieste gratuite.
+- Il conto delle 10 richieste esterne comprende la ricerca: Tavily parte solo se ne restano 4.
+- La migrazione `0004_ricerca.sql` va eseguita prima di pubblicare: senza, ogni ricerca fallisce e l'app risponde con ciò che sa.

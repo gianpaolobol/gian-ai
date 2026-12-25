@@ -5,7 +5,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -55,7 +55,8 @@ export const server = createServer(async (req, res) => {
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
-    if (p.endsWith('metti_in_pausa')) return dai(null, 204);
+    if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
+    if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }
   }
   if (p === '/rest/v1/conversazioni') {
     if (req.method === 'GET') return dai([...stato.conversazioni].reverse());
@@ -88,12 +89,20 @@ export const server = createServer(async (req, res) => {
   if (p.includes('/contents/STATO.md')) { res.writeHead(200); return res.end('Fase: beta. CONTENUTO-REPO'); }
   if (p.endsWith('/commits') || p.endsWith('/pulls') || p === '/search/code') return dai(p === '/search/code' ? { items: [] } : []);
   if (p.endsWith('/audio/transcriptions')) { stato.chiamate.push('whisper'); return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
+  if (p === '/search') { stato.ricerche.push(['tavily', j().query]); return dai({ results: [{ title: 'Meteo Modena', url: 'https://meteo.example.it/modena', content: 'Domani nuvoloso, massima 9 gradi' }] }); }
   if (p.endsWith('/chat/completions')) {
-    const c = j(); stato.chiamate.push(c.model); stato.richiesteAi.push(c);
+    const c = j();
+    if (c.tools) {
+      stato.ricerche.push(['groq', c.messages.at(-1).content]);
+      if (stato.groqWebEsaurito) return dai({}, 429, { 'retry-after': '600' });
+      await new Promise((r) => setTimeout(r, 600));
+      return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
+    } stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
     if (c.messages.at(-1).content.startsWith('Modifica') && JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Aggiorno la fase del progetto.\n\n<<<MODIFICA STATO.md\n<<<CERCA\nFase: beta.\n<<<SOSTITUISCI\nFase: pubblicata.\n<<<FINE' } }] });
+    if (JSON.stringify(c.messages).includes('massima 9 gradi')) return dai({ choices: [{ message: { content: 'Domani a Modena nuvole, massima 9 gradi.' } }] });
     if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
     if (c.messages.at(-1).content.startsWith('Da gennaio')) return dai({ choices: [{ message: { content: 'Buon lavoro nella nuova sede.\n\n<<<RICORDA fatto: Da gennaio il laboratorio è in via Emilia' } }] });
     const voce = c.messages[0].content.includes('ad alta voce');

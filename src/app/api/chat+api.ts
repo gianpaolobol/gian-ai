@@ -1,4 +1,4 @@
-import { ErroreApi, autentica, correggiUso, leggiJson, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, correggiUso, leggiJson, leggiRicordi, prenotaUso, quote, ricercaPer, rotta } from '@/server/contesto';
 import { MAX_FONTI } from '@/server/github';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
 
@@ -33,6 +33,8 @@ export const POST = rotta(async (req) => {
       esterne: conMemoria ? 6 : 7,
       riservata: corpo.riservata !== false,
       vocale: corpo.vocale === true,
+      // Senza un sì esplicito dell'app la ricerca resta spenta: vale per le chat nate da GitHub.
+      ricerca: corpo.web === true && !fonti ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
     return Response.json({ ...r, memoriaPersa: conMemoria && !ricordi });
   } catch (e) {

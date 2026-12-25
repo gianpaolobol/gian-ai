@@ -1,6 +1,6 @@
 // Precaricato nel server di prova: porta le chiamate ai fornitori sul server finto e blocca il resto.
 let vero = globalThis.fetch;
-const FORNITORI = /^https:\/\/(api\.github\.com|api\.groq\.com|openrouter\.ai|api\.mistral\.ai|generativelanguage\.googleapis\.com)/;
+const FORNITORI = /^https:\/\/(api\.github\.com|api\.groq\.com|api\.tavily\.com|openrouter\.ai|api\.mistral\.ai|generativelanguage\.googleapis\.com)/;
 const dirottata = (u, o) => {
   const url = String(u?.url ?? u);
   if (FORNITORI.test(url)) return vero(url.replace(FORNITORI, 'http://localhost:9999'), o);

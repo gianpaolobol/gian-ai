@@ -64,3 +64,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 12 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Tolta dall'accesso la frase sul riconoscimento del dispositivo, chiesta da Gian.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 13 senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] Ricerca sul web per tutti, chiesta da Gian: Groq per primo, Tavily di riserva, fonti con collegamenti veri, tetti per persona, riuso per 3 ore delle domande uguali. Groq provato con la chiave vera fuori dall'app (programmi TV, Netflix, notizie, meteo); Tavily e il percorso completo provati solo con fornitori simulati. Da fare prima della pubblicazione: `0004_ricerca.sql`. Per la riserva servono `TAVILY_API_KEY` e la verifica `tavily:data`. Revisione indipendente non fatta.

@@ -23,7 +23,7 @@ type Voce = Messaggio & { chiave: string; id?: number; repo?: string; ricordi?: 
 type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
-const daLeggere = (t: string) => leggiProposta(t).testo.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+const daLeggere = (t: string) => leggiProposta(t).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 let contatore = 0;
@@ -104,7 +104,7 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
-        fonti: letto?.lettura.fonti, memoria: preferenze.memoria,
+        fonti: letto?.lettura.fonti, memoria: preferenze.memoria, rifai: Boolean(sostituisce),
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
@@ -324,7 +324,7 @@ export default function Chat() {
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo leggo?</Testo>
-            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Una chat che legge GitHub non va mai a Gemini. Ogni modifica passa dalla tua approvazione.</Testo>
+            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Una chat che legge GitHub non va mai a Gemini e non cerca sul web. Ogni modifica passa dalla tua approvazione.</Testo>
             {repo ? <ScrollView style={{ flexGrow: 0 }}>
               {[{ nome: TUTTI, privato: true, descrizione: 'Solo l’elenco, senza aprirle', aggiornato: '' }, ...repo].map((r) => (
                 <Pressable key={r.nome} role="radio" aria-label={nomeRepo(r.nome)} aria-checked={r.nome === fonte} onPress={() => { setFonte(r.nome); setPannello(null); }} style={[s.voceMenu, { minHeight: 58 }]}>
