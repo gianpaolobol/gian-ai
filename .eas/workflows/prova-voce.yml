@@ -1,0 +1,12 @@
+# Avvio solo manuale, da expo.dev. Confronta la trascrizione vera con voce sintetica e non pubblica nulla.
+name: Prova voce
+on:
+  workflow_dispatch: {}
+jobs:
+  prova:
+    name: Prova voce
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - run: npx vitest run --config vitest.reale.mts tests/reali/voce.reale.ts
