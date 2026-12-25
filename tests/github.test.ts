@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { GET as elenco, POST as leggi } from '@/app/api/github+api';
 import { POST as chat } from '@/app/api/chat+api';
-import { riconosciRepo } from '@/lib/api';
-import { MAX_FONTI, leggibile, scegliFile, senzaSegreti } from '@/server/github';
+import { chiedi, riconosciRepo } from '@/lib/api';
+import { MAX_FONTI, finestra, leggibile, scegliFile, senzaSegreti } from '@/server/github';
 
-vi.mock('@/lib/supabase', () => ({ supabase: () => ({}) }));
+vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('expo/fetch', () => ({ fetch }));
 
@@ -15,15 +15,16 @@ const finto = 'ghp_' + 'a'.repeat(36);
 beforeEach(() => {
   richieste = []; ai = []; email = 'io@x.it';
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_LETTURA: 't', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, metodo: init.method ?? 'GET' });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; ai.push(c); return Response.json(c[0].id); }
     if (url.includes('/chat/completions')) { ai.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: 'ok' } }] }); }
-    if (url.includes('/user/repos')) return Response.json([{ full_name: 'io/penna-viva', private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);
-    if (url.endsWith('/repos/io/penna-viva')) return Response.json({ private: true });
+    if (url.includes('/user/repos')) return Response.json([{ id: 8, full_name: 'io/altra', private: true, pushed_at: '' }, { id: 7, full_name: 'io/penna-viva', private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);
+    if (url.endsWith('/repos/io/penna-viva')) return Response.json({ id: 7, private: true, default_branch: 'main' });
+    if (url.endsWith('/repos/io/altra')) return Response.json({ id: 8, private: false, default_branch: 'main' });
     if (url.includes('/git/trees/')) return Response.json({ tree: ['README.md', 'STATO.md', '.env', 'src/login.ts', 'src/a.ts', 'package-lock.json'].map((path) => ({ path, type: 'blob', size: 10 })) });
     if (url.includes('/commits')) return Response.json([{ commit: { message: 'primo\nsegue', author: { date: '2026-12-01T00:00:00Z' } } }]);
     if (url.includes('/pulls')) return Response.json([{ number: 7, title: 'Prova' }]);
@@ -41,11 +42,10 @@ it('solo il proprietario legge GitHub o usa le fonti', async () => {
   expect(richieste.some((r) => r.url.includes('github'))).toBe(false);
 });
 
-it('legge solo in GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
+it('la lettura usa solo GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
   const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'come funziona login.ts nella repo?' }))).json();
   expect(richieste.length).toBeLessThanOrEqual(10);
   expect(richieste.every((x) => x.metodo === 'GET')).toBe(true);
-  expect(r.pubblico).toBe(false);
   expect(r.file).toContain('src/login.ts');
   expect(r.fonti).toContain('#7 Prova');
   expect(r.fonti).not.toContain(finto);
@@ -58,15 +58,36 @@ it('rifiuta percorsi al posto del nome', async () => {
 });
 
 it('con fonti private Gemini è escluso anche se il consenso è acceso', async () => {
-  const corpo = { messaggi: [{ ruolo: 'user', testo: 'ciao' }], consensoDati: true, modello: 'gemini-lite' };
+  const corpo = { messaggi: [{ ruolo: 'user', testo: 'ciao' }], consensoDati: true, modello: 'gemini-lite', riservata: false };
   await chat(req(corpo)); expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(true);
   ai = [];
   expect((await chat(req({ ...corpo, fonti: 'codice privato' }))).status).toBe(200);
   expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(false);
   expect(ai[1].messages[1].content).toContain('codice privato');
-  ai = [];
-  await chat(req({ ...corpo, fonti: 'codice pubblico', fontiPubbliche: true }));
-  expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(true);
+  // Turni successivi senza fonti: resta esclusa. Se il segnale manca, si chiude.
+  for (const riservata of [true, undefined, 'false']) {
+    ai = [];
+    await chat(req({ ...corpo, riservata }));
+    expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(false);
+  }
+});
+
+it('la conversazione resta riservata dopo riapertura, scollegamento e cambio di AI', async () => {
+  const inviati: any[] = [];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => { inviati.push(JSON.parse(String(init.body))); return Response.json({}); });
+  const storia = [{ ruolo: 'user' as const, testo: 'a' }, { ruolo: 'assistant' as const, testo: 'MARCATORE', modello: 'GPT-OSS 20B · Groq · GitHub: test' }, ...Array.from({ length: 60 }, () => ({ ruolo: 'user' as const, testo: 'b' }))];
+  await chiedi(storia, { consensoDati: true, modello: 'gemini-lite' });
+  await chiedi([{ ruolo: 'user', testo: 'a' }], { consensoDati: true });
+  expect(inviati.map((x) => x.riservata)).toEqual([true, false]);
+});
+
+it('legge solo le repo ammesse, anche se pubbliche; elenco vuoto = nessuna', async () => {
+  expect((await (await elenco(req())).json()).repo.map((r: any) => r.nome)).toEqual(['io/penna-viva']);
+  richieste = [];
+  expect((await leggi(req({ repo: 'io/altra', domanda: 'x' }))).status).toBe(403);
+  expect(richieste.some((r) => /trees|contents|search/.test(r.url))).toBe(false);
+  vi.stubEnv('GITHUB_REPO_AMMESSI', '');
+  expect((await leggi(req({ repo: 'io/penna-viva', domanda: 'x' }))).status).toBe(403);
 });
 
 it('file riservati e segreti', () => {

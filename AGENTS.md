@@ -46,7 +46,24 @@ Decisione di Gian: Gian AI è il sistema di gestione, le AI sono pezzi intercamb
 
 ## [Claude] GitHub in sola lettura — 2026-12-25
 
-- `GITHUB_TOKEN_LETTURA` è una chiave fine-grained in sola lettura. Solo richieste GET, solo per il proprietario.
+- `GITHUB_TOKEN_REPO` è una chiave fine-grained in sola lettura. Solo richieste GET, solo per il proprietario.
 - Il testo di un repository privato non va mai a un fornitore con `usaDati`. Se la visibilità non è certa si considera privato.
 - File riservati esclusi e segreti riconoscibili oscurati in `src/server/github.ts`. Mai nomi, percorsi o contenuti nei log.
 - La rotta usa già tutte le 10 richieste esterne: per aggiungerne una se ne toglie un'altra.
+
+## [Claude] Rettifica: GitHub in sola lettura — 2026-12-25
+
+Gian ha chiesto anche la scrittura. La chiave si chiama `GITHUB_TOKEN_REPO` e ha Contents e Pull requests in lettura e scrittura. Restano valide le regole su privacy, segreti e limite di 10 richieste.
+
+- Un'AI propone soltanto, nel formato di `src/lib/modifiche.ts`. Scrive solo `src/server/scrittura.ts`, solo dopo il tasto Approva, con le righe mostrate per intero.
+- Sempre ramo nuovo `gian-ai/…` più pull request. Mai scrivere sul ramo principale, unire, cancellare o forzare.
+- Il testo da cambiare deve comparire una volta sola nel file attuale. Tutto si controlla prima della prima scrittura.
+- File riservati, `.github/` e `LINEE_GUIDA.md` non si modificano da qui.
+
+## [Claude] Rettifica: perimetro e riservatezza di GitHub — 2026-12-25
+
+Da un rilievo di ChatGPT sulla PR 3: una risposta nata da una repo privata restava in cronologia e un turno successivo poteva mandarla a Gemini.
+
+- Una conversazione che contiene anche una sola risposta nata da GitHub non va mai a un fornitore con `usaDati`, nemmeno se la repo è pubblica. Vale dopo riapertura, scollegamento, cambio di AI e a voce. Il segno è `SEGNO_GITHUB` nell'etichetta salvata; senza un `riservata: false` esplicito il server si chiude.
+- Si leggono e si scrivono solo i repository in `GITHUB_REPO_AMMESSI` (ID numerici, vuoto = nessuno), controllati prima di ogni contenuto.
+- Limite noto: il server si fida del segno inviato dall'app. Il testo copiato a mano da una chat all'altra non è riconoscibile.
