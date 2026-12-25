@@ -17,7 +17,7 @@ Web: https://gian-ai.expo.app (accesso riservato al proprietario). Non pubblicat
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
-- GitHub: chiave `GITHUB_TOKEN_REPO` da creare e inserire su Expo (Gian), poi pubblicazione.
+- GitHub: prima di collegare altre repo, rigenerare `GITHUB_TOKEN_REPO` (Gian) e far revisionare la scrittura da un'altra AI.
 
 ## Componenti condivisi
 - Usa da altri repository: nessuno. `MAPPA_COLLEGAMENTI.md` non è pubblica, quindi il controllo sul riuso resta da fare.
@@ -42,3 +42,6 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Scrittura sulle repo, chiesta da Gian: l'AI propone, Gian vede le righe e approva, la struttura apre una pull request su un ramo nuovo. Provata con GitHub simulato, non ancora con quello vero. Revisione indipendente non fatta. La chiave ora si chiama `GITHUB_TOKEN_REPO`.
 - 2026-12-25 [Claude] Corretto il rilievo di ChatGPT sulla cronologia: le chat nate da GitHub non vanno più a Gemini in nessun turno. Aggiunto l'elenco chiuso delle repo per ID. La prova parte dalla sola repo pubblica `test`. Controllata la GitHub App `Gian AI Test` creata da ChatGPT: limitata a `test`, ma senza il permesso Pull requests; non è collegata al codice.
 - 2026-12-25 [Claude] Gian ha confermato in chat: si parte con la sola repo `test`, unione e pubblicazione della PR 4 senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] Pubblicata `main` (2dc7ac6) con GitHub collegato alla sola repo `test`. Provato online con la chiave vera: elenco limitato a `test`; modifica proposta da GPT-OSS 120B, approvata, pull request aperta su un ramo separato con la sola riga prevista e ramo principale invariato. Trovato un difetto di lettura: un file non aperto veniva dato per privo dell'informazione. Corretto aprendo anche i file brevi delle repo piccole e dichiarando all'AI quali file sono aperti; la correzione è provata in locale, non ancora pubblicata. Non provati online: voce, iPhone, email diversa.
+- 2026-12-25 [Claude] `GITHUB_TOKEN_REPO` era stata salvata su Expo in chiaro ed è comparsa nella sessione di lavoro di Claude: portata a Sensitive, da rigenerare prima di estenderla ad altre repo.
+- 2026-12-25 [Claude] Gian ha confermato in chat l'unione e la pubblicazione della PR 5 senza un'altra revisione. Vale solo per questa PR.
