@@ -1,0 +1,11 @@
+# Avvio solo manuale, da expo.dev. Prova i modelli gratuiti di Cloudflare con la chiave vera e non pubblica nulla.
+name: Prova Cloudflare
+on:
+  workflow_dispatch: {}
+jobs:
+  prova:
+    name: Prova Cloudflare
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - run: node tests/reali/cloudflare.mjs
