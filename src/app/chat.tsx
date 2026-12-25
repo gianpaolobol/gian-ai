@@ -23,7 +23,6 @@ type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' 
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
 const daLeggere = (t: string) => leggiProposta(t).testo.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
-const SPUNTI = ['Riassumi un testo che ti incollo', 'Scrivi una mail di sollecito gentile', 'Spiegami un argomento da zero'];
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 let contatore = 0;
@@ -235,13 +234,7 @@ export default function Chat() {
           contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20, gap: 26 }, !messaggi.length && { justifyContent: 'center' }]}
           onContentSizeChange={() => messaggi.length && lista.current?.scrollToEnd({ animated: attesa })}
           ListEmptyComponent={attuale ? undefined : (
-            <View style={{ gap: 24 }}>
-              <Sfera dimensione={132} />
-              <Testo tipo="titolo" role="heading">Da dove partiamo?</Testo>
-              <View>{SPUNTI.map((t) => (
-                <Pressable key={t} role="button" onPress={() => setBozza(`${t}: `)} style={s.spunto}><Testo style={{ color: colori.azzurro }}>{t}</Testo></Pressable>
-              ))}</View>
-            </View>
+            <View style={{ alignItems: 'center' }}><Sfera dimensione={200} /></View>
           )}
           renderItem={({ item, index }) => item.ruolo === 'user'
             ? <View style={s.mio}><Testo selectable>{item.testo}</Testo></View>
@@ -348,7 +341,6 @@ const s = StyleSheet.create({
   sceltaModello: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 12 },
   tasto: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   mio: { alignSelf: 'flex-end', maxWidth: '86%', backgroundColor: '#2A0A21', borderRadius: 20, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 11 },
-  spunto: { minHeight: 48, justifyContent: 'center', borderTopWidth: 1, borderColor: colori.bordo },
   fonte: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pastiglia: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, maxWidth: '80%', paddingHorizontal: 12, borderWidth: 1, borderColor: colori.bordo, borderRadius: 17 },
   composizione: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colori.bordo, borderRadius: 27, backgroundColor: colori.superficie, paddingLeft: 18, paddingRight: 5, paddingVertical: 4 },

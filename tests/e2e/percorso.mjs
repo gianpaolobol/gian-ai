@@ -54,28 +54,28 @@ try {
   await campo('Email').fill('Amico@esempio.it'); await foto('2c-registrati'); await premi('Crea account');
   await campo('Codice').fill('000000'); await premi('Conferma'); await p.getByText('Codice errato o scaduto').waitFor(); await foto('3-codice');
   await premi('Manda un altro codice'); await p.getByText('Ti abbiamo mandato un altro codice').waitFor(); assert.deepEqual(stato.codici, [['resend', 'amico@esempio.it']]);
-  await campo('Codice').fill('123456'); await premi('Conferma'); await p.getByText('Da dove partiamo?').waitFor();
+  await campo('Codice').fill('123456'); await premi('Conferma'); await p.getByLabel('Messaggio').waitFor();
   passo('registrazione solo su invito, confermata con un codice');
 
-  await p.reload(); await p.getByText('Da dove partiamo?').waitFor(); const altra = await ctx.newPage(); await altra.goto(URL_APP); await altra.getByText('Da dove partiamo?').waitFor(); await altra.close();
+  await p.reload(); await p.getByLabel('Messaggio').waitFor(); const altra = await ctx.newPage(); await altra.goto(URL_APP); await altra.getByLabel('Messaggio').waitFor(); await altra.close();
   await p.goto(`${URL_APP}/impostazioni`); await p.getByText('amico@esempio.it').waitFor(); await p.waitForTimeout(600); assert.equal(await p.getByText('Amici', { exact: true }).count(), 0);
   await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor();
   await campo('Email').fill('amico@esempio.it'); await campo('Password').fill('sbagliata'); await premi('Entra'); await p.getByText('Email o password non corrette').waitFor();
-  await campo('Password').fill('una-password-lunga'); await campo('Password').press('Enter'); await p.getByText('Da dove partiamo?').waitFor(); await esci();
+  await campo('Password').fill('una-password-lunga'); await campo('Password').press('Enter'); await p.getByLabel('Messaggio').waitFor(); await esci();
   passo('il dispositivo riconosce l’utente; dopo Esci basta la password');
 
   await premi('Password dimenticata'); await campo('Email').fill('nessuno@esempio.it'); await premi('Invia codice'); await p.getByText('Non trovo un account').waitFor();
   await campo('Email').fill('prova@esempio.it'); await premi('Invia codice'); await campo('Codice').fill('123456'); assert.equal(stato.codici.at(-1)[2], false); await premi('Conferma');
   await p.getByText('La tua password').waitFor(); await p.waitForTimeout(400); await foto('3b-password'); await campo('Nuova password (almeno 8 caratteri)').fill('corta'); assert(await p.getByRole('button', { name: 'Salva la password' }).isDisabled());
-  await campo('Nuova password (almeno 8 caratteri)').fill('la-password-di-gian'); await premi('Salva la password'); await p.getByText('Da dove partiamo?').waitFor(); assert.equal(stato.account['prova@esempio.it'].password, 'la-password-di-gian');
-  await p.goto(URL_APP); await p.getByText('Da dove partiamo?').waitFor();
+  await campo('Nuova password (almeno 8 caratteri)').fill('la-password-di-gian'); await premi('Salva la password'); await p.getByLabel('Messaggio').waitFor(); assert.equal(stato.account['prova@esempio.it'].password, 'la-password-di-gian');
+  await p.goto(URL_APP); await p.getByLabel('Messaggio').waitFor();
   passo('chi non aveva una password la imposta con un codice');
 
   await p.goto(`${URL_APP}/impostazioni`); await p.getByText('amico@esempio.it').waitFor(); await campo('Email dell’amico').fill('Nuova@esempio.it'); await premi('Aggiungi'); await p.getByText('nuova@esempio.it può registrarsi').waitFor(); await p.getByText('Amici', { exact: true }).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('3c-amici');
   await premi('Copia il messaggio di invito'); await p.getByText('Messaggio copiato').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /localhost:8099, tocca Registrati/);
   await p.getByRole('button', { name: 'Togli', exact: true }).first().click(); await premi('Togli nuova@esempio.it'); await p.getByText('nuova@esempio.it').first().waitFor({ state: 'detached' }); assert.deepEqual(stato.inviti, ['amico@esempio.it']);
   passo('il proprietario invita e toglie gli amici');
-  stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByText('Da dove partiamo?').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
+  stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
 
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');
   await p.getByRole('button', { name: 'Invia' }).click();
@@ -151,7 +151,7 @@ try {
   passo('repo riconosciuta dal nome, letta e passata all’AI');
 
   // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
-  await p.goto(`${URL_APP}/chat`); await p.getByText('Da dove partiamo?').waitFor();
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();
   const scrivi = async (t) => { await p.getByLabel('Messaggio').fill(t); await p.getByRole('button', { name: 'Invia' }).click(); };
   stato.tuttiEsauriti = true; const chiamatePrima = stato.chiamate.length;
   await scrivi('Ricorda che preferisco risposte senza elenchi'); await p.getByText('Me lo ricordo, con qualunque AI').waitFor(); await p.waitForTimeout(300); await foto('16-ricorda');
