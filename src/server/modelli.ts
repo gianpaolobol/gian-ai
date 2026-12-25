@@ -58,7 +58,11 @@ export const MODELLI: Modello[] = [
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA },
 ];
 
-export const TRASCRIZIONE = { id: 'groq-whisper', fornitore: 'groq' as const, modello: 'whisper-large-v3-turbo', minuto: 10, giorno: 100 };
+/** In ordine: prima il più preciso (errori 10,3% contro 12% secondo Groq), poi quello veloce. Ognuno ha 100 richieste e 2 ore di audio al giorno. */
+export const TRASCRIZIONI = [
+  { id: 'groq-whisper-v3', fornitore: 'groq' as const, modello: 'whisper-large-v3', minuto: 10, giorno: 100 },
+  { id: 'groq-whisper', fornitore: 'groq' as const, modello: 'whisper-large-v3-turbo', minuto: 10, giorno: 100 },
+];
 
 /** Seconda barriera, indipendente dall'elenco: OpenRouter solo in forma gratuita. */
 export function gratuito(m: Modello): boolean {

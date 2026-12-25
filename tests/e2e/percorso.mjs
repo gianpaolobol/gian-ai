@@ -121,12 +121,30 @@ try {
 
   // Dettatura: il microfono avvia e ferma, il testo resta nella casella; la freccia ferma e invia.
   const detta = p.getByRole('button', { name: 'Registra la voce' }), freccia = p.getByRole('button', { name: 'Invia', exact: true });
-  await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(1200); await foto('9b-dettatura');
-  await premi('Ferma la registrazione'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]').value.startsWith('Che tempo fa')); await foto('9c-dettato');
-  await detta.waitFor(); await p.getByLabel('Messaggio').fill('Dimmi:'); await detta.click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(1200); await freccia.click();
+  const ascolta = p.getByLabel('Ti ascolto', { exact: true });
+  await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1600); await foto('9b-dettatura');
+  await premi('Ferma la registrazione'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]')?.value.startsWith('Che tempo fa')); await foto('9c-dettato');
+  assert.equal(stato.trascrizioni[0].model, 'whisper-large-v3'); assert.equal(stato.trascrizioni[0].language, 'it'); assert.match(stato.trascrizioni[0].prompt, /Gian AI/);
+  await detta.waitFor(); await p.getByLabel('Messaggio').fill('Dimmi:'); await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1200); await freccia.click();
   await p.getByText('Dimmi: Che tempo fa di solito a dicembre a Bologna?').first().waitFor(); await detta.waitFor(); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
-  await detta.click(); await p.getByText('Ti ascolto').waitFor(); await premi('Nuova chat'); await p.getByText('Ti ascolto').waitFor({ state: 'detached' }); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
-  passo('dettatura: microfono per iniziare e fermare, freccia per inviare, annullata cambiando chat');
+  await detta.click(); await ascolta.waitFor(); await premi('Annulla la registrazione'); await ascolta.waitFor({ state: 'detached' }); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
+  await detta.click(); await ascolta.waitFor(); await premi('Nuova chat'); await ascolta.waitFor({ state: 'detached' }); assert.equal(await p.getByLabel('Messaggio').inputValue(), '');
+  passo('dettatura: microfono per iniziare e fermare, freccia per inviare, annullata con la croce o cambiando chat');
+  stato.whisperRotto = true; const tentate = stato.trascrizioni.length; await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1200); await premi('Ferma la registrazione');
+  await p.getByText('Registrazione salvata').waitFor(); await foto('9d-registrazione-salva'); assert.deepEqual(stato.trascrizioni.slice(tentate).map((x) => x.model), ['whisper-large-v3', 'whisper-large-v3-turbo']);
+  stato.whisperRotto = false; await premi('Riprova a trascrivere'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]')?.value.startsWith('Che tempo fa')); assert.equal(await p.getByText('Registrazione salvata').count(), 0);
+  passo('se la trascrizione cade si prova l’altro modello, poi si riprova senza ripetere');
+
+  // Una risposta lunga si legge dall'inizio; il tasto porta in fondo.
+  await premi('Nuova chat'); await p.getByLabel('Messaggio').fill('Racconta una storia lunga'); await freccia.click(); await p.getByText('INIZIO della storia.').waitFor(); await p.waitForTimeout(900); await foto('9e-lunga');
+  const visibile = (t) => p.getByText(t).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 40 && r.bottom < innerHeight - 60; });
+  assert(await visibile('INIZIO della storia.')); assert(!(await visibile('FINE della storia.')));
+  await premi('Vai in fondo'); await p.waitForTimeout(900); assert(await visibile('FINE della storia.')); await p.getByRole('button', { name: 'Vai in fondo' }).waitFor({ state: 'detached' });
+  await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Oggi').waitFor(); await premi('Racconta una storia lunga'); await p.waitForTimeout(1500); assert(await visibile('FINE della storia.'));
+  await p.getByLabel('Apri cronologia').click(); await premi('Gestisci Racconta una storia lunga'); await premi('Elimina la chat'); await p.waitForTimeout(300); await foto('9f-elimina'); assert(stato.conversazioni.some((c) => c.titolo.startsWith('Racconta')));
+  await premi('Sì, elimina per sempre'); await p.getByRole('button', { name: 'Conversazione a voce' }).waitFor(); assert(!stato.conversazioni.some((c) => c.titolo.startsWith('Racconta')));
+  await premi('Conversazione a voce'); await p.waitForURL('**/voce');
+  passo('risposta lunga dall’inizio, eliminazione in due tocchi, sfera che apre la voce');
 
   const primaVoce = stato.conversazioni.length;
   await p.goto(`${URL_APP}/voce`); await p.getByText('Tocca la sfera e parla').waitFor(); await p.waitForTimeout(400); await foto('10-voce');
@@ -135,7 +153,8 @@ try {
   await p.getByText('Di solito fa freddo').waitFor(); await foto('12-risposta-voce'); assert(stato.chiamate.includes('whisper'));
   for (let i = 0; i < 20 && stato.conversazioni.length <= primaVoce; i++) await p.waitForTimeout(100);
   assert.match(stato.conversazioni.at(-1).titolo, /^Che tempo fa/);
-  passo('domanda a voce, trascrizione, risposta, scambio in cronologia');
+  await p.getByRole('button', { name: 'Tocca per rispondere subito' }).click(); await p.getByText('Ti ascolto').waitFor();
+  passo('domanda a voce, trascrizione, risposta, scambio in cronologia, poi torna ad ascoltare');
 
   await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await detta.waitFor();
   await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');

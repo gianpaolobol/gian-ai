@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { Amici } from '@/components/Amici';
 import { Avviso, Bottone, Testo } from '@/components/Base';
-import { Pagina, Sezione } from '@/components/Pagina';
+import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
@@ -30,6 +30,7 @@ export default function Impostazioni() {
   const [uso, setUso] = useState<{ piano: string; usati: number; massimo: number } | null>(null);
   const [errore, setErrore] = useState('');
   const [parlando, setParlando] = useState(false);
+  const [collaudoAperto, setCollaudoAperto] = useState(false);
   const [conferma, setConferma] = useState(false);
   const [attesa, setAttesa] = useState<'elimina' | 'collaudo' | null>(null);
   const [esiti, setEsiti] = useState<Esito[] | null>(null);
@@ -83,6 +84,20 @@ export default function Impostazioni() {
   return (
     <Pagina titolo="Impostazioni" indietro="/chat">
       {errore ? <Avviso>{errore}</Avviso> : null}
+      <Sezione titolo="Voce">
+        <Riga testo="Conversazione a voce" onPress={() => router.push('/voce')} />
+        <Riga testo={parlando ? 'Ferma' : 'Ascolta una prova'} onPress={provaVoce} />
+        {account?.vocePersonale ? (
+          <Interruttore titolo="Rispondi con la mia voce" nota="A computer di casa spento uso quella del dispositivo."
+            valore={preferenze.vocePersonale} onChange={(v) => imposta({ vocePersonale: v })} />
+        ) : null}
+      </Sezione>
+      <Sezione titolo="Memoria">
+        <Interruttore titolo="Usa la memoria" nota="Chi risponde riceve i ricordi utili."
+          valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
+        <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
+      </Sezione>
+      {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
         {uso ? (
           <>
@@ -92,50 +107,32 @@ export default function Impostazioni() {
             </View>
           </>
         ) : null}
-        <Bottone testo="Vedi i piani" variante="linea" onPress={() => router.push('/abbonamenti')} />
-      </Sezione>
-      <Sezione titolo="Privacy">
-        <Testo tipo="nota">{account?.proprietario ? 'Le domande scritte vanno a Groq, a OpenRouter o a Gemini.' : 'Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.'}</Testo>
-        <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
-        <Bottone testo="Come usiamo i tuoi dati" variante="testo" onPress={() => router.push('/dati')} />
-      </Sezione>
-      <Sezione titolo="Memoria">
-        <Interruttore titolo="Usa la memoria" nota="Ogni AI che risponde riceve i ricordi utili. Con dei ricordi salvati Gemini non risponde, perché potrebbe usarli per addestrarsi."
-          valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
-        <Bottone testo="Apri la memoria" variante="linea" onPress={() => router.push('/memoria')} />
-      </Sezione>
-      <Sezione titolo="Voce">
-        {account?.vocePersonale ? (
-          <Interruttore titolo="Rispondi con la mia voce" nota="Quando il computer di casa è spento, uso quella del dispositivo."
-            valore={preferenze.vocePersonale} onChange={(v) => imposta({ vocePersonale: v })} />
-        ) : <Testo tipo="nota">Le risposte sono lette dalla voce italiana del tuo dispositivo.</Testo>}
-        <Bottone testo={parlando ? 'Ferma' : 'Ascolta una prova'} variante="linea" onPress={provaVoce} />
-        <Bottone testo="Conversazione a voce" variante="linea" onPress={() => router.push('/voce')} />
+        <Riga testo="Vedi i piani" onPress={() => router.push('/abbonamenti')} />
       </Sezione>
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">
-          <Testo tipo="nota">Fa una domanda vera a ogni modello attivo. Usa una richiesta gratuita per ciascuno.</Testo>
-          {esiti?.map((e) => (
+          {collaudoAperto ? null : <Riga testo="Mostra le AI" nota={esiti ? `${esiti.filter((x) => x.attivo).length} attive` : undefined} onPress={() => setCollaudoAperto(true)} />}
+          {collaudoAperto && esiti?.map((e) => (
             <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flexShrink: 1 }}><Testo>{e.etichetta}</Testo><Testo tipo="nota">{e.fornitore}</Testo></View>
               <Testo style={{ color: e.esito === 'funziona' ? colori.azzurro : colori.tenue, flexShrink: 1, textAlign: 'right' }}>{e.esito}{e.ms ? ` in ${(e.ms / 1000).toFixed(1)} s` : ''}</Testo>
             </View>
           ))}
-          <Bottone testo="Prova tutte le AI" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} />
+          {collaudoAperto ? <><Testo tipo="nota">La prova usa una richiesta gratuita per ciascuna.</Testo><Bottone testo="Prova tutte le AI" variante="linea" onPress={collauda} attesa={attesa === 'collaudo'} /></> : null}
         </Sezione>
       ) : null}
-      {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Account">
-        <Testo>{sessione?.user.email}</Testo>
-        <Bottone testo="Cambia password" variante="linea" onPress={() => router.push('/password')} />
-        <Bottone testo="Esci" variante="linea" onPress={() => supabase().auth.signOut({ scope: 'local' })} />
+        <Testo tipo="nota">{sessione?.user.email}</Testo>
+        <Riga testo="Cambia password" onPress={() => router.push('/password')} />
+        <Riga testo="Come usiamo i tuoi dati" onPress={() => router.push('/dati')} />
+        <Riga testo="Esci" onPress={() => supabase().auth.signOut({ scope: 'local' })} />
         {conferma ? (
           <>
             <Testo>Account, chat, memoria e contatori verranno cancellati per sempre.</Testo>
             <Bottone testo="Elimina definitivamente" variante="pericolo" onPress={elimina} attesa={attesa === 'elimina'} />
             <Bottone testo="Annulla" variante="testo" onPress={() => setConferma(false)} />
           </>
-        ) : <Bottone testo="Elimina account" variante="testo" onPress={() => setConferma(true)} />}
+        ) : <Riga testo="Elimina account" tinta={colori.errore} onPress={() => setConferma(true)} />}
       </Sezione>
     </Pagina>
   );

@@ -9,18 +9,23 @@ export const REGISTRAZIONE: RecordingOptions = {
   ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000, isMeteringEnabled: true,
 };
 
-export async function trascrivi(uri: string): Promise<string> {
+/** `memoria`: il server può usare i nomi propri dei ricordi per scriverli giusti. */
+export async function trascrivi(uri: string, memoria: boolean): Promise<string> {
   let corpo: Blob | Uint8Array<ArrayBuffer>;
   let tipo = 'audio/mp4';
   if (Platform.OS === 'web') {
     corpo = await (await fetch(uri)).blob();
     tipo = (corpo as Blob).type || 'audio/webm';
   } else {
-    const file = new File(uri);
-    corpo = (await file.bytes()) as Uint8Array<ArrayBuffer>;
-    file.delete();
+    corpo = (await new File(uri).bytes()) as Uint8Array<ArrayBuffer>;
   }
-  return (await (await chiama('trascrivi', { body: corpo, tipo })).json()).testo;
+  return (await (await chiama(`trascrivi?memoria=${memoria ? 1 : 0}`, { body: corpo, tipo })).json()).testo;
+}
+
+/** La registrazione si butta solo quando non serve più: se la rete cade si può riprovare senza ripetere. */
+export function scarta(uri: string | null) {
+  if (!uri) return;
+  try { if (Platform.OS === 'web') URL.revokeObjectURL(uri); else new File(uri).delete(); } catch { /* già eliminata */ }
 }
 
 /** Safari su iPhone parla solo se la voce è stata avviata almeno una volta da un tocco. */

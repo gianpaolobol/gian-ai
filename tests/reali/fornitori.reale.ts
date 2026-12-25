@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { azzeraControlli, contoGratuito, rilevaCosto } from '@/server/costi';
-import { FORNITORI, MODELLI, TRASCRIZIONE, fornitoreAttivo } from '@/server/modelli';
+import { FORNITORI, MODELLI, TRASCRIZIONI, fornitoreAttivo } from '@/server/modelli';
 import { rispondi, type Quote } from '@/server/orchestratore';
 
 const env = process.env;
@@ -57,11 +57,11 @@ describe('fornitori veri', () => {
     const modulo = new FormData();
     // voce sintetica generica, creata per la prova
     modulo.append('file', new Blob([new Uint8Array(readFileSync('tests/reali/domanda.ogg'))]), 'domanda.ogg');
-    modulo.append('model', TRASCRIZIONE.modello);
+    modulo.append('model', TRASCRIZIONI[0].modello);
     modulo.append('response_format', 'verbose_json');
     const r = await fetch(`${FORNITORI.groq.base}/audio/transcriptions`, { method: 'POST', headers: { authorization: `Bearer ${env.GROQ_API_KEY}` }, body: modulo });
     const corpo = await r.json() as any;
-    righe.push(`${r.ok ? 'FUNZIONA  ' : 'NON VA    '} ${TRASCRIZIONE.id} HTTP ${r.status} testo="${pulisci(corpo.text ?? JSON.stringify(corpo.error))}"`);
+    righe.push(`${r.ok ? 'FUNZIONA  ' : 'NON VA    '} ${TRASCRIZIONI[0].id} HTTP ${r.status} testo="${pulisci(corpo.text ?? JSON.stringify(corpo.error))}"`);
     expect(await rilevaCosto('groq', r, corpo, quota(''))).toBe(false);
     expect(corpo.text).toMatch(/chilometro/i);
   }, 60_000);
