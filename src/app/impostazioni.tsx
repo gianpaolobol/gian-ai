@@ -110,6 +110,7 @@ export default function Impostazioni() {
             valore={preferenze.vocePersonale} onChange={(v) => imposta({ vocePersonale: v })} />
         ) : <Testo tipo="nota">Le risposte sono lette dalla voce italiana del tuo dispositivo.</Testo>}
         <Bottone testo={parlando ? 'Ferma' : 'Ascolta una prova'} variante="linea" onPress={provaVoce} />
+        <Bottone testo="Conversazione a voce" variante="linea" onPress={() => router.push('/voce')} />
       </Sezione>
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">
