@@ -9,6 +9,7 @@
     "export:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:reale": "vitest run --config vitest.reale.mts",
     "test:sql": "bash scripts/prova-sql.sh",
     "test:e2e": "node tests/e2e/percorso.mjs"
   },

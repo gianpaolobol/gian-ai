@@ -1,0 +1,15 @@
+# Avvio solo manuale, da expo.dev. Fa una domanda inventata a ogni modello con le chiavi vere e non pubblica nulla.
+name: Prova fornitori
+on:
+  workflow_dispatch: {}
+jobs:
+  prova:
+    name: Prova fornitori
+    environment: production
+    env:
+      # account controllati senza fatturazione: vale solo per questa prova
+      FORNITORI_GRATUITI_VERIFICATI: groq:2026-12-24,openrouter:2026-12-24,mistral:2026-12-24,gemini:2026-12-24
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - run: npm run test:reale
