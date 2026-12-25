@@ -134,3 +134,12 @@ Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e T
 - I fatti sull'app stanno solo in `src/server/guida.ts`, uguali per ogni AI. Chi pubblica, cambia o toglie una funzione aggiorna quel file nella stessa pull request.
 - Decisione di Gian: agli utenti si dice solo ciò che l'app fa oggi. Mai parlare di funzioni o app future.
 - **Da fare con la build TestFlight e l'app finale (richiesta di Gian):** la registrazione deve continuare quando si passa a un'altra app, e le risposte devono dirlo. Prima si realizza e si prova la funzione, poi si cambia il testo; il sito mantiene quello attuale.
+
+## [Claude] Web aperto: social e link — 2026-12-26
+
+Decisione di Gian: nessuna fonte pubblica del web esclusa per scelta nostra, social compresi.
+
+- Domande sui social e link incollati vanno solo a Tavily (`socialIn`, `linkIn` in `src/server/ricerca.ts`). Groq non li apre: nella prova reale ha scritto citazioni di utenti di Reddit senza averle lette.
+- Se non si trova nulla risponde la struttura, senza passare la domanda a un'AI. Una risposta di Groq senza fonti si scarta.
+- Solo contenuti pubblici: mai credenziali, accessi simulati o servizi per aggirare i blocchi di un sito. Su persone private niente indirizzi, recapiti, abitudini o spostamenti.
+- Un link è una lettura Tavily e conta come una ricerca: stessi tetti, stesse 10 richieste esterne.

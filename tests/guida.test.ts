@@ -3,7 +3,7 @@ import { guidaApp, parlaDiSe } from '@/server/guida';
 
 describe('Gian AI sa come funziona', () => {
   it('riconosce le domande sull’app', () => {
-    for (const t of ['Allora, se io vado in un\'altra app, tu mi ascolti? O non mi ascolti?', 'se vado in un’altra app mi senti?', 'Cosa sai fare?', 'puoi ricordarmi una cosa domani?', 'Come funzioni?', 'posso caricare una foto?', 'La registrazione continua se blocco il telefono?', 'Che cos’è Gian AI?']) expect(parlaDiSe(t), t).toBe(true);
+    for (const t of ['Allora, se io vado in un\'altra app, tu mi ascolti? O non mi ascolti?', 'se vado in un’altra app mi senti?', 'Cosa sai fare?', 'puoi ricordarmi una cosa domani?', 'Come funzioni?', 'posso caricare una foto?', 'La registrazione continua se blocco il telefono?', 'Che cos’è Gian AI?', 'Perché non riesci a navigare direttamente e prendere informazioni dai social?', 'Hai accesso a Instagram?']) expect(parlaDiSe(t), t).toBe(true);
   });
   it('non appesantisce le altre domande', () => {
     for (const t of ['Quanti metri sono un chilometro?', 'Scrivi un sollecito per la fattura 12', 'Che differenza c’è fra SCIA e permesso di costruire?', 'Puoi riassumere questo testo?']) expect(parlaDiSe(t), t).toBe(false);
@@ -13,6 +13,6 @@ describe('Gian AI sa come funziona', () => {
     const g = guidaApp('mi ascolti?');
     expect(g).toMatch(/altra app .*registrazione si ferma/);
     expect(g).not.toMatch(/iPhone|TestFlight|Previsto|disponibile/);
-    expect(g.length).toBeLessThan(2_600);
+    expect(g.length).toBeLessThan(3_200);
   });
 });

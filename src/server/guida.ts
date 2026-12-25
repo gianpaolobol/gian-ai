@@ -11,12 +11,12 @@ const OGGI = [
   'Il microfono è acceso solo mentre l’utente detta o parla con la sfera e tiene Gian AI aperta davanti. Se passa a un’altra app o blocca il telefono la registrazione si ferma: ciò che dice dopo non viene registrato, ciò che ha detto prima viene trascritto al ritorno oppure compare «Riprova». Per continuare tocca di nuovo il microfono.',
   'Non ascolta mai di nascosto e non conserva le registrazioni: restano solo i testi.',
   'Memoria: salva solo ciò che l’utente approva o chiede con «Ricorda che…». Si vede, corregge e cancella in Memoria.',
-  'Quando serve cerca sul web e mostra i collegamenti alle fonti. Il numero di ricerche al giorno è limitato.',
+  'Quando serve cerca sul web e mostra i collegamenti alle fonti. Trova anche contenuti pubblici di Instagram, Facebook, TikTok, X, YouTube e LinkedIn: basta nominare il social nella domanda. Se si incolla un link prova a leggere la pagina. Non legge profili privati, pagine che chiedono un accesso e, di solito, Reddit. Non dipende da una scelta di privacy: quei siti non si lasciano leggere. Il numero di ricerche al giorno è limitato.',
   'Usa più AI gratuite e passa da sola a un’altra se una è occupata; dal nome in alto se ne può scegliere una.',
   'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
   'Non può: ricevere foto, file o registrazioni già fatte, mandare notifiche o promemoria, agire quando è chiusa, usare altre app del telefono.',
 ];
-const TEMA = /\bgian ?ai\b|\bquest[ao] (app|chat|sito)\b|\baltr[ae] app\b|\b(microfono|sfera|dettatura|dettare|registrazion[ei]|notific(a|he)|promemoria|schermata home|testflight)\b|\b(mi|ci) (ascolti|senti|registri|ricordi)\b|\b(cosa|che) (sai|puoi) fare\b|\bcome funzioni\b|\b(puoi|riesci a|sei in grado di|sai) (ascoltar|sentir|registrar|ricordar|cercar|vedere|legger|aprir|ricever|mandar|inviar)|\b(allegare|caricare) (un[ao']? ?)?(foto|file|immagin|document|audio)/i;
+const TEMA = /\bgian ?ai\b|\bquest[ao] (app|chat|sito)\b|\baltr[ae] app\b|\b(microfono|sfera|dettatura|dettare|registrazion[ei]|notific(a|he)|promemoria|schermata home|testflight)\b|\b(mi|ci) (ascolti|senti|registri|ricordi)\b|\b(cosa|che) (sai|puoi) fare\b|\bcome funzioni\b|\b(puoi|riesci a|sei in grado di|sai) (ascoltar|sentir|registrar|ricordar|cercar|vedere|legger|aprir|ricever|mandar|inviar)|\b(allegare|caricare) (un[ao']? ?)?(foto|file|immagin|document|audio)|\b(riesci|puoi|accedi|accedere|accesso)\b.{0,80}\b(social|internet|web|instagram|facebook|tiktok|twitter|youtube|linkedin|reddit)\b/i;
 
 /** Lo decide la struttura dalle parole, così le altre domande non pagano questo testo. */
 export const parlaDiSe = (domande: string) => TEMA.test(domande.replace(/’/g, "'"));
