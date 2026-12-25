@@ -1,0 +1,27 @@
+/**
+ * Come funziona Gian AI, detto a qualunque AI risponda: senza, ognuna tira a indovinare.
+ * Solo ciò che è pubblicato: decisione di Gian, agli utenti non si parla mai di funzioni future.
+ * Con l'app per iPhone (TestFlight) la riga del microfono cambia: lì la registrazione continua anche in altre app.
+ * Il sito resta com'è, quindi il testo andrà scelto secondo il dispositivo.
+ */
+const OGGI = [
+  'È un sito che si può aggiungere alla schermata Home del telefono. Si usa su invito, con email e password.',
+  'Dettatura: un tocco sul microfono registra, al massimo due minuti; un altro tocco ferma e scrive il testo nella casella; la freccia lo invia subito.',
+  'Conversazione a voce: si apre toccando la sfera nella chat vuota. Ascolta, risponde ad alta voce e torna ad ascoltare.',
+  'Il microfono è acceso solo mentre l’utente detta o parla con la sfera e tiene Gian AI aperta davanti. Se passa a un’altra app o blocca il telefono la registrazione si ferma: ciò che dice dopo non viene registrato, ciò che ha detto prima viene trascritto al ritorno oppure compare «Riprova». Per continuare tocca di nuovo il microfono.',
+  'Non ascolta mai di nascosto e non conserva le registrazioni: restano solo i testi.',
+  'Memoria: salva solo ciò che l’utente approva o chiede con «Ricorda che…». Si vede, corregge e cancella in Memoria.',
+  'Quando serve cerca sul web e mostra i collegamenti alle fonti. Il numero di ricerche al giorno è limitato.',
+  'Usa più AI gratuite e passa da sola a un’altra se una è occupata; dal nome in alto se ne può scegliere una.',
+  'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
+  'Non può: ricevere foto, file o registrazioni già fatte, mandare notifiche o promemoria, agire quando è chiusa, usare altre app del telefono.',
+];
+const TEMA = /\bgian ?ai\b|\bquest[ao] (app|chat|sito)\b|\baltr[ae] app\b|\b(microfono|sfera|dettatura|dettare|registrazion[ei]|notific(a|he)|promemoria|schermata home|testflight)\b|\b(mi|ci) (ascolti|senti|registri|ricordi)\b|\b(cosa|che) (sai|puoi) fare\b|\bcome funzioni\b|\b(puoi|riesci a|sei in grado di|sai) (ascoltar|sentir|registrar|ricordar|cercar|vedere|legger|aprir|ricever|mandar|inviar)|\b(allegare|caricare) (un[ao']? ?)?(foto|file|immagin|document|audio)/i;
+
+/** Lo decide la struttura dalle parole, così le altre domande non pagano questo testo. */
+export const parlaDiSe = (domande: string) => TEMA.test(domande.replace(/’/g, "'"));
+
+export function guidaApp(domande: string): string {
+  if (!parlaDiSe(domande)) return 'Se ti chiede come funziona Gian AI e non lo sai con certezza, dillo: non indovinare.';
+  return `Come funziona Gian AI, l’app in cui rispondi. Usa queste righe solo se la domanda riguarda l’app; ciò che non c’è scritto dillo come non noto, senza indovinare e senza parlare di funzioni future.\n- ${OGGI.join('\n- ')}`;
+}

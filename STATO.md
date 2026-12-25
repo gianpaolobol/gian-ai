@@ -13,7 +13,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 1. Prova su iPhone, compreso il parlato.
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
 3. Voce personale: per ora resta quella del dispositivo; Gian la sostituirà quando vorrà (`VOCE_URL`, `VOCE_TOKEN`).
-4. Build TestFlight/APK.
+4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
@@ -76,3 +76,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat unione, attivazione di Cloudflare su Expo e pubblicazione della PR 17 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Microfono che smetteva di funzionare, segnalato da Gian. Aggiunta una prova di uso intensivo con servizi finti: sulla versione pubblicata fallivano 7 prove su 12 (registrazioni buone scartate, schermo bloccato dopo un'interruzione, microfono rimasto acceso, doppia richiesta del microfono, domanda inviata due volte). Dopo la correzione passano tutte. Guasti di iOS imitati in Chrome: non ancora provato su un iPhone vero. Revisione indipendente non fatta.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 18 senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-26 [Claude] Le AI sanno come funziona Gian AI (`src/server/guida.ts`), chiesto da Gian dopo una risposta imprecisa sul microfono: dicono solo ciò che l'app fa oggi, senza parlare di funzioni future. Dettatura riuscita su un iPhone vero secondo uno screenshot di Gian; uso ripetuto e ritorno da un'altra app ancora da confermare. Revisione indipendente non fatta.
+- 2026-12-26 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 19 senza un'altra revisione. Vale solo per questa PR.
