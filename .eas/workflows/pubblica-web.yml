@@ -1,0 +1,19 @@
+# Avvio solo manuale, da expo.dev. Pubblica soltanto da main e soltanto in produzione.
+name: Pubblica web
+on:
+  workflow_dispatch: {}
+jobs:
+  prove:
+    name: Prove
+    if: ${{ github.ref_name == 'main' }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - run: npm run typecheck && npm test
+  pubblica:
+    name: Pubblica
+    needs: [prove]
+    type: deploy
+    environment: production
+    params:
+      prod: true

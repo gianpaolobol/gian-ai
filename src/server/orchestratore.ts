@@ -1,0 +1,175 @@
+import { circuito, contoGratuito, rilevaCosto } from './costi';
+import { FORNITORI, MODELLI, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
+
+export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
+/** Secondi di pausa per id di modello o per `fornitore:nome`. */
+export type Pause = Record<string, number>;
+export type Candidato = { id: string; fornitore: NomeFornitore; minuto: number; giorno: number };
+export type Quote = {
+  /** Registra le pause e prenota il primo candidato libero. */
+  prenota(candidati: Candidato[], pause: Pause): Promise<string | null>;
+  pausa(pause: Pause): Promise<void>;
+};
+export type Opzioni = {
+  proprietario: boolean;
+  consensoDati: boolean;
+  scelto?: string;
+  /** Collaudo: prova solo questo modello, senza riserve. */
+  soltanto?: string;
+  vocale?: boolean;
+  env?: Record<string, string | undefined>;
+  fetch?: typeof fetch;
+  attesaMs?: number;
+  /** Richieste esterne ancora concesse da EAS Hosting (10 in tutto con il piano gratuito). */
+  esterne?: number;
+  totaleMs?: number;
+};
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string };
+
+/** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
+export class Esaurito extends Error {
+  constructor(readonly pause: Pause = {}) { super('esaurito'); }
+}
+
+const GIORNO = 86_400;
+const CARATTERI_CONTESTO = 14_000; // circa 4.000 token: sotto gli 8.000/minuto di Groq insieme alla risposta
+const TOKEN_RISPOSTA = 2_000;
+
+export function classifica(testo: string, vocale = false): Attitudine {
+  if (vocale) return 'veloce';
+  if (/```|\b(codice|funzione|script|bug|typescript|javascript|python|php|sql|html|css|regex|api)\b/i.test(testo)) return 'codice';
+  if (/\b(perch[eé]|confronta|analizza|calcola|dimostra|valuta|strategia|pro e contro|passo passo|normativa|progetta)\b/i.test(testo) || testo.length > 900) return 'ragionamento';
+  if (/\b(scrivi|riscrivi|email|lettera|racconto|traduci|riassumi|post|titolo|articolo)\b/i.test(testo)) return 'scrittura';
+  return testo.length < 160 ? 'veloce' : 'ragionamento';
+}
+
+export function disponibili(o: Opzioni): Modello[] {
+  return MODELLI.filter((m) => {
+    const f = FORNITORI[m.fornitore];
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || o.consensoDati);
+  });
+}
+
+/** Ordine di tentativo: scelta dell'utente, poi attitudine più adatta, poi l'ordine dell'elenco. */
+export function ordina(modelli: Modello[], tipo: Attitudine, scelto?: string): Modello[] {
+  const peso = (m: Modello) => {
+    if (m.id === scelto) return -1;
+    const i = m.attitudini.indexOf(tipo);
+    return i < 0 ? 10 : i;
+  };
+  return modelli.map((m, i) => ({ m, i })).sort((a, b) => peso(a.m) - peso(b.m) || a.i - b.i).map((x) => x.m);
+}
+
+export function taglia(messaggi: Messaggio[]): Messaggio[] {
+  const esito: Messaggio[] = [];
+  let resto = CARATTERI_CONTESTO;
+  for (const m of [...messaggi].reverse()) {
+    if (esito.length && m.testo.length > resto) break;
+    esito.unshift({ ruolo: m.ruolo, testo: m.testo.slice(0, CARATTERI_CONTESTO) });
+    resto -= m.testo.length;
+  }
+  while (esito.length > 1 && esito[0].ruolo === 'assistant') esito.shift();
+  return esito;
+}
+
+export function attesaDa(r: Response): number {
+  const v = r.headers.get('retry-after');
+  if (!v) return 60;
+  const n = Number(v);
+  const s = Number.isFinite(n) ? n : (Date.parse(v) - Date.now()) / 1000;
+  return Number.isFinite(s) ? Math.min(GIORNO, Math.max(1, Math.ceil(s))) : 60;
+}
+
+function istruzioni(vocale: boolean): string {
+  const oggi = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
+  return [
+    'Sei Gian AI, un assistente chiaro e concreto. Rispondi nella lingua dell’utente, di norma in italiano.',
+    `Oggi è ${oggi}. Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo.`,
+    vocale
+      ? 'La risposta verrà letta ad alta voce: massimo tre frasi brevi, niente elenchi, simboli, codice o markdown.'
+      : 'Vai subito al punto. Usa elenchi e blocchi di codice solo quando servono.',
+  ].join(' ');
+}
+
+/** Prova i modelli in ordine finché uno risponde. Non registra mai testi né chiavi. */
+export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni): Promise<Risposta> {
+  const env = o.env ?? process.env;
+  const chiama = o.fetch ?? fetch;
+  const fine = Date.now() + (o.totaleMs ?? 50_000);
+  // 10 meno accesso, prenotazione dell'uso e correzione finale
+  let esterne = o.esterne ?? 7;
+  const contesto = taglia(messaggi);
+  let restanti = ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto);
+  let pause: Pause = {};
+
+  while (restanti.length && esterne >= 2) {
+    const tempo = Math.min(o.attesaMs ?? 22_000, fine - Date.now());
+    if (tempo < 1_000 && !o.attesaMs) break;
+    esterne--;
+    const id = await quote.prenota(restanti, pause);
+    pause = {};
+    const m = restanti.find((x) => x.id === id);
+    if (!m) break;
+    restanti = restanti.filter((x) => x.id !== id);
+
+    const f = FORNITORI[m.fornitore];
+    const segnala = (motivo: string) => console.warn(`[orchestratore] ${m.id}: ${motivo}`);
+    /** Il problema riguarda l'account: si ferma tutto il fornitore. */
+    const escludi = () => { restanti = restanti.filter((x) => x.fornitore !== m.fornitore); };
+
+    if (m.fornitore === 'openrouter') {
+      if (esterne < 2) break;
+      esterne--;
+      if (!(await contoGratuito(m.fornitore, env, chiama))) {
+        segnala('conto gratuito non confermato');
+        escludi();
+        continue;
+      }
+    }
+
+    let r: Response;
+    let corpo: any;
+    esterne--;
+    try {
+      r = await chiama(`${f.base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${env[f.chiave]}` },
+        body: JSON.stringify({
+          model: m.modello,
+          messages: [
+            { role: 'system', content: istruzioni(Boolean(o.vocale)) },
+            ...contesto.map((x) => ({ role: x.ruolo, content: x.testo })),
+          ],
+          [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: TOKEN_RISPOSTA,
+          ...m.parametri,
+        }),
+        signal: AbortSignal.timeout(tempo),
+      });
+      corpo = await r.json().catch(() => null);
+    } catch {
+      segnala('nessuna risposta');
+      pause[m.id] = 30;
+      continue;
+    }
+
+    if (await rilevaCosto(m.fornitore, r, corpo, quote)) {
+      esterne--;
+      escludi();
+      continue; // la risposta si scarta
+    }
+    if (!r.ok) {
+      segnala(`HTTP ${r.status}`);
+      if (r.status === 429) pause[m.id] = attesaDa(r);
+      else if (r.status === 401 || r.status === 403) { pause[circuito(m.fornitore)] = 3_600; escludi(); }
+      else if (r.status === 404) pause[m.id] = GIORNO;
+      else if (r.status >= 500) pause[m.id] = 30;
+      continue;
+    }
+
+    const grezzo = corpo?.choices?.[0]?.message?.content;
+    const testo = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
+    if (testo) return { testo, modello: m.etichetta, fornitore: f.nome, id: m.id };
+    segnala('risposta vuota');
+  }
+  throw new Esaurito(pause);
+}

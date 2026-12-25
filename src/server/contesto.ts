@@ -1,0 +1,136 @@
+import type { Pause, Quote } from './orchestratore';
+
+/** Errore con messaggio sicuro da mostrare all'utente. */
+export class ErroreApi extends Error {
+  constructor(readonly stato: number, readonly codice: string, messaggio: string) {
+    super(messaggio);
+  }
+}
+
+const config = () => {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const pubblica = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const segreta = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !pubblica || !segreta) throw new ErroreApi(503, 'non_configurato', 'Il server non è ancora configurato.');
+  return { url: url.replace(/\/$/, ''), pubblica, segreta };
+};
+
+export type Utente = { id: string; email: string; proprietario: boolean };
+
+const elenco = (v?: string) => (v ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+export async function autentica(req: Request): Promise<Utente> {
+  const { url, pubblica } = config();
+  const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
+  if (!token) throw new ErroreApi(401, 'accesso', 'Accedi per continuare.');
+  const r = await fetch(`${url}/auth/v1/user`, {
+    headers: { apikey: pubblica, authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!r.ok) throw new ErroreApi(401, 'accesso', 'La sessione è scaduta: accedi di nuovo.');
+  const u = (await r.json()) as { id?: string; email?: string; email_confirmed_at?: string | null };
+  if (!u.id || !u.email || !u.email_confirmed_at) throw new ErroreApi(403, 'email', 'Conferma prima il tuo indirizzo email.');
+  const email = u.email.toLowerCase();
+  const proprietario = email === process.env.PROPRIETARIO_EMAIL?.trim().toLowerCase();
+  const autorizzate = elenco(process.env.EMAIL_AUTORIZZATE);
+  if (autorizzate.length && !proprietario && !autorizzate.includes(email)) {
+    throw new ErroreApi(403, 'invito', 'Gian AI è in prova su invito: questo indirizzo non è ancora abilitato.');
+  }
+  return { id: u.id, email, proprietario };
+}
+
+function comeServer(percorso: string, init: RequestInit = {}) {
+  const { url, segreta } = config();
+  return fetch(`${url}${percorso}`, {
+    ...init,
+    headers: { apikey: segreta, authorization: `Bearer ${segreta}`, 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(8_000),
+  });
+}
+
+async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise<T> {
+  const r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify(argomenti) });
+  // Se i contatori non rispondono ci si ferma: senza contatori non c'è garanzia sui costi.
+  if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+  const t = await r.text();
+  return (t ? JSON.parse(t) : null) as T;
+}
+
+const RIFIUTI: Record<string, [number, string]> = {
+  spento: [503, 'Gian AI è temporaneamente in pausa.'],
+  limite_minuto: [429, 'Troppe richieste ravvicinate: riprova tra un minuto.'],
+  limite_giorno: [429, 'Hai raggiunto il limite di oggi. Si azzera a mezzanotte.'],
+  limite_globale: [429, 'La capacità gratuita di oggi è finita per tutti. Si azzera a mezzanotte.'],
+};
+
+export async function prenotaUso(utente: string, secondi: number): Promise<void> {
+  const esito = await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi });
+  if (esito === 'ok') return;
+  const [stato, messaggio] = RIFIUTI[esito] ?? [503, 'Servizio momentaneamente non disponibile.'];
+  throw new ErroreApi(stato, esito, messaggio);
+}
+
+export const correggiUso = (utente: string, delta: number, pause: Pause = {}) =>
+  rpc<null>('correggi_uso', { p_utente: utente, p_delta: Math.round(delta), p_pause: pause });
+
+export const quote: Quote = {
+  prenota: (candidati, pause) => rpc<string | null>('prenota_modello', {
+    p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
+  }),
+  pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
+};
+
+export async function eliminaUtente(id: string): Promise<void> {
+  const r = await comeServer(`/auth/v1/admin/users/${id}`, { method: 'DELETE' });
+  if (!r.ok) throw new ErroreApi(502, 'eliminazione', 'Non è stato possibile eliminare l’account. Riprova.');
+}
+
+export async function statoModelli(): Promise<unknown> {
+  const r = await comeServer('/rest/v1/uso_modelli?select=modello,giorno,richieste_giorno,pausa_fino');
+  return r.ok ? r.json() : null;
+}
+
+/** Avvolge una rotta: errori previsti in chiaro, quelli imprevisti senza dettagli. */
+export function rotta(gestore: (req: Request) => Promise<Response>) {
+  return async (req: Request): Promise<Response> => {
+    try {
+      const r = await gestore(req);
+      r.headers.set('cache-control', 'no-store');
+      return r;
+    } catch (e) {
+      const err = e instanceof ErroreApi ? e : new ErroreApi(500, 'imprevisto', 'Qualcosa non ha funzionato. Riprova.');
+      if (!(e instanceof ErroreApi)) console.error('[api] errore imprevisto', e instanceof Error ? e.name : typeof e);
+      return Response.json({ errore: err.message, codice: err.codice }, { status: err.stato, headers: { 'cache-control': 'no-store' } });
+    }
+  };
+}
+
+/** Legge il corpo fermandosi al limite, anche se content-length manca o mente. */
+export async function leggiCorpo(req: Request, massimo: number): Promise<Uint8Array<ArrayBuffer>> {
+  const troppo = () => new ErroreApi(413, 'dimensione', 'Il contenuto inviato è troppo grande.');
+  if (Number(req.headers.get('content-length') ?? 0) > massimo) throw troppo();
+  const lettore = req.body?.getReader();
+  if (!lettore) return new Uint8Array();
+  const parti: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await lettore.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > massimo) { await lettore.cancel(); throw troppo(); }
+    parti.push(value);
+  }
+  const tutto = new Uint8Array(n);
+  let i = 0;
+  for (const p of parti) { tutto.set(p, i); i += p.byteLength; }
+  return tutto;
+}
+
+export async function leggiJson(req: Request, massimo: number): Promise<any> {
+  try {
+    return JSON.parse(new TextDecoder().decode(await leggiCorpo(req, massimo)));
+  } catch (e) {
+    if (e instanceof ErroreApi) throw e;
+    throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
+  }
+}

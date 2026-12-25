@@ -1,0 +1,73 @@
+import { createAudioPlayer, RecordingPresets, setAudioModeAsync, type RecordingOptions } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
+import * as Speech from 'expo-speech';
+import { Platform } from 'react-native';
+import { chiama } from './api';
+
+/** Voce parlata: mono e leggera, così un minuto resta ben sotto il limite di caricamento. */
+export const REGISTRAZIONE: RecordingOptions = {
+  ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000, isMeteringEnabled: true,
+};
+
+export async function trascrivi(uri: string): Promise<string> {
+  let corpo: Blob | Uint8Array<ArrayBuffer>;
+  let tipo = 'audio/mp4';
+  if (Platform.OS === 'web') {
+    corpo = await (await fetch(uri)).blob();
+    tipo = (corpo as Blob).type || 'audio/webm';
+  } else {
+    const file = new File(uri);
+    corpo = (await file.bytes()) as Uint8Array<ArrayBuffer>;
+    file.delete();
+  }
+  return (await (await chiama('trascrivi', { body: corpo, tipo })).json()).testo;
+}
+
+/** Safari su iPhone parla solo se la voce è stata avviata almeno una volta da un tocco. */
+export function sblocca() { if (Platform.OS === 'web') Speech.speak(' ', { language: 'it-IT', volume: 0 }); }
+
+let ferma: (() => void) | null = null;
+export function zitto() { ferma?.(); ferma = null; }
+
+function dispositivo(testo: string): Promise<void> {
+  return new Promise((fine) => {
+    // alcuni browser non segnalano la fine: scadenza proporzionale al testo
+    const scadenza = setTimeout(fine, 4_000 + testo.length * 110);
+    const chiudi = () => { clearTimeout(scadenza); fine(); };
+    ferma = () => { Speech.stop(); chiudi(); };
+    Speech.speak(testo, { language: 'it-IT', onDone: chiudi, onStopped: chiudi, onError: chiudi });
+  });
+}
+
+function riproduci(uri: string, pulisci: () => void): Promise<void> {
+  return new Promise((fine) => {
+    const lettore = createAudioPlayer({ uri });
+    let chiuso = false;
+    const chiudi = () => { if (chiuso) return; chiuso = true; ascolto.remove(); lettore.remove(); pulisci(); fine(); };
+    const ascolto = lettore.addListener('playbackStatusUpdate', (st) => { if (st.didJustFinish) chiudi(); });
+    ferma = chiudi;
+    lettore.play();
+  });
+}
+
+/** Legge il testo. Prova la voce personale se richiesta, altrimenti quella del dispositivo. */
+export async function parla(testo: string, personale: boolean): Promise<'personale' | 'dispositivo'> {
+  zitto();
+  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+  if (personale) {
+    try {
+      const audio = await (await chiama('voce', { body: JSON.stringify({ testo: testo.slice(0, 1_200) }) })).arrayBuffer();
+      if (Platform.OS === 'web') {
+        const uri = URL.createObjectURL(new Blob([audio], { type: 'audio/wav' }));
+        await riproduci(uri, () => URL.revokeObjectURL(uri));
+      } else {
+        const file = new File(Paths.cache, `risposta-${Date.now()}.wav`);
+        file.write(new Uint8Array(audio));
+        await riproduci(file.uri, () => file.delete());
+      }
+      return 'personale';
+    } catch { /* il computer di casa può essere spento */ }
+  }
+  await dispositivo(testo);
+  return 'dispositivo';
+}

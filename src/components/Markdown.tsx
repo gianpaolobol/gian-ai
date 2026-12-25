@@ -1,0 +1,96 @@
+import * as Clipboard from 'expo-clipboard';
+import { Fragment, useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { caratteri, colori } from '@/lib/tema';
+import { Testo } from './Base';
+
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, Consolas, monospace' });
+
+function InLinea({ testo }: { testo: string }) {
+  return testo.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((p, i) => {
+    if (/^\*\*[^*]+\*\*$/.test(p)) return <Text key={i} style={{ fontFamily: caratteri.medio }}>{p.slice(2, -2)}</Text>;
+    if (/^`[^`]+`$/.test(p)) return <Testo key={i} style={s.codiceInLinea}>{p.slice(1, -1)}</Testo>;
+    const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(p);
+    if (link) return <Testo key={i} role="link" style={s.link} onPress={() => { Linking.openURL(link[2]).catch(() => {}); }}>{link[1]}</Testo>;
+    return <Fragment key={i}>{p}</Fragment>;
+  });
+}
+
+function Codice({ testo }: { testo: string }) {
+  const [copiato, setCopiato] = useState(false);
+  const copia = async () => { if (await Clipboard.setStringAsync(testo).catch(() => false)) { setCopiato(true); setTimeout(() => setCopiato(false), 1_600); } };
+  return (
+    <View style={s.blocco}>
+      <Pressable role="button" aria-label="Copia il codice" onPress={copia} style={s.copia}><Testo tipo="nota" style={{ fontSize: 13 }}>{copiato ? 'Copiato' : 'Copia'}</Testo></Pressable>
+      <ScrollView horizontal contentContainerStyle={{ padding: 14, paddingTop: 0 }}><Testo selectable style={s.codice}>{testo}</Testo></ScrollView>
+    </View>
+  );
+}
+
+const celle = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+function Tabella({ righe }: { righe: string[] }) {
+  const [testa, , ...corpo] = righe.map(celle);
+  return (
+    <ScrollView horizontal style={{ flexGrow: 0 }}>
+      <View>{[testa, ...corpo].map((r, i) => (
+        <View key={i} role="row" style={s.rigaTabella}>
+          {testa.map((_, j) => <Testo key={j} selectable tipo={i ? 'corpo' : 'medio'} style={s.cella}><InLinea testo={r[j] ?? ''} /></Testo>)}
+        </View>
+      ))}</View>
+    </ScrollView>
+  );
+}
+
+/** Unisce le righe consecutive di una tabella; tutto il resto resta una riga alla volta. */
+function raggruppa(blocco: string): (string | string[])[] {
+  const righe = blocco.split(/\n+/).filter((r) => r.trim());
+  const esito: (string | string[])[] = [];
+  for (let i = 0; i < righe.length; i++) {
+    if (righe[i].includes('|') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(righe[i + 1] ?? '')) {
+      let fine = i + 2;
+      while (righe[fine]?.includes('|')) fine++;
+      esito.push(righe.slice(i, fine));
+      i = fine - 1;
+    } else esito.push(righe[i]);
+  }
+  return esito;
+}
+
+/** Sottoinsieme di markdown usato dai modelli: titoli, elenchi, tabelle, link, grassetto, codice. */
+export function Markdown({ testo }: { testo: string }) {
+  return (
+    <View style={{ gap: 10 }}>
+      {testo.split(/(```[\s\S]*?(?:```|$))/g).map((blocco, i) => {
+        if (blocco.startsWith('```')) {
+          return <Codice key={i} testo={blocco.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')} />;
+        }
+        return raggruppa(blocco).map((riga, j) => {
+          if (Array.isArray(riga)) return <Tabella key={`${i}-${j}`} righe={riga} />;
+          if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(riga)) return <View key={`${i}-${j}`} style={{ height: 1, backgroundColor: colori.bordo }} />;
+          const titolo = /^#{1,6}\s+(.*)/.exec(riga);
+          if (titolo) return <Testo key={`${i}-${j}`} selectable tipo="medio" style={{ fontSize: 18, marginTop: 4 }}><InLinea testo={titolo[1]} /></Testo>;
+          const punto = /^(\s*)([-*•]|\d+[.)])\s+(.*)/.exec(riga);
+          if (punto) {
+            return (
+              <View key={`${i}-${j}`} style={{ flexDirection: 'row', gap: 10, paddingLeft: Math.min(punto[1].length, 6) * 6 }}>
+                <Testo style={{ color: colori.fucsia, minWidth: 14 }}>{/\d/.test(punto[2]) ? punto[2] : '•'}</Testo>
+                <Testo selectable style={{ flex: 1 }}><InLinea testo={punto[3]} /></Testo>
+              </View>
+            );
+          }
+          return <Testo key={`${i}-${j}`} selectable><InLinea testo={riga} /></Testo>;
+        });
+      })}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  blocco: { backgroundColor: colori.superficie, borderRadius: 12, borderWidth: 1, borderColor: colori.bordo },
+  copia: { alignSelf: 'flex-end', minHeight: 40, justifyContent: 'center', paddingHorizontal: 14 },
+  link: { color: colori.azzurro, textDecorationLine: 'underline' },
+  rigaTabella: { flexDirection: 'row', borderBottomWidth: 1, borderColor: colori.bordo },
+  cella: { width: 148, paddingVertical: 9, paddingRight: 14, fontSize: 15, lineHeight: 21 },
+  codice: { fontFamily: mono, fontSize: 13.5, lineHeight: 20 },
+  codiceInLinea: { fontFamily: mono, fontSize: 14, color: colori.azzurro },
+});

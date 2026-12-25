@@ -1,0 +1,70 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session } from '@supabase/supabase-js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { leggiAccount, type Account } from './api';
+import { configurato, supabase } from './supabase';
+
+export type Preferenze = { benvenuto: boolean; consensoDati: boolean; modello: string; vocePersonale: boolean };
+const PREDEFINITE: Preferenze = { benvenuto: false, consensoDati: false, modello: 'auto', vocePersonale: true };
+const CHIAVE = 'gian-ai.preferenze';
+
+type Stato = {
+  pronto: boolean;
+  sessione: Session | null;
+  preferenze: Preferenze;
+  imposta: (p: Partial<Preferenze>) => void;
+  account: Account | null;
+};
+const Contesto = createContext<Stato | null>(null);
+
+export function FornitoreStato({ children }: { children: ReactNode }) {
+  const [sessione, setSessione] = useState<Session | null>(null);
+  const [preferenze, setPreferenze] = useState(PREDEFINITE);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [pronto, setPronto] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const salvate = await AsyncStorage.getItem(CHIAVE);
+        if (vivo && salvate) setPreferenze({ ...PREDEFINITE, ...JSON.parse(salvate) });
+      } catch { /* archivio non disponibile: valori predefiniti */ }
+      try {
+        if (configurato) {
+          const { data } = await supabase().auth.getSession();
+          if (vivo) setSessione(data.session);
+        }
+      } finally {
+        if (vivo) setPronto(true);
+      }
+    })();
+    const ascolto = configurato ? supabase().auth.onAuthStateChange((_e, s) => setSessione(s)) : null;
+    return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
+  }, []);
+
+  const utente = sessione?.user.id;
+  useEffect(() => {
+    let vivo = true;
+    if (!utente) { setAccount(null); return; }
+    leggiAccount(preferenze.consensoDati).then((a) => vivo && setAccount(a)).catch(() => vivo && setAccount(null));
+    return () => { vivo = false; };
+  }, [utente, preferenze.consensoDati]);
+
+  const imposta = useCallback((p: Partial<Preferenze>) => {
+    setPreferenze((prima) => {
+      const nuove = { ...prima, ...p };
+      AsyncStorage.setItem(CHIAVE, JSON.stringify(nuove)).catch(() => {});
+      return nuove;
+    });
+  }, []);
+
+  const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account }), [pronto, sessione, preferenze, imposta, account]);
+  return <Contesto.Provider value={valore}>{children}</Contesto.Provider>;
+}
+
+export function useStato(): Stato {
+  const s = useContext(Contesto);
+  if (!s) throw new Error('FornitoreStato mancante');
+  return s;
+}

@@ -1,0 +1,16 @@
+# Dati e confini [Claude] — 2026-12-24
+
+La conversazione vocale **non è locale**: solo la sintesi della voce personale avviene sul computer di Gian.
+
+| Dato | Dove va | Cosa resta |
+|---|---|---|
+| Registrazione di una domanda | Server EAS, poi Groq per la trascrizione | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
+| Testo di domande e risposte | Il fornitore del modello che risponde | Le chat, scritte e a voce, restano su Supabase come testo, visibili solo all'utente |
+| Risposta da leggere con la voce personale | Computer di Gian, dal tunnel protetto | File temporaneo, cancellato subito |
+| Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |
+| Email | Supabase | Fino all'eliminazione dell'account |
+
+- Gemini può usare i messaggi per l'addestramento: solo per il proprietario e solo con il consenso acceso. Mistral è spento. A OpenRouter si chiede di usare solo fornitori che non raccolgono i messaggi (`data_collection: deny`).
+- I registri del server contengono id del modello e codice HTTP, mai testi, audio, email o chiavi.
+- Eliminando l'account si cancellano chat e contatori.
+- Prima di aprire l'app ad altri serve un'informativa vera e propria, approvata da Gian.

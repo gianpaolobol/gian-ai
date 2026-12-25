@@ -1,0 +1,7 @@
+{
+  "cli": { "version": ">=28.0.0", "appVersionSource": "remote" },
+  "build": {
+    "anteprima": { "distribution": "internal", "environment": "preview", "android": { "buildType": "apk" } },
+    "testflight": { "distribution": "store", "environment": "production", "autoIncrement": true }
+  }
+}
