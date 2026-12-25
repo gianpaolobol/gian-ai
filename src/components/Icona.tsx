@@ -18,6 +18,7 @@ const forme = {
   rifai: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4',
   codice: 'M9 7l-5 5 5 5M15 7l5 5-5 5',
   altro: 'M6 12h.01M12 12h.01M18 12h.01',
+  memoria: 'M7 4h10v16l-5-4-5 4z',
   cerca: 'M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M15.5 15.5L20 20',
 };
 

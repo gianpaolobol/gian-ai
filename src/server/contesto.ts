@@ -1,3 +1,4 @@
+import type { Ricordo } from '@/lib/ricordi-formato';
 import type { Pause, Quote } from './orchestratore';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
@@ -37,6 +38,19 @@ export async function autentica(req: Request): Promise<Utente> {
     throw new ErroreApi(403, 'invito', 'Gian AI è in prova su invito: questo indirizzo non è ancora abilitato.');
   }
   return { id: u.id, email, proprietario };
+}
+
+/** Legge con l'accesso dell'utente: è il database a garantire che veda solo i propri. `null` = memoria non raggiunta. */
+export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
+  const { url, pubblica } = config();
+  try {
+    const r = await fetch(`${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
+      headers: { apikey: pubblica, authorization: req.headers.get('authorization') ?? '' },
+      signal: AbortSignal.timeout(5_000),
+    });
+    const v = r.ok ? await r.json() : null;
+    return Array.isArray(v) ? v : null;
+  } catch { return null; }
 }
 
 function comeServer(percorso: string, init: RequestInit = {}) {

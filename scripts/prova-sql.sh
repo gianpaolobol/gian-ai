@@ -20,7 +20,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 SQL
-"${P[@]}" -f server/supabase/migrations/0001_iniziale.sql
+for f in server/supabase/migrations/*.sql; do "${P[@]}" -f "$f"; done
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 n=0
@@ -36,6 +36,16 @@ uguale "B non vede le chat di A" "$(utente $B 'select count(*) from conversazion
 uguale "B non vede i messaggi di A" "$(utente $B 'select count(*) from messaggi')" 0
 rifiutato "B non scrive nella chat di A" $B "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','x')"
 rifiutato "B non scrive a nome di A" $B "insert into conversazioni (utente,titolo) values ('$A','x')"
+utente $A "insert into ricordi (tipo,testo) values ('regola','breve')" >/dev/null
+uguale "A legge il proprio ricordo" "$(utente $A 'select count(*) from ricordi')" 1
+uguale "B non vede i ricordi di A" "$(utente $B 'select count(*) from ricordi')" 0
+rifiutato "B non scrive ricordi a nome di A" $B "insert into ricordi (utente,testo) values ('$A','x')"
+rifiutato "A non passa un ricordo a B" $A "update ricordi set utente='$B'"
+utente $B "update ricordi set testo='rubato'; delete from ricordi" >/dev/null
+uguale "B non cambia né cancella i ricordi di A" "$(utente $A 'select testo from ricordi')" breve
+uguale "un anonimo non legge i ricordi" "$( ("${P[@]}" -c 'set role anon; select * from ricordi' 2>&1 || true) | grep -c 'permission denied')" 1
+utente $A "insert into ricordi (testo) select 'r'||n from generate_series(1,499) n" >/dev/null
+uguale "oltre 500 ricordi si rifiuta" "$( (utente $A "insert into ricordi (testo) values ('uno di troppo')" || true) | grep -c 'memoria piena')" 1
 rifiutato "nessuno cambia il proprio piano" $A "update profili set piano='plus'"
 rifiutato "nessuno azzera il proprio uso" $A "update uso_giornaliero set secondi=0"
 rifiutato "il client non prenota uso" $A "select prenota_uso('$A',1)"
@@ -68,4 +78,5 @@ uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
 uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
 "${P[@]}" -c "delete from auth.users where id='$A'"
 uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
+uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(*) from ricordi')" 0
 echo "$n controlli superati"

@@ -6,9 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, chiedi, consultaGithub, nomeRepo, type Messaggio } from '@/lib/api';
+import { SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, type Messaggio } from '@/lib/api';
 import { parla, REGISTRAZIONE, sblocca, trascrivi, zitto } from '@/lib/audio';
 import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
+import { aggiungiRicordi, comandoRicorda } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
 import { colori } from '@/lib/tema';
 
@@ -66,11 +67,21 @@ export default function Voce() {
       if (!viva.current) return;
       const finora = [...scambi, domanda];
       setScambi(finora);
+      const ordine = comandoRicorda(domanda.testo);
+      if (ordine) {
+        const nuovo = await aggiungiRicordi(ordine.tipo, ordine.testo);
+        const detto = nuovo ? `Va bene, me lo ricordo: ${ordine.testo}` : 'Questo lo ricordavo già.';
+        setScambi([...finora, { ruolo: 'assistant', testo: detto, modello: SEGNO_MEMORIA }]);
+        setFase('parla');
+        await parla(detto, personale);
+        if (viva.current) setFase('riposo');
+        return;
+      }
       const letto = account?.github ? await consultaGithub(finora, repo.current, c.signal) : null;
       if (letto) repo.current = letto.repo;
-      const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, fonti: letto?.lettura.fonti, vocale: true, signal: c.signal });
+      const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, fonti: letto?.lettura.fonti, memoria: preferenze.memoria, vocale: true, signal: c.signal });
       if (!viva.current) return;
-      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: [r.modello, r.fornitore, letto && `${SEGNO_GITHUB}${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80) };
+      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo) };
       setScambi([...finora, risposta]);
       // Lo scambio si ritrova tra le chat. Se il salvataggio fallisce la conversazione continua.
       (async () => {
@@ -84,7 +95,7 @@ export default function Voce() {
       if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
     }
     if (viva.current) setFase('riposo');
-  }, [registratore, scambi, preferenze.consensoDati, account?.github, personale]);
+  }, [registratore, scambi, preferenze.consensoDati, preferenze.memoria, account?.github, personale]);
 
   // Fine automatica: dopo una pausa di silenzio o al minuto.
   const { metering, durationMillis } = stato;

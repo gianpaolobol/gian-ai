@@ -101,6 +101,11 @@ export default function Impostazioni() {
         <Testo tipo="nota">Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.</Testo>
         <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
       </Sezione>
+      <Sezione titolo="Memoria">
+        <Interruttore titolo="Usa la memoria" nota="Ogni AI che risponde riceve i ricordi utili. Con dei ricordi salvati Gemini non risponde, perché potrebbe usarli per addestrarsi."
+          valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
+        <Bottone testo="Apri la memoria" variante="linea" onPress={() => router.push('/memoria')} />
+      </Sezione>
       <Sezione titolo="Voce">
         {account?.vocePersonale ? (
           <Interruttore titolo="Rispondi con la mia voce" nota="Quando il computer di casa è spento, uso quella del dispositivo."
@@ -125,7 +130,7 @@ export default function Impostazioni() {
         <Bottone testo="Esci" variante="linea" onPress={() => supabase().auth.signOut({ scope: 'local' })} />
         {conferma ? (
           <>
-            <Testo>Account, chat e contatori verranno cancellati per sempre.</Testo>
+            <Testo>Account, chat, memoria e contatori verranno cancellati per sempre.</Testo>
             <Bottone testo="Elimina definitivamente" variante="pericolo" onPress={elimina} attesa={attesa === 'elimina'} />
             <Bottone testo="Annulla" variante="testo" onPress={() => setConferma(false)} />
           </>

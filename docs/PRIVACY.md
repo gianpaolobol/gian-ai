@@ -9,9 +9,10 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 | Risposta da leggere con la voce personale | Computer di Gian, dal tunnel protetto | File temporaneo, cancellato subito |
 | Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |
 | Parti di repository GitHub ammessi, solo se la domanda li riguarda | Groq o OpenRouter. Mai Gemini, neppure nei turni successivi della stessa chat | Il testo letto non viene salvato. La risposta, che può citarlo, resta nella chat |
+| Memoria: ricordi salvati dall'utente | Supabase. Quelli utili a una risposta vanno a Groq o OpenRouter. Mai a Gemini, neppure nei turni successivi della stessa chat | Fino a quando l'utente li cancella |
 | Email | Supabase | Fino all'eliminazione dell'account |
 
 - Gemini può usare i messaggi per l'addestramento: solo per il proprietario e solo con il consenso acceso. Mistral è spento. A OpenRouter si chiede di usare solo fornitori che non raccolgono i messaggi (`data_collection: deny`).
 - I registri del server contengono id del modello e codice HTTP, mai testi, audio, email o chiavi.
-- Eliminando l'account si cancellano chat e contatori.
+- Eliminando l'account si cancellano chat, memoria e contatori.
 - Prima di aprire l'app ad altri serve un'informativa vera e propria, approvata da Gian.

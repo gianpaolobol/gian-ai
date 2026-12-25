@@ -1,4 +1,7 @@
+import { senzaSegreti } from '@/lib/segreti';
 import { ErroreApi } from './contesto';
+
+export { senzaSegreti };
 
 /**
  * Lettura dei repository GitHub del proprietario. Qui si legge soltanto: la scrittura sta in `scrittura.ts`.
@@ -16,10 +19,8 @@ const NOME = /^[\w.-]{1,100}$/;
 
 const ESCLUSI = /(^|\/)(node_modules|dist|build|vendor|\.git|Pods)\/|(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Podfile\.lock)$|\.(png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|mp[34]|m4a|wav|mov|woff2?|ttf|otf|stl|3mf|obj|glb|sqlite|db|min\.js|map|jar|keystore|docx|xlsx)$/i;
 const RISERVATI = /(^|\/)(\.env(?!\.example$)[^/]*|\.npmrc|\.netrc|id_(rsa|ed25519)[^/]*|credentials[^/]*|secrets?\.[^/]+|google-services\.json|GoogleService-Info\.plist)$|\.(pem|key|p8|p12|pfx|jks|mobileprovision)$/i;
-const SEGRETI = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)|\b(gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|gsk_\w{20,}|sb_secret_[\w-]{10,}|AIza[\w-]{30,}|AKIA[A-Z0-9]{16}|xox[abpr]-[\w-]{10,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)/g;
 const VUOTE = new Set('alla alle allo anche come cosa cosi dalla dalle dammi delle dello della dentro dimmi dove esiste fatto file funziona github guarda leggi mostra nella nelle nello parla perche progetto quale quali quando quanto questa questo repo repository sono spiega spiegami stato sulla tutti tutte tutto'.split(' '));
 
-export const senzaSegreti = (t: string) => t.replace(SEGRETI, '[segreto nascosto]');
 export const leggibile = (p: string) => !ESCLUSI.test(p) && !RISERVATI.test(p);
 
 /**
