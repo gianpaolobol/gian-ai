@@ -10,15 +10,21 @@
  * - Provati il 25/12/2026 e lasciati fuori: Gemini 3.8 Flash (sovraccarico in tre prove su tre), Nemotron 3 Ultra
  *   (guasto presso il fornitore), GLM 5.3 e Gemma 4 gratuiti (sempre affollati). `openrouter/free` sceglie da sé chi è libero.
  * - Gemini non pubblica un numero fisso: valori prudenziali.
+ * - Cloudflare Workers AI: 10.000 neuroni al giorno in tutto, azzerati a mezzanotte UTC; con il piano Free oltre la quota
+ *   risponde con un errore, senza addebito, e non addestra sui messaggi (verificato il 25/12/2026). I tetti qui sotto stimano circa
+ *   75 neuroni a risposta per GPT-OSS 120B, 38 per il 20B e 35 per Gemma 4.
+ *   Provati e lasciati fuori: GLM 4.7 Flash (si ferma prima di rispondere ai calcoli) e Qwen3 30B (ritirato il 20/11/2026).
  * - Mistral: dal piano Free l'API non è più compresa (HTTP 402, verificato il 25/12/2026). Tolto su richiesta di Gian.
  */
-export type NomeFornitore = 'groq' | 'gemini' | 'openrouter';
+export type NomeFornitore = 'groq' | 'gemini' | 'openrouter' | 'cloudflare';
 export type Attitudine = 'ragionamento' | 'codice' | 'veloce' | 'scrittura';
 
 export type Fornitore = {
   nome: string;
   base: string;
   chiave: string;
+  /** Variabile con l'identificativo del conto, che entra nell'indirizzo al posto di `{conto}`. */
+  conto?: string;
   /** I messaggi possono essere usati per addestrare: serve il consenso dell'utente. */
   usaDati: boolean;
   /** Utilizzabile solo dall'account del proprietario. */
@@ -41,6 +47,7 @@ export type Modello = {
 export const FORNITORI: Record<NomeFornitore, Fornitore> = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
   openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_APIKEY', usaDati: false, soloProprietario: false },
+  cloudflare: { nome: 'Cloudflare', base: 'https://api.cloudflare.com/client/v4/accounts/{conto}/ai/v1', chiave: 'CLOUDFLARE_TOKEN', conto: 'CLOUDFLARE_ACCOUNT_ID', usaDati: false, soloProprietario: false },
   // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
   gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
 };
@@ -52,6 +59,10 @@ export const MODELLI: Modello[] = [
   { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 70, parametri: { reasoning_effort: 'low' } },
   { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' } },
   { id: 'groq-20b', fornitore: 'groq', modello: 'openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
+  // Stessi modelli di Groq su un altro conto: entrano quando Groq è esaurito. Gemma è più lenta, perciò solo di riserva.
+  { id: 'cloudflare-120b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 40, parametri: { reasoning_effort: 'low' } },
+  { id: 'cloudflare-20b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 80, parametri: { reasoning_effort: 'low' } },
+  { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } } },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA },
 ];
@@ -76,7 +87,15 @@ const GIORNI_VERIFICA = 30;
  * Data assente, non valida, futura o scaduta = spento.
  */
 export function fornitoreAttivo(n: NomeFornitore, env: Record<string, string | undefined> = process.env): boolean {
-  return !FORNITORI[n].sospeso && Boolean(env[FORNITORI[n].chiave]) && fornitoreVerificato(n, env);
+  return !FORNITORI[n].sospeso && Boolean(env[FORNITORI[n].chiave]) && baseDi(n, env) !== null && fornitoreVerificato(n, env);
+}
+
+/** Indirizzo del fornitore. Null se manca o non è valido l'identificativo del conto. */
+export function baseDi(n: NomeFornitore, env: Record<string, string | undefined>): string | null {
+  const f = FORNITORI[n];
+  if (!f.conto) return f.base;
+  const conto = (env[f.conto] ?? '').trim();
+  return /^[0-9a-f]{32}$/i.test(conto) ? f.base.replace('{conto}', conto) : null;
 }
 
 /** Solo la data: vale anche per i motori di ricerca, che non sono AI. */

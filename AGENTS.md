@@ -115,3 +115,9 @@ Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e T
 - La registrazione si butta solo dopo una trascrizione riuscita o quando l'utente la scarta (`scarta`). Non viene mai salvata su disco oltre la sessione.
 - Fine della frase: `src/lib/ascolto.ts`. Niente soglie fisse: si prova con `tests/voce.test.ts`.
 - La chat vuota mostra solo la sfera. Una risposta nuova si legge dall'inizio, non dalla fine.
+
+## [Claude] Cloudflare Workers AI — 2026-12-25
+
+- Servono `CLOUDFLARE_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` e `cloudflare:data` nelle verifiche. L'indirizzo si compone solo sul server con `baseDi`: mai l'identificativo nel client, nei log o nel repository.
+- I 10.000 neuroni al giorno sono comuni a tutti i suoi modelli. Chi aggiunge un modello rifà la stima scritta in `modelli.ts`.
+- Il costo resta zero solo con il piano Workers Free: a quota finita risponde 3036 e il fornitore si ferma fino a mezzanotte UTC. Con Workers Paid va tolto dalle verifiche: la risposta non segnala un costo.

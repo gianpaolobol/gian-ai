@@ -1,5 +1,5 @@
 import { ErroreApi, autentica, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
-import { FORNITORI, MODELLI, fornitoreAttivo, type Modello } from '@/server/modelli';
+import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, type Modello } from '@/server/modelli';
 import { Esaurito, rispondi } from '@/server/orchestratore';
 
 async function soloProprietario(req: Request) {
@@ -8,7 +8,7 @@ async function soloProprietario(req: Request) {
 
 function stato(m: Modello) {
   const f = FORNITORI[m.fornitore];
-  const esito = f.sospeso ? `spento: ${f.sospeso}` : !process.env[f.chiave] ? 'chiave assente' : fornitoreAttivo(m.fornitore) ? 'pronto' : 'account gratuito da verificare';
+  const esito = f.sospeso ? `spento: ${f.sospeso}` : !process.env[f.chiave] ? 'chiave assente' : !baseDi(m.fornitore, process.env) ? 'identificativo del conto assente' : fornitoreAttivo(m.fornitore) ? 'pronto' : 'account gratuito da verificare';
   return { id: m.id, etichetta: m.etichetta, fornitore: f.nome, attivo: fornitoreAttivo(m.fornitore), esito };
 }
 

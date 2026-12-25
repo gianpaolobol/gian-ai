@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { azzeraControlli } from '@/server/costi';
 import { MODELLI, fornitoreAttivo, gratuito, type Modello } from '@/server/modelli';
-import { Esaurito, attesaDa, classifica, disponibili, ordina, rispondi, taglia, type Pause, type Quote } from '@/server/orchestratore';
+import { Esaurito, attesaDa, classifica, disponibili, ordina, sceltePer, rispondi, taglia, type Pause, type Quote } from '@/server/orchestratore';
 
 vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -12,6 +12,8 @@ const env = {
   GROQ_API_KEY: 'g', GEMINI_API_KEY: 'x', OPENROUTER_APIKEY: 'o',
   FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'gemini', 'openrouter'),
 };
+const CONTO = '0123456789abcdef0123456789abcdef';
+const cloudflare = { CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: CONTO };
 const domanda = [{ ruolo: 'user' as const, testo: 'ciao' }];
 const ok = (testo: string, extra = {}, headers = {}) => Response.json({ choices: [{ message: { content: testo } }], ...extra }, { headers });
 
@@ -57,6 +59,41 @@ describe('costo zero', () => {
     const or = MODELLI.filter((m) => m.fornitore === 'openrouter');
     expect(or.reduce((n, m) => n + m.giorno, 0)).toBeLessThanOrEqual(50);
     expect(or.reduce((n, m) => n + m.minuto, 0)).toBeLessThanOrEqual(20);
+  });
+  it('Cloudflare resta spento senza un identificativo del conto valido', () => {
+    const con = (conto?: string) => fornitoreAttivo('cloudflare', { CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: conto, FORNITORI_GRATUITI_VERIFICATI: verificati('cloudflare') });
+    expect(con(CONTO)).toBe(true);
+    for (const v of [undefined, '', 'abc', `${CONTO}/../altro`]) expect(con(v), v).toBe(false);
+  });
+  it('Cloudflare a quota finita si ferma tutto fino a mezzanotte UTC; affollato no', async () => {
+    const solo = { env: { ...cloudflare, FORNITORI_GRATUITI_VERIFICATI: verificati('cloudflare') } };
+    const errore = (code: number) => () => Response.json({ success: false, errors: [{ code, message: 'x' }] }, { status: 429 });
+    const finita = banco(errore(3036));
+    const e = await finita.vai(solo).catch((x) => x) as Esaurito;
+    expect(finita.chiamate).toHaveLength(1);
+    expect(finita.chiamate[0].url).toBe(`https://api.cloudflare.com/client/v4/accounts/${CONTO}/ai/v1/chat/completions`);
+    expect(e.pause['fornitore:cloudflare']).toBeGreaterThan(0);
+    expect(e.pause['fornitore:cloudflare']).toBeLessThanOrEqual(86_400);
+    const affollato = banco(errore(3040));
+    await affollato.vai(solo).catch(() => {});
+    expect(affollato.chiamate.length).toBeGreaterThan(1);
+    expect(affollato.pause.has('fornitore:cloudflare')).toBe(false);
+  });
+  it('un modello ritirato si mette da parte per un giorno', async () => {
+    const b = banco((m) => (m === '@cf/openai/gpt-oss-20b' ? new Response('{}', { status: 410 }) : ok('eccomi')));
+    expect((await b.vai({ env: { ...cloudflare, FORNITORI_GRATUITI_VERIFICATI: verificati('cloudflare') } })).fornitore).toBe('Cloudflare');
+    expect(b.pause.get('cloudflare-20b')).toBe(86_400);
+  });
+  it('la stessa AI presso due fornitori è una scelta sola, e chi la sceglie la riceve anche se il primo è pieno', async () => {
+    const scelte = sceltePer(MODELLI);
+    expect(new Set(scelte.map((s) => s.etichetta)).size).toBe(scelte.length);
+    expect(scelte[0]).toMatchObject({ id: 'groq-120b', fornitore: 'Groq, Cloudflare' });
+    expect(ordina(MODELLI, 'veloce', 'groq-120b').slice(0, 2).map((m) => m.id)).toEqual(['groq-120b', 'cloudflare-120b']);
+  });
+  it('Cloudflare viene dopo lo stesso modello di Groq', () => {
+    const ids = (t: 'veloce' | 'ragionamento') => ordina(MODELLI, t).slice(0, 2).map((m) => m.id);
+    expect(ids('veloce')).toEqual(['groq-20b', 'cloudflare-20b']);
+    expect(ids('ragionamento')).toEqual(['groq-120b', 'cloudflare-120b']);
   });
   it('il collaudo di un modello non ne usa altri', async () => {
     const b = banco(() => new Response('{}', { status: 500 }));

@@ -13,7 +13,7 @@ I punti 1 e 2 sono fatti dal 24/12/2026: progetto `gian-ai`, `https://mjulvraybf
 6. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
 
 ## 2. Variabili su Expo (ambiente `production`)
-Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026.
+Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026. Lo stesso vale per `CLOUDFLARE_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, aggiunte il 25/12/2026.
 
 | Nome | Valore |
 |---|---|
@@ -27,7 +27,7 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 
 Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini senza pagamenti attivi, confermato da Gian. **25/12/2026: Mistral è spento nel codice**, perché il piano Free non comprende più l'API e chiede il pagamento a consumo (non attivarlo). La variabile si imposta dopo la revisione indipendente.
 
-Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati.
+Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati; Cloudflare → Workers piano *Free*. Con *Workers Paid* i neuroni oltre i 10.000 al giorno si pagano: se il piano cambia, togliere `cloudflare` da `FORNITORI_GRATUITI_VERIFICATI`.
 
 ## 3. Pubblicazione web
 Il repository è collegato al progetto Expo dal 24/12/2026: non serve alcun token. Dopo l'unione in `main`, da expo.dev → gian-ai → *Workflows* si avvia **Pubblica web**. Pubblica solo da `main` e solo in produzione: non esiste un'anteprima, che userebbe le stesse chiavi e lo stesso database.
