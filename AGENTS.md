@@ -128,3 +128,9 @@ Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e T
 - Volume non misurabile (`undefined`) non vuol dire silenzio: la registrazione si trascrive lo stesso.
 - Un'interruzione del telefono conclude la registrazione con ciò che è stato detto.
 - Chi tocca microfono, chat o rete esegue anche `npm run test:stress`: usa servizi finti e non consuma quote.
+
+## [Claude] Gian AI sa come funziona — 2026-12-26
+
+- I fatti sull'app stanno solo in `src/server/guida.ts`, uguali per ogni AI. Chi pubblica, cambia o toglie una funzione aggiorna quel file nella stessa pull request.
+- Decisione di Gian: agli utenti si dice solo ciò che l'app fa oggi. Mai parlare di funzioni o app future.
+- **Da fare con la build TestFlight e l'app finale (richiesta di Gian):** la registrazione deve continuare quando si passa a un'altra app, e le risposte devono dirlo. Prima si realizza e si prova la funzione, poi si cambia il testo; il sito mantiene quello attuale.
