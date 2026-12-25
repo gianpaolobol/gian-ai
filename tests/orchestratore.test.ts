@@ -53,8 +53,6 @@ describe('costo zero', () => {
     expect(con(`groq:${giorno(-29)}`)).toBe(true);
     for (const v of ['', 'groq', 'groq:', 'groq:ieri', `groq:${giorno(-32)}`, `groq:${giorno(3)}`, `gemini:${oggi}`]) expect(con(v), v).toBe(false);
   });
-  it('un fornitore sospeso resta spento anche con chiave e verifica', () => {
-  });
   it('la somma dei modelli OpenRouter resta nella quota gratuita del conto', () => {
     const or = MODELLI.filter((m) => m.fornitore === 'openrouter');
     expect(or.reduce((n, m) => n + m.giorno, 0)).toBeLessThanOrEqual(50);
