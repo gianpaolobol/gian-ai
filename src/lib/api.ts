@@ -44,7 +44,7 @@ export type Risposta = { testo: string; modello: string; fornitore: string; id: 
 export const etichetta = (r: Risposta, repo?: string | null) =>
   [r.modello, r.fornitore, r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
 
-export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
@@ -54,8 +54,8 @@ export async function chiedi(messaggi: Messaggio[], o: { consensoDati: boolean; 
 
 export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
 export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; modelli: ModelloDisponibile[] };
-export const leggiAccount = async (consenso: boolean): Promise<Account> =>
-  (await chiama(`account?consenso=${consenso ? 'si' : 'no'}`, { method: 'GET' })).json();
+export const leggiAccount = async (): Promise<Account> =>
+  (await chiama('account', { method: 'GET' })).json();
 
 export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
 /** Valore che indica l'elenco di tutti i repository. */

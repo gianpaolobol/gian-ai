@@ -87,3 +87,10 @@ Decisione di Gian: la memoria resta sempre, qualunque AI si usi.
 - 100 richieste al giorno del tetto globale restano al proprietario.
 - La migrazione `0003_inviti.sql` va eseguita prima di pubblicare: senza, chiunque si registri potrebbe usare le AI.
 - Se cambia dove vanno i dati si aggiorna anche `src/app/dati.tsx`.
+
+## [Claude] Schermata iniziale e modelli che addestrano — 2026-12-25
+
+Decisione di Gian: la schermata iniziale mostra solo sfera, nome e «Inizia». Nessuna spiegazione e nessuna scelta sui modelli.
+
+- I fornitori con `usaDati` sono sempre accesi per il proprietario e mai per gli invitati. Lo decide il server: l'app non manda più un consenso.
+- Per accenderli agli invitati serve prima dirlo in `src/app/dati.tsx`.

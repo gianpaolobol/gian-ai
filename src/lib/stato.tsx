@@ -5,8 +5,8 @@ import { AppState, Platform } from 'react-native';
 import { leggiAccount, type Account } from './api';
 import { configurato, supabase } from './supabase';
 
-export type Preferenze = { benvenuto: boolean; consensoDati: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
-const PREDEFINITE: Preferenze = { benvenuto: false, consensoDati: false, modello: 'auto', vocePersonale: true, memoria: true, cambiaPassword: false };
+export type Preferenze = { benvenuto: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
+const PREDEFINITE: Preferenze = { benvenuto: false, modello: 'auto', vocePersonale: true, memoria: true, cambiaPassword: false };
 const CHIAVE = 'gian-ai.preferenze';
 
 type Stato = {
@@ -57,9 +57,9 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
   useEffect(() => {
     let vivo = true;
     if (!utente) { setAccount(null); return; }
-    leggiAccount(preferenze.consensoDati).then((a) => vivo && setAccount(a)).catch(() => vivo && setAccount(null));
+    leggiAccount().then((a) => vivo && setAccount(a)).catch(() => vivo && setAccount(null));
     return () => { vivo = false; };
-  }, [utente, preferenze.consensoDati]);
+  }, [utente]);
 
   const imposta = useCallback((p: Partial<Preferenze>) => {
     setPreferenze((prima) => {

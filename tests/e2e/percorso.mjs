@@ -110,7 +110,7 @@ try {
 
   await p.getByRole('button', { name: /^Modello:/ }).click(); await p.getByRole('radio', { name: 'GPT-OSS 20B' }).waitFor(); assert.equal(await p.getByText('Mistral Small').count(), 0); await p.waitForTimeout(350); await foto('8-modelli');
   await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 80 } });
-  passo('senza consenso niente modelli che addestrano');
+  passo('niente modelli sospesi nell’elenco');
 
   stato.tuttiEsauriti = true; const prima = stato.uso;
   await p.getByLabel('Messaggio').fill('Ancora una'); await p.getByRole('button', { name: 'Invia' }).click();

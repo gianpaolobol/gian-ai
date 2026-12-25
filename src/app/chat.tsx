@@ -103,7 +103,7 @@ export default function Chat() {
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
         fonti: letto?.lettura.fonti, memoria: preferenze.memoria,
-        consensoDati: preferenze.consensoDati, signal: c.signal,
+        signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
       const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi });

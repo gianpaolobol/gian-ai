@@ -56,3 +56,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat l'unione della PR 8 (app per iPhone) senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Sito installabile dalla schermata Home: icona, nome e apertura a tutto schermo. Gian per ora non può usare il PC, quindi la build TestFlight aspetta. Non provato su un iPhone reale.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 9 (schermata Home) senza un'altra revisione. Vale solo per questa PR.
+- 2026-12-25 [Claude] Schermata iniziale essenziale e Gemini sempre acceso per il solo proprietario, chiesti da Gian; tolta la scelta anche dalle impostazioni. Il motto è da scegliere.
+- 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 10 senza un'altra revisione. Vale solo per questa PR.
