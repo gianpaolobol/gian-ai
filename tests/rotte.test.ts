@@ -69,6 +69,6 @@ it('se la trascrizione rileva un conto a pagamento scarta il testo e ferma la ch
 it('la diagnosi in lettura non chiama nessun fornitore', async () => {
   const d = await (await stato(req('application/json'))).json();
   expect(d.modelli[0]).toEqual({ id: 'groq-120b', etichetta: 'GPT-OSS 120B', fornitore: 'Groq', attivo: true, esito: 'pronto' });
-  expect(d.modelli.find((m: any) => m.id === 'mistral-small').esito).toContain('spento');
+  expect(JSON.stringify(d.modelli)).not.toMatch(/mistral|spento/i);
   expect(ai).toBe(0);
 });

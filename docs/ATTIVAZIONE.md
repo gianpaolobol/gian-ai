@@ -13,7 +13,7 @@ I punti 1 e 2 sono fatti dal 24/12/2026: progetto `gian-ai`, `https://mjulvraybf
 6. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
 
 ## 2. Variabili su Expo (ambiente `production`)
-Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026.
+Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026.
 
 | Nome | Valore |
 |---|---|

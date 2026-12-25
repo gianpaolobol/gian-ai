@@ -10,9 +10,9 @@
  * - Provati il 25/12/2026 e lasciati fuori: Gemini 3.8 Flash (sovraccarico in tre prove su tre), Nemotron 3 Ultra
  *   (guasto presso il fornitore), GLM 5.3 e Gemma 4 gratuiti (sempre affollati). `openrouter/free` sceglie da sé chi è libero.
  * - Gemini non pubblica un numero fisso: valori prudenziali.
- * - Mistral: dal piano Free l'API non è più compresa (HTTP 402, verificato il 25/12/2026).
+ * - Mistral: dal piano Free l'API non è più compresa (HTTP 402, verificato il 25/12/2026). Tolto su richiesta di Gian.
  */
-export type NomeFornitore = 'groq' | 'gemini' | 'openrouter' | 'mistral';
+export type NomeFornitore = 'groq' | 'gemini' | 'openrouter';
 export type Attitudine = 'ragionamento' | 'codice' | 'veloce' | 'scrittura';
 
 export type Fornitore = {
@@ -41,7 +41,6 @@ export type Modello = {
 export const FORNITORI: Record<NomeFornitore, Fornitore> = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
   openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_APIKEY', usaDati: false, soloProprietario: false },
-  mistral: { nome: 'Mistral', base: 'https://api.mistral.ai/v1', chiave: 'MISTRAL_API_KEY', usaDati: true, soloProprietario: false, sospeso: 'richiede il pagamento a consumo' },
   // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
   gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
 };
@@ -54,7 +53,6 @@ export const MODELLI: Modello[] = [
   { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' } },
   { id: 'groq-20b', fornitore: 'groq', modello: 'openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
-  { id: 'mistral-small', fornitore: 'mistral', modello: 'mistral-small-latest', etichetta: 'Mistral Small', attitudini: ['scrittura', 'veloce'], minuto: 20, giorno: 100 },
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA },
 ];
 

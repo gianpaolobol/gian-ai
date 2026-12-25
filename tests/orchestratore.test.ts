@@ -9,8 +9,8 @@ beforeEach(azzeraControlli);
 const oggi = new Date().toISOString().slice(0, 10);
 const verificati = (...n: string[]) => n.map((x) => `${x}:${oggi}`).join(',');
 const env = {
-  GROQ_API_KEY: 'g', GEMINI_API_KEY: 'x', OPENROUTER_APIKEY: 'o', MISTRAL_API_KEY: 'm',
-  FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'gemini', 'openrouter', 'mistral'),
+  GROQ_API_KEY: 'g', GEMINI_API_KEY: 'x', OPENROUTER_APIKEY: 'o',
+  FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'gemini', 'openrouter'),
 };
 const domanda = [{ ruolo: 'user' as const, testo: 'ciao' }];
 const ok = (testo: string, extra = {}, headers = {}) => Response.json({ choices: [{ message: { content: testo } }], ...extra }, { headers });
@@ -51,10 +51,7 @@ describe('costo zero', () => {
     const con = (v: string) => fornitoreAttivo('groq', { ...env, FORNITORI_GRATUITI_VERIFICATI: v });
     const giorno = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
     expect(con(`groq:${giorno(-29)}`)).toBe(true);
-    for (const v of ['', 'groq', 'groq:', 'groq:ieri', `groq:${giorno(-32)}`, `groq:${giorno(3)}`, `mistral:${oggi}`]) expect(con(v), v).toBe(false);
-  });
-  it('un fornitore sospeso resta spento anche con chiave e verifica', () => {
-    expect(fornitoreAttivo('mistral', env)).toBe(false);
+    for (const v of ['', 'groq', 'groq:', 'groq:ieri', `groq:${giorno(-32)}`, `groq:${giorno(3)}`, `gemini:${oggi}`]) expect(con(v), v).toBe(false);
   });
   it('la somma dei modelli OpenRouter resta nella quota gratuita del conto', () => {
     const or = MODELLI.filter((m) => m.fornitore === 'openrouter');
