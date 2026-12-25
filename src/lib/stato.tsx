@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { leggiAccount, type Account } from './api';
 import { configurato, supabase } from './supabase';
 
-export type Preferenze = { benvenuto: boolean; consensoDati: boolean; modello: string; vocePersonale: boolean; memoria: boolean };
-const PREDEFINITE: Preferenze = { benvenuto: false, consensoDati: false, modello: 'auto', vocePersonale: true, memoria: true };
+export type Preferenze = { benvenuto: boolean; consensoDati: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
+const PREDEFINITE: Preferenze = { benvenuto: false, consensoDati: false, modello: 'auto', vocePersonale: true, memoria: true, cambiaPassword: false };
 const CHIAVE = 'gian-ai.preferenze';
 
 type Stato = {

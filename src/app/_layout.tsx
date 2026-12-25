@@ -20,6 +20,7 @@ function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colori.nero }, animation: 'fade' }}
       screenLayout={({ children }) => (visibile ? children : <View style={{ flex: 1, backgroundColor: colori.nero }} />)}>
       <Stack.Screen name="index" />
+      <Stack.Screen name="dati" />
       <Stack.Protected guard={!pronto || (!dentro && !preferenze.benvenuto)}><Stack.Screen name="benvenuto" /></Stack.Protected>
       <Stack.Protected guard={!pronto || !dentro}><Stack.Screen name="accesso" /></Stack.Protected>
       <Stack.Protected guard={!pronto || dentro}>
@@ -27,6 +28,7 @@ function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
         <Stack.Screen name="voce" />
         <Stack.Screen name="impostazioni" />
         <Stack.Screen name="memoria" />
+        <Stack.Screen name="password" />
         <Stack.Screen name="abbonamenti" />
       </Stack.Protected>
     </Stack>

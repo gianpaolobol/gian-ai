@@ -6,10 +6,11 @@ Tutto con piani gratuiti. Non inserire mai una carta di pagamento.
 I punti 1 e 2 sono fatti dal 24/12/2026: progetto `gian-ai`, `https://mjulvraybftmwihfgqzr.supabase.co`. Non rieseguire lo schema.
 
 1. Crea un progetto gratuito su supabase.com, regione UE.
-2. **SQL Editor** → incolla ed esegui, in ordine e una volta sola, i file di `server/supabase/migrations/`: `0001_iniziale.sql`, poi `0002_memoria.sql`.
+2. **SQL Editor** → incolla ed esegui, in ordine e una volta sola, i file di `server/supabase/migrations/`: `0001_iniziale.sql`, `0002_memoria.sql`, `0003_inviti.sql`.
 3. **Authentication → SMTP**: imposta un SMTP proprio. Il servizio incluso manda 2 email all'ora e solo ai membri del progetto. Con Gmail: `smtp.gmail.com`, porta 465, il tuo indirizzo e una *password per le app* di Google.
 4. **Authentication → Email templates**: in *Confirm sign up* e in *Magic link or OTP* scrivi `Il tuo codice Gian AI è {{ .Token }}`. Nei progetti nuovi si può fare solo dopo il punto 3.
-5. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
+5. **Authentication → Hooks**: attiva *Before User Created* → Postgres → `public.controlla_invito`. In *Sign In / Providers → Email* lascia accesa la conferma dell'indirizzo e imposta la password minima a 8.
+6. **Authentication → URL Configuration**: in *Site URL* metti l'indirizzo web dell'app.
 
 ## 2. Variabili su Expo (ambiente `production`)
 Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_APIKEY`) devono avere visibilità **Sensitive**. Con *Secret* non arrivano a EAS Hosting. Fatto il 24/12/2026.
@@ -18,7 +19,6 @@ Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROU
 |---|---|
 | `FORNITORI_GRATUITI_VERIFICATI` | fornitori con fatturazione **spenta** e data del controllo, es. `groq:2026-12-24,openrouter:2026-12-24`. Vale 30 giorni, poi il fornitore si spegne finché non ripeti il controllo |
 | `PROPRIETARIO_EMAIL` | la tua email di accesso |
-| `EMAIL_AUTORIZZATE` | facoltativa: chi altro può entrare durante la prova |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
 | `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents e Pull requests in lettura e scrittura, senza il permesso Workflows (visibilità *Sensitive*) |

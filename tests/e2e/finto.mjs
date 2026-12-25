@@ -5,7 +5,10 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], inviti: ['amico@esempio.it'], account: {}, codici: [] };
+let attuale = 'prova@esempio.it';
+const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
+const no = { 'x-supabase-api-version': '2024-01-01' };
 
 export const server = createServer(async (req, res) => {
   const parti = []; for await (const p of req) parti.push(p);
@@ -13,16 +16,36 @@ export const server = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const j = () => { try { return JSON.parse(grezzo.toString()); } catch { return null; } };
   const dai = (corpo, codice = 200, testate = {}) => {
-    res.writeHead(codice, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', ...testate });
+    res.writeHead(codice, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': 'x-supabase-api-version', ...testate });
     res.end(codice === 204 || codice === 201 && corpo === null ? '' : JSON.stringify(corpo));
   };
   if (req.method === 'OPTIONS') return dai({});
   const p = u.pathname, uno = String(req.headers.accept).includes('vnd.pgrst.object');
-  if (p === '/auth/v1/otp') return dai({});
-  if (p === '/auth/v1/verify') return j().token === '123456'
-    ? dai({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: utente })
-    : dai({ code: 403, error_code: 'otp_expired', msg: 'x' }, 403, { 'x-supabase-api-version': '2024-01-01' });
-  if (p === '/auth/v1/user') return req.headers.authorization === `Bearer ${token}` ? dai(utente) : dai({}, 401);
+  if (p === '/auth/v1/otp') { stato.codici.push(['otp', j().email, j().create_user]); return j().email === 'prova@esempio.it' || stato.account[j().email] ? dai({}) : dai({ code: 'otp_disabled', message: 'x' }, 422, no); }
+  if (p === '/auth/v1/resend') { stato.codici.push(['resend', j().email]); return dai({}); }
+  if (p === '/auth/v1/signup') {
+    const { email, password } = j();
+    if (!stato.inviti.includes(email)) return dai({ code: 'hook_error', message: 'non_invitato' }, 403, no);
+    stato.account[email] = { password, confermato: false }; return dai({ ...utente, email, identities: [{ id: '1' }] });
+  }
+  if (p === '/auth/v1/token') {
+    const { email, password } = j(), a = stato.account[email];
+    if (!a || a.password !== password) return dai({ code: 'invalid_credentials', message: 'x' }, 400, no);
+    if (!a.confermato) return dai({ code: 'email_not_confirmed', message: 'x' }, 400, no);
+    attuale = email; return dai(sessione());
+  }
+  if (p === '/auth/v1/verify') {
+    if (j().token !== '123456') return dai({ code: 403, error_code: 'otp_expired', msg: 'x' }, 403, no);
+    attuale = j().email; stato.account[attuale] = { ...stato.account[attuale], confermato: true }; return dai(sessione());
+  }
+  if (p === '/auth/v1/user' && req.method === 'PUT') { stato.account[attuale].password = j().password; return dai({ ...utente, email: attuale }); }
+  if (p === '/auth/v1/user') return req.headers.authorization === `Bearer ${token}` ? dai({ ...utente, email: attuale }) : dai({}, 401);
+  if (p === '/rest/v1/inviti') {
+    if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
+    if (req.method === 'POST') { stato.inviti.unshift(j().email); return dai(null, 201); }
+    if (req.method === 'DELETE') { stato.inviti = stato.inviti.filter((e) => e !== u.searchParams.get('email').slice(3)); return dai(null, 204); }
+    return dai(stato.inviti.map((email) => ({ email })));
+  }
   if (p === '/auth/v1/logout') return dai(null, 204);
   if (p.startsWith('/auth/v1/admin/users/')) { stato.eliminato = req.headers.apikey === 'sb_secret_prova'; return dai({}); }
   if (p.startsWith('/rest/v1/rpc/')) {

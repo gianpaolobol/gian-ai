@@ -34,18 +34,41 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
   await p.getByRole('button', { name: 'Inizia' }).click();
-  await p.getByLabel('Email').fill('prova@esempio.it'); await foto('2-accesso');
-  await p.getByRole('button', { name: 'Invia codice' }).click();
-  await p.getByLabel('Codice').fill('000000'); await p.getByRole('button', { name: 'Entra' }).click();
-  await p.getByText('Codice errato o scaduto').waitFor(); await foto('3-codice');
-  await p.getByLabel('Codice').fill('123456'); await p.getByRole('button', { name: 'Entra' }).click();
-  await p.getByText('Da dove partiamo?').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
-  passo('accesso con codice');
+  const campo = (n) => p.getByLabel(n, { exact: true }), premi = (n) => p.getByRole('button', { name: n, exact: true }).click(), esci = async () => { await p.goto(`${URL_APP}/impostazioni`); await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor(); };
+  await p.getByText('Accedi a Gian AI').waitFor(); await p.waitForTimeout(300); await foto('2-accesso');
+  await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor(); await foto('2b-dati'); await premi('Indietro');
+  await premi('Non hai un account? Registrati'); await campo('Email').fill('estraneo@esempio.it'); await campo('Password (almeno 8 caratteri)').fill('una-password-lunga'); await premi('Crea account');
+  await p.getByText('Gian AI è su invito: chiedi').waitFor(); assert.deepEqual(stato.account, {});
+  await campo('Email').fill('Amico@esempio.it'); await foto('2c-registrati'); await premi('Crea account');
+  await campo('Codice').fill('000000'); await premi('Conferma'); await p.getByText('Codice errato o scaduto').waitFor(); await foto('3-codice');
+  await premi('Manda un altro codice'); await p.getByText('Ti abbiamo mandato un altro codice').waitFor(); assert.deepEqual(stato.codici, [['resend', 'amico@esempio.it']]);
+  await campo('Codice').fill('123456'); await premi('Conferma'); await p.getByText('Da dove partiamo?').waitFor();
+  passo('registrazione solo su invito, confermata con un codice');
+
+  await p.reload(); await p.getByText('Da dove partiamo?').waitFor(); const altra = await ctx.newPage(); await altra.goto(URL_APP); await altra.getByText('Da dove partiamo?').waitFor(); await altra.close();
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('amico@esempio.it').waitFor(); await p.waitForTimeout(600); assert.equal(await p.getByText('Amici', { exact: true }).count(), 0);
+  await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor();
+  await campo('Email').fill('amico@esempio.it'); await campo('Password').fill('sbagliata'); await premi('Entra'); await p.getByText('Email o password non corrette').waitFor();
+  await campo('Password').fill('una-password-lunga'); await campo('Password').press('Enter'); await p.getByText('Da dove partiamo?').waitFor(); await esci();
+  passo('il dispositivo riconosce l’utente; dopo Esci basta la password');
+
+  await premi('Password dimenticata'); await campo('Email').fill('nessuno@esempio.it'); await premi('Invia codice'); await p.getByText('Non trovo un account').waitFor();
+  await campo('Email').fill('prova@esempio.it'); await premi('Invia codice'); await campo('Codice').fill('123456'); assert.equal(stato.codici.at(-1)[2], false); await premi('Conferma');
+  await p.getByText('La tua password').waitFor(); await p.waitForTimeout(400); await foto('3b-password'); await campo('Nuova password (almeno 8 caratteri)').fill('corta'); assert(await p.getByRole('button', { name: 'Salva la password' }).isDisabled());
+  await campo('Nuova password (almeno 8 caratteri)').fill('la-password-di-gian'); await premi('Salva la password'); await p.getByText('Da dove partiamo?').waitFor(); assert.equal(stato.account['prova@esempio.it'].password, 'la-password-di-gian');
+  await p.goto(URL_APP); await p.getByText('Da dove partiamo?').waitFor();
+  passo('chi non aveva una password la imposta con un codice');
+
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('amico@esempio.it').waitFor(); await campo('Email dell’amico').fill('Nuova@esempio.it'); await premi('Aggiungi'); await p.getByText('nuova@esempio.it può registrarsi').waitFor(); await p.getByText('Amici', { exact: true }).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('3c-amici');
+  await premi('Copia il messaggio di invito'); await p.getByText('Messaggio copiato').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /localhost:8099, tocca Registrati/);
+  await p.getByRole('button', { name: 'Togli', exact: true }).first().click(); await premi('Togli nuova@esempio.it'); await p.getByText('nuova@esempio.it').first().waitFor({ state: 'detached' }); assert.deepEqual(stato.inviti, ['amico@esempio.it']);
+  passo('il proprietario invita e toglie gli amici');
+  stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByText('Da dove partiamo?').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
 
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');
   await p.getByRole('button', { name: 'Invia' }).click();
@@ -160,8 +183,8 @@ try {
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await p.getByText('Accedi a Gian AI').waitFor(); assert(stato.eliminato);
   passo('eliminazione account');
-  assert(!/sollecito|chiave-|via Emilia|senza elenchi/.test(registro), 'testi o chiavi nel registro del server');
-  const gravi = errori.filter((e) => !/status of (401|403|429|503)/.test(e)); if (gravi.length) console.log('errori console:', gravi);
+  assert(!/sollecito|password|amico@|chiave-|via Emilia|senza elenchi/.test(registro), 'testi o chiavi nel registro del server');
+  const gravi = errori.filter((e) => !/status of (400|401|403|422|429|503)/.test(e)); if (gravi.length) console.log('errori console:', gravi);
   assert.equal(gravi.length, 0);
 } catch (e) { await foto('errore'); console.error(e); console.error(errori, registro.slice(-1500)); process.exitCode = 1; }
 await browser.close(); try { process.kill(-app.pid); } catch {} server.close(); server.closeAllConnections();
