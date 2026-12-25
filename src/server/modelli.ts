@@ -59,7 +59,7 @@ export const MODELLI: Modello[] = [
   { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 70, parametri: { reasoning_effort: 'low' } },
   { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' } },
   { id: 'groq-20b', fornitore: 'groq', modello: 'openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 100, parametri: { reasoning_effort: 'low' } },
-  // Stessi modelli di Groq su un altro conto: entrano quando Groq è esaurito. Gemma è più lenta, perciò solo di riserva.
+  // Stessi modelli di Groq su un altro conto: entrano quando Groq è esaurito. Gemma solo di riserva; senza ragionamento passa da 5-15 secondi a meno di uno.
   { id: 'cloudflare-120b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 40, parametri: { reasoning_effort: 'low' } },
   { id: 'cloudflare-20b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 80, parametri: { reasoning_effort: 'low' } },
   { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } } },
