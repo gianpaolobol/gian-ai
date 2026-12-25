@@ -6,13 +6,13 @@ export function Testo({ tipo = 'corpo', style, ...p }: TextProps & { tipo?: 'tit
   return <Text {...p} style={[s[tipo], style]} />;
 }
 
-export function Bottone({ testo, onPress, variante = 'pieno', disabilitato, attesa }: {
-  testo: string; onPress?: () => void; variante?: 'pieno' | 'linea' | 'testo' | 'pericolo'; disabilitato?: boolean; attesa?: boolean;
+export function Bottone({ testo, onPress, variante = 'pieno', disabilitato, attesa, etichetta }: {
+  testo: string; etichetta?: string; onPress?: () => void; variante?: 'pieno' | 'linea' | 'testo' | 'pericolo'; disabilitato?: boolean; attesa?: boolean;
 }) {
   const fermo = disabilitato || attesa;
   const tinta = variante === 'pieno' ? colori.nero : variante === 'pericolo' ? colori.errore : colori.testo;
   return (
-    <Pressable role="button" aria-disabled={fermo} disabled={fermo} onPress={onPress}
+    <Pressable role="button" aria-label={etichetta} aria-disabled={fermo} disabled={fermo} onPress={onPress}
       style={({ pressed }) => [s.bottone, s[variante], fermo && !attesa && { opacity: 0.4 }, pressed && { opacity: 0.75 }]}>
       {attesa ? <ActivityIndicator color={tinta} /> : <Testo tipo="medio" style={{ color: tinta }}>{testo}</Testo>}
     </Pressable>

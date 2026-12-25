@@ -1,17 +1,18 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Linking, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
+import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
 import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, chiedi, consultaGithub, etichetta, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
-import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
+import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { MASSIMO_DETTATURA_MS, useDettatura } from '@/lib/dettatura';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
@@ -26,6 +27,8 @@ const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codic
 const daLeggere = (t: string) => leggiProposta(t).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
+/** Riga aggiunta dal server in fondo alle risposte nate da una ricerca. */
+const FONTI = /\n+Fonti: (?=\[[^\n]*$)/;
 let contatore = 0;
 const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++contatore}` });
 
@@ -43,16 +46,33 @@ export default function Chat() {
   const [cerca, setCerca] = useState('');
   const [scelta, setScelta] = useState<Conversazione | null>(null);
   const [titolo, setTitolo] = useState('');
+  const [certo, setCerto] = useState(false);
+  const [lontano, setLontano] = useState(false);
   const [copiato, setCopiato] = useState('');
   const [inLettura, setInLettura] = useState('');
   const [repo, setRepo] = useState<Repo[] | null>(null);
   const [fonte, setFonte] = useState<string | null>(null);
   const lista = useRef<FlatList<Voce>>(null);
+  /** Dove portare la vista al prossimo cambio: in fondo, o sulla domanda quando arriva la risposta, che si legge dall'inizio. */
+  const meta = useRef<{ dove: 'fondo' | 'domanda'; fino: number } | null>(null);
+  /** Una chat lunga si disegna a pezzi: per un attimo si resta in fondo, poi comanda chi legge. */
+  const porta = (dove: 'fondo' | 'domanda') => { meta.current = { dove, fino: Date.now() + 1_200 }; };
+  const vista = useRef({ y: 0, alta: 0, tutto: 0 });
+  const misura = () => setLontano(vista.current.tutto - vista.current.y - vista.current.alta > 160);
+  const sposta = useRef(() => {});
+  sposta.current = () => {
+    const m = meta.current;
+    if (!m || !messaggi.length) return;
+    if (Date.now() > m.fino) { meta.current = null; return; }
+    if (m.dove === 'fondo') { lista.current?.scrollToEnd({ animated: attesa }); return; }
+    meta.current = null;
+    lista.current?.scrollToIndex({ index: messaggi.findLastIndex((x) => x.ruolo === 'user'), viewOffset: 12, animated: true });
+  };
   const aperta = useRef<string | null>(null);
   /** Cambia quando si passa a un'altra chat: ciò che era in corso non deve più toccare lo schermo. */
   const turno = useRef(0);
   const interruttore = useRef<AbortController | null>(null);
-  const dettatura = useDettatura();
+  const dettatura = useDettatura(preferenze.memoria);
   const { annulla } = dettatura;
 
   const caricaElenco = useCallback(async () => {
@@ -74,10 +94,10 @@ export default function Chat() {
     aperta.current = id;
     try {
       const letti = await leggiMessaggi(id);
-      if (aperta.current === id) setMessaggi(letti.map(voce));
+      if (aperta.current === id) { porta('fondo'); setMessaggi(letti.map(voce)); }
     } catch { setErrore('Non riesco ad aprire questa chat. Riprova.'); }
   };
-  const gestisci = (c: Conversazione) => { setScelta(c); setTitolo(c.titolo); setPannello('conversazione'); };
+  const gestisci = (c: Conversazione) => { setScelta(c); setCerto(false); setTitolo(c.titolo); setPannello('conversazione'); };
   const rinomina = async () => {
     const nuovo = titolo.trim().slice(0, 120);
     if (!scelta || !nuovo) return;
@@ -110,6 +130,7 @@ export default function Chat() {
       });
       const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi });
       if (c.signal.aborted) throw new Error('interrotta');
+      porta('domanda');
       setMessaggi([...cronologia, risposta]);
       if (conversazione) {
         try {
@@ -133,7 +154,7 @@ export default function Chat() {
     try {
       const nuovo = await aggiungiRicordi(r.tipo, r.testo);
       const esito = voce({ ruolo: 'assistant', testo: nuovo ? `Me lo ricordo, con qualunque AI:\n\n**${r.testo}**\n\nPuoi cambiarlo o cancellarlo in Memoria.` : 'Questo lo ricordavo già.', modello: SEGNO_MEMORIA });
-      if (mio === turno.current) setMessaggi([...cronologia, esito]);
+      if (mio === turno.current) { porta('fondo'); setMessaggi([...cronologia, esito]); }
       if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
     } catch (e) { if (mio === turno.current) setErrore(e instanceof Error ? e.message : 'Ricordo non salvato. Riprova.'); }
     if (mio === turno.current) setAttesa(false);
@@ -144,7 +165,7 @@ export default function Chat() {
     const mio = turno.current, conversazione = attuale;
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
-    if (mio === turno.current) setMessaggi((m) => [...m, esito]);
+    if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
@@ -175,7 +196,7 @@ export default function Chat() {
     const testo = contenuto.trim();
     if (!testo || attesa) return;
     const cronologia = [...messaggi, voce({ ruolo: 'user', testo })];
-    setBozza(''); setMessaggi(cronologia); setErrore(''); setAttesa(true);
+    setBozza(''); porta('fondo'); setMessaggi(cronologia); setErrore(''); setAttesa(true);
     let id = attuale;
     const mio = turno.current;
     try {
@@ -193,15 +214,17 @@ export default function Chat() {
   const adesso = useRef({ invia, bozza });
   adesso.current = { invia, bozza };
   const avviaDettatura = () => { setErrore(''); dettatura.inizia().catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
-  /** Il microfono lascia il testo nella casella; la freccia lo invia subito. */
-  const chiudiDettatura = async (spedisci: boolean) => {
+  const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
+    setErrore('');
     try {
-      const detto = await dettatura.ferma();
+      const detto = await lavoro;
       if (!detto) return;
       const tutto = [adesso.current.bozza.trim(), detto].filter(Boolean).join(' ');
       if (spedisci) adesso.current.invia(tutto); else setBozza(tutto);
     } catch (e) { setErrore(e instanceof Error ? e.message : 'Trascrizione non riuscita. Riprova.'); }
   };
+  /** Il microfono lascia il testo nella casella; la freccia lo invia subito. */
+  const chiudiDettatura = (spedisci: boolean) => usaDettato(dettatura.ferma(), spedisci);
   const chiudi = useRef(chiudiDettatura);
   chiudi.current = chiudiDettatura;
   useEffect(() => {
@@ -227,9 +250,9 @@ export default function Chat() {
           {cerca ? <Tasto nome="chiudi" etichetta="Cancella ricerca" misura={16} colore={colori.tenue} onPress={() => setCerca('')} /> : null}
         </View>
       ) : null}
-      <FlatList data={trovate} keyExtractor={(c) => c.id} style={{ flex: 1 }}
+      <FlatList data={perPeriodo(trovate)} keyExtractor={(c) => (typeof c === 'string' ? c : c.id)} style={{ flex: 1 }}
         ListEmptyComponent={<Testo tipo="nota" style={{ paddingVertical: 12 }}>{cerca ? 'Nessuna chat con questo nome.' : 'Le tue chat compariranno qui.'}</Testo>}
-        renderItem={({ item }) => (
+        renderItem={({ item }) => typeof item === 'string' ? <Testo tipo="nota" role="heading" style={s.periodo}>{item}</Testo> : (
           <View style={[s.riga, item.id === attuale && { backgroundColor: colori.bordo }]}>
             <Pressable role="button" onPress={() => apri(item.id)} style={{ flex: 1, paddingVertical: 11 }}><Testo numberOfLines={1}>{item.titolo}</Testo></Pressable>
             <Tasto nome="altro" etichetta={`Gestisci ${item.titolo}`} colore={colori.tenue} misura={22} onPress={() => gestisci(item)} />
@@ -251,19 +274,28 @@ export default function Chat() {
         <View style={s.testata}>
           {larga ? <View style={{ width: 44 }} /> : <Tasto nome="menu" etichetta="Apri cronologia" onPress={() => setPannello('cronologia')} />}
           <Pressable role="button" aria-label={`Modello: ${scelto.etichetta}. Cambia`} onPress={() => setPannello('modelli')} style={s.sceltaModello}>
-            <Testo tipo="medio">{scelto.etichetta}</Testo><Icona nome="giu" misura={18} colore={colori.tenue} />
+            <Testo tipo="medio">{scelto.id === 'auto' ? 'Gian AI' : scelto.etichetta}</Testo><Icona nome="giu" misura={18} colore={colori.tenue} />
           </Pressable>
           <Tasto nome="nuova" etichetta="Nuova chat" onPress={nuova} />
         </View>
 
+        <View style={{ flex: 1 }}>
         <FlatList ref={lista} data={messaggi} keyExtractor={(m) => m.chiave} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
           contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20, gap: 26 }, !messaggi.length && { justifyContent: 'center' }]}
-          onContentSizeChange={() => messaggi.length && lista.current?.scrollToEnd({ animated: attesa })}
+          onLayout={(e) => { vista.current.alta = e.nativeEvent.layout.height; misura(); }}
+          onScroll={({ nativeEvent: n }) => { vista.current = { y: n.contentOffset.y, alta: n.layoutMeasurement.height, tutto: n.contentSize.height }; misura(); }}
+          scrollEventThrottle={100}
+          onContentSizeChange={(_, tutto) => {
+            vista.current.tutto = tutto; misura();
+            // L'elenco conosce le misure nuove solo dopo aver disegnato.
+            if (meta.current) setTimeout(() => sposta.current(), 40);
+          }}
+          onScrollToIndexFailed={() => lista.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={attuale ? undefined : (
-            <View style={{ alignItems: 'center' }}><Sfera dimensione={200} /></View>
+            <View style={{ alignItems: 'center' }}><Pressable role="button" aria-label="Conversazione a voce" onPress={() => router.push('/voce')} style={({ pressed }) => [{ borderRadius: 999 }, pressed && { opacity: 0.7 }]}><Sfera dimensione={220} /></Pressable></View>
           )}
           renderItem={({ item, index }) => item.ruolo === 'user'
-            ? <View style={s.mio}><Testo selectable>{item.testo}</Testo></View>
+            ? <View style={s.mio}><Testo selectable style={{ fontSize: 17 }}>{item.testo}</Testo></View>
             : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} />
                 {item.ricordi?.length ? <RicordiProposti ricordi={item.ricordi} onFatto={(r) => setMessaggi((m) => m.map((x) => (x.chiave === item.chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x)))} /> : null}
                 <View style={s.azioni}>
@@ -277,39 +309,47 @@ export default function Chat() {
               {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
                 <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => { const o = comandoRicorda(messaggi.at(-1)!.testo); if (o) { setAttesa(true); setErrore(''); ricorda(o, messaggi, attuale); } else genera(messaggi, attuale); }} /></View>)}</> : null}
+              {!attesa && !errore && messaggi.length ? <Testo tipo="nota" style={{ fontSize: 12 }}>Gian AI può sbagliare: verifica le informazioni importanti.</Testo> : null}
             </View>} />
+          {lontano && messaggi.length ? <Pressable role="button" aria-label="Vai in fondo" onPress={() => lista.current?.scrollToEnd({ animated: true })} style={s.fondo}><Icona nome="fondo" misura={20} /></Pressable> : null}
+        </View>
 
         <View style={[s.colonna, { paddingBottom: 12, paddingTop: 6 }]}>
-          {account?.github ? (
+          {fonte ? (
             <View style={s.fonte}>
-              <Pressable role="button" aria-label={fonte ? `GitHub: ${nomeRepo(fonte)}. Cambia` : 'Leggi da GitHub'} onPress={apriGithub} style={[s.pastiglia, fonte ? { borderColor: colori.azzurro } : null]}>
-                <Icona nome="codice" misura={16} colore={fonte ? colori.azzurro : colori.tenue} />
-                <Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: fonte ? colori.azzurro : colori.tenue }}>{fonte ? nomeRepo(fonte) : 'GitHub'}</Testo>
+              <Pressable role="button" aria-label={`GitHub: ${nomeRepo(fonte)}. Cambia`} onPress={apriGithub} style={s.pastiglia}>
+                <Icona nome="codice" misura={16} colore={colori.azzurro} />
+                <Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{nomeRepo(fonte)}</Testo>
               </Pressable>
-              {fonte ? <Tasto nome="chiudi" etichetta="Scollega GitHub da questa chat" misura={16} colore={colori.tenue} onPress={() => setFonte(null)} /> : null}
+              <Tasto nome="chiudi" etichetta="Scollega GitHub da questa chat" misura={16} colore={colori.tenue} onPress={() => setFonte(null)} />
             </View>
           ) : null}
-          {dettatura.fase === 'spenta' ? null : (
-            <View role="status" style={s.dettatura}>
-              {ascoltando ? <><View style={s.spia} /><Testo tipo="nota">Ti ascolto</Testo><Tempo /></> : <Testo tipo="nota">{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo>}
+          {dettatura.sospesa && dettatura.fase === 'spenta' ? (
+            <View style={s.fonte}>
+              <Testo tipo="nota" style={{ flex: 1 }}>Registrazione salvata</Testo>
+              <Bottone testo="Riprova" etichetta="Riprova a trascrivere" variante="testo" onPress={() => usaDettato(dettatura.riprova(), false)} />
+              <Tasto nome="chiudi" etichetta="Scarta la registrazione" misura={16} colore={colori.tenue} onPress={() => { annulla(); setErrore(''); }} />
             </View>
-          )}
+          ) : null}
           <View style={s.composizione}>
-            <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} editable={dettatura.fase === 'spenta'} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
-              multiline maxLength={12_000} style={s.ingresso}
-              onKeyPress={(e) => {
-                const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
-                if (Platform.OS === 'web' && larga && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
-              }} />
+            {ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
+              : account?.github && !fonte && !occupata ? <Tasto nome="codice" etichetta="Leggi da GitHub" misura={20} colore={colori.tenue} onPress={apriGithub} /> : <View style={{ width: 14 }} />}
+            {ascoltando ? <Onda registratore={dettatura.registratore} onLivello={dettatura.onLivello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
+                          <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
+                multiline maxLength={12_000} style={s.ingresso}
+                onKeyPress={(e) => {
+                  const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
+                  if (Platform.OS === 'web' && larga && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
+                }} />
+            )}
             {attesa ? <Tasto nome="ferma" etichetta="Interrompi" onPress={() => { interruttore.current?.abort(); }} />
               : <>
                 <Pressable role="button" aria-label={ascoltando ? 'Ferma la registrazione' : 'Registra la voce'} disabled={occupata} onPress={() => (ascoltando ? chiudiDettatura(false) : avviaDettatura())}
-                  style={[s.tondo, ascoltando && { backgroundColor: colori.azzurro }, occupata && { opacity: 0.4 }]}><Icona nome="microfono" colore={ascoltando ? colori.nero : colori.azzurro} /></Pressable>
+                  style={[s.tondo, ascoltando && { backgroundColor: colori.azzurro }, occupata && { opacity: 0.4 }]}><Icona nome={ascoltando ? 'fatto' : 'microfono'} colore={ascoltando ? colori.nero : colori.azzurro} /></Pressable>
                 <Pressable role="button" aria-label="Invia" disabled={!inviabile} onPress={() => (ascoltando ? chiudiDettatura(true) : invia())}
                   style={[s.tondo, { backgroundColor: colori.fucsia }, !inviabile && { opacity: 0.35 }]}><Icona nome="invia" colore={colori.nero} /></Pressable>
               </>}
           </View>
-          <Testo tipo="nota" style={{ fontSize: 12, textAlign: 'center', paddingTop: 6 }}>Gian AI può sbagliare: verifica le informazioni importanti.</Testo>
         </View>
       </KeyboardAvoidingView>
 
@@ -319,7 +359,7 @@ export default function Chat() {
           <View style={[s.foglio, { gap: 16 }]}>
             <Campo etichetta="Nome della chat" value={titolo} onChangeText={setTitolo} maxLength={120} onSubmitEditing={rinomina} returnKeyType="done" />
             <Bottone testo="Salva il nome" onPress={rinomina} disabilitato={!titolo.trim()} />
-            <Bottone testo="Elimina la chat" variante="pericolo" onPress={() => scelta && elimina(scelta.id)} />
+            <Bottone testo={certo ? 'Sì, elimina per sempre' : 'Elimina la chat'} variante="pericolo" onPress={() => { if (!certo) setCerto(true); else if (scelta) elimina(scelta.id); }} />
           </View>
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
@@ -355,24 +395,22 @@ export default function Chat() {
 }
 
 function Risposta({ voce: v, attiva, onApprova }: { voce: Voce; attiva: boolean; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
-  const p = leggiProposta(v.testo);
+  const [testo, elencoFonti] = v.testo.split(FONTI);
+  const p = leggiProposta(testo);
+  const fonti = [...(elencoFonti ?? '').matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)];
   const { repo } = v;
   return (
     <>
       {p.testo ? <Markdown testo={p.testo} /> : null}
+      {fonti.length ? (
+        <View aria-label="Fonti" style={s.fonti}>
+          {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}
+        </View>
+      ) : null}
       {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => onApprova(repo, t, p.modifiche) : undefined} /> : null}
       {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
     </>
   );
-}
-
-/** Secondi trascorsi: componente a parte, così il conteggio non ridisegna tutta la chat. */
-function Tempo() {
-  const [s0] = useState(Date.now);
-  const [, batti] = useState(0);
-  useEffect(() => { const t = setInterval(() => batti((n) => n + 1), 500); return () => clearInterval(t); }, []);
-  const s = Math.floor((Date.now() - s0) / 1000);
-  return <Testo tipo="nota" aria-hidden>{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</Testo>;
 }
 
 function Tasto({ nome, etichetta, onPress, colore, misura }: { nome: Parameters<typeof Icona>[0]['nome']; etichetta: string; onPress: () => void; colore?: string; misura?: number }) {
@@ -386,12 +424,15 @@ const s = StyleSheet.create({
   tasto: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   mio: { alignSelf: 'flex-end', maxWidth: '86%', backgroundColor: '#2A0A21', borderRadius: 20, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 11 },
   fonte: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  pastiglia: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, maxWidth: '80%', paddingHorizontal: 12, borderWidth: 1, borderColor: colori.bordo, borderRadius: 17 },
-  composizione: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colori.bordo, borderRadius: 27, backgroundColor: colori.superficie, paddingLeft: 18, paddingRight: 5, paddingVertical: 4 },
-  ingresso: { flex: 1, color: colori.testo, fontFamily: caratteri.corpo, fontSize: 16, lineHeight: 22, maxHeight: 150, paddingVertical: 11, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : {}) },
+  pastiglia: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, maxWidth: '80%', paddingHorizontal: 12, borderWidth: 1, borderColor: colori.azzurro, borderRadius: 17 },
+  composizione: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colori.bordo, borderRadius: 27, backgroundColor: colori.superficie, paddingLeft: 4, paddingRight: 5, paddingVertical: 4 },
+  ingresso: { flex: 1, color: colori.testo, fontFamily: caratteri.corpo, fontSize: 17, lineHeight: 22, maxHeight: 150, paddingVertical: 11, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : {}) },
   tondo: { width: 42, height: 42, margin: 1, marginLeft: 4, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  dettatura: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 18 },
-  spia: { width: 9, height: 9, borderRadius: 5, backgroundColor: colori.fucsia },
+  trascrivo: { flex: 1, color: colori.tenue, lineHeight: 44 },
+  fondo: { position: 'absolute', bottom: 10, alignSelf: 'center', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colori.superficie, borderWidth: 1, borderColor: colori.bordo },
+  fonti: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sito: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 18, backgroundColor: colori.superficie, borderWidth: 1, borderColor: colori.bordo, maxWidth: '100%' },
+  periodo: { fontSize: 13, paddingTop: 16, paddingBottom: 4, paddingLeft: 10 },
   velo: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.72)' },
   cassetto: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '84%', maxWidth: 340, backgroundColor: colori.superficie },
   foglio: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '82%', maxWidth: 520, width: '100%', marginHorizontal: 'auto', backgroundColor: colori.superficie, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 36 },

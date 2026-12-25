@@ -1,12 +1,12 @@
 import type { Messaggio } from './api';
 import { supabase } from './supabase';
 
-export type Conversazione = { id: string; titolo: string };
+export type Conversazione = { id: string; titolo: string; aggiornata_il?: string };
 const errore = (e: unknown) => { if (e) throw e; };
 const TITOLO_MAX = 60;
 
 export async function elencaConversazioni(): Promise<Conversazione[]> {
-  const { data, error } = await supabase().from('conversazioni').select('id,titolo').order('aggiornata_il', { ascending: false }).limit(200);
+  const { data, error } = await supabase().from('conversazioni').select('id,titolo,aggiornata_il').order('aggiornata_il', { ascending: false }).limit(200);
   errore(error);
   return data ?? [];
 }
@@ -42,4 +42,17 @@ export async function salvaMessaggio(conversazione: string, m: Messaggio): Promi
 }
 export async function eliminaMessaggio(id: number): Promise<void> {
   errore((await supabase().from('messaggi').delete().eq('id', id)).error);
+}
+
+const giorno = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+/** Le chat arrivano dalla più recente: si dividono per periodo, con il titolo prima di ogni gruppo. */
+export function perPeriodo(elenco: Conversazione[], adesso = new Date()): (Conversazione | string)[] {
+  let ultimo = '';
+  return elenco.flatMap((c) => {
+    const giorni = c.aggiornata_il ? Math.round((giorno(adesso) - giorno(new Date(c.aggiornata_il))) / 86_400_000) : 0;
+    const nome = giorni <= 0 ? 'Oggi' : giorni === 1 ? 'Ieri' : giorni < 7 ? 'Ultimi 7 giorni' : giorni < 31 ? 'Ultimi 30 giorni' : 'Più vecchie';
+    const righe = nome === ultimo ? [c] : [nome, c];
+    ultimo = nome;
+    return righe;
+  });
 }

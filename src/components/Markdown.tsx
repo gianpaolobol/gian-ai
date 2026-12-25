@@ -60,7 +60,7 @@ function raggruppa(blocco: string): (string | string[])[] {
 /** Sottoinsieme di markdown usato dai modelli: titoli, elenchi, tabelle, link, grassetto, codice. */
 export function Markdown({ testo }: { testo: string }) {
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {testo.split(/(```[\s\S]*?(?:```|$))/g).map((blocco, i) => {
         if (blocco.startsWith('```')) {
           return <Codice key={i} testo={blocco.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')} />;
@@ -69,17 +69,17 @@ export function Markdown({ testo }: { testo: string }) {
           if (Array.isArray(riga)) return <Tabella key={`${i}-${j}`} righe={riga} />;
           if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(riga)) return <View key={`${i}-${j}`} style={{ height: 1, backgroundColor: colori.bordo }} />;
           const titolo = /^#{1,6}\s+(.*)/.exec(riga);
-          if (titolo) return <Testo key={`${i}-${j}`} selectable tipo="medio" style={{ fontSize: 18, marginTop: 4 }}><InLinea testo={titolo[1]} /></Testo>;
+          if (titolo) return <Testo key={`${i}-${j}`} selectable tipo="medio" style={{ fontSize: 19, lineHeight: 26, marginTop: 8 }}><InLinea testo={titolo[1]} /></Testo>;
           const punto = /^(\s*)([-*•]|\d+[.)])\s+(.*)/.exec(riga);
           if (punto) {
             return (
               <View key={`${i}-${j}`} style={{ flexDirection: 'row', gap: 10, paddingLeft: Math.min(punto[1].length, 6) * 6 }}>
-                <Testo style={{ color: colori.fucsia, minWidth: 14 }}>{/\d/.test(punto[2]) ? punto[2] : '•'}</Testo>
-                <Testo selectable style={{ flex: 1 }}><InLinea testo={punto[3]} /></Testo>
+                {/\d/.test(punto[2]) ? <Testo tipo="medio" style={{ color: colori.fucsia, minWidth: 20, lineHeight: 26 }}>{punto[2]}</Testo> : <View aria-hidden style={s.punto} />}
+                <Testo selectable style={[s.corpo, { flex: 1 }]}><InLinea testo={punto[3]} /></Testo>
               </View>
             );
           }
-          return <Testo key={`${i}-${j}`} selectable><InLinea testo={riga} /></Testo>;
+          return <Testo key={`${i}-${j}`} selectable style={s.corpo}><InLinea testo={riga} /></Testo>;
         });
       })}
     </View>
@@ -87,6 +87,8 @@ export function Markdown({ testo }: { testo: string }) {
 }
 
 const s = StyleSheet.create({
+  corpo: { fontSize: 17, lineHeight: 26 },
+  punto: { width: 6, height: 6, borderRadius: 3, marginTop: 10, marginRight: 4, backgroundColor: colori.fucsia },
   blocco: { backgroundColor: colori.superficie, borderRadius: 12, borderWidth: 1, borderColor: colori.bordo },
   copia: { alignSelf: 'flex-end', minHeight: 40, justifyContent: 'center', paddingHorizontal: 14 },
   link: { color: colori.azzurro, textDecorationLine: 'underline' },

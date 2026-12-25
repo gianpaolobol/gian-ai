@@ -107,3 +107,11 @@ Decisione di Gian: ricerca gratuita per tutti gli utenti, con Groq per primo e T
 - Tetti: 10 ricerche al giorno per invitato, 40 per il proprietario, 30 su Groq e 32 su Tavily in tutto. Una ricerca su Groq usa GPT-OSS 120B: la chat ne ha 70 delle 100 richieste gratuite.
 - Il conto delle 10 richieste esterne comprende la ricerca: Tavily parte solo se ne restano 4.
 - La migrazione `0004_ricerca.sql` va eseguita prima di pubblicare: senza, ogni ricerca fallisce e l'app risponde con ciò che sa.
+
+## [Claude] Voce e schermate — 2026-12-25
+
+- L'elenco dei modelli di trascrizione è `TRASCRIZIONI`: il primo è il più preciso, il secondo entra se il primo è esaurito o non risponde. La rotta arriva a 9 delle 10 richieste esterne.
+- A Groq, con l'audio, vanno solo i nomi propri dei ricordi (`nomiDaRicordi`), mai i ricordi interi, e solo con la memoria accesa.
+- La registrazione si butta solo dopo una trascrizione riuscita o quando l'utente la scarta (`scarta`). Non viene mai salvata su disco oltre la sessione.
+- Fine della frase: `src/lib/ascolto.ts`. Niente soglie fisse: si prova con `tests/voce.test.ts`.
+- La chat vuota mostra solo la sfera. Una risposta nuova si legge dall'inizio, non dalla fine.

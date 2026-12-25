@@ -24,7 +24,19 @@ export function Sezione({ titolo, children }: { titolo: string; children: ReactN
 }
 
 const s = StyleSheet.create({
-  pagina: { padding: 20, paddingTop: 4, paddingBottom: 48, gap: 24, width: '100%', maxWidth: 620, alignSelf: 'center' },
+  pagina: { padding: 20, paddingTop: 4, paddingBottom: 48, gap: 16, width: '100%', maxWidth: 620, alignSelf: 'center' },
   indietro: { width: 44, height: 44, marginLeft: -10, justifyContent: 'center', alignItems: 'center' },
-  sezione: { gap: 14, borderTopWidth: 1, borderColor: colori.bordo, paddingTop: 18 },
+  sezione: { gap: 8, backgroundColor: colori.superficie, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 16 },
 });
+
+/** Voce di un elenco che porta altrove o fa una cosa sola. */
+export function Riga({ testo, nota, onPress, tinta }: { testo: string; nota?: string; onPress: () => void; tinta?: string }) {
+  return (
+    <Pressable role="button" aria-label={testo} onPress={onPress} style={({ pressed }) => [r.riga, pressed && { opacity: 0.6 }]}>
+      <Testo style={[{ flex: 1 }, tinta ? { color: tinta } : null]}>{testo}</Testo>
+      {nota ? <Testo tipo="nota">{nota}</Testo> : null}
+      <Icona nome="avanti" misura={18} colore={colori.tenue} />
+    </Pressable>
+  );
+}
+const r = StyleSheet.create({ riga: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 } });

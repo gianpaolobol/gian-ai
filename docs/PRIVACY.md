@@ -4,7 +4,7 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 
 | Dato | Dove va | Cosa resta |
 |---|---|---|
-| Registrazione di una domanda | Server EAS, poi Groq per la trascrizione | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
+| Registrazione di una domanda | Server EAS, poi Groq per la trascrizione. Con la memoria accesa Groq riceve anche i nomi propri presenti nei ricordi | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
 | Testo di domande e risposte | Il fornitore del modello che risponde | Le chat, scritte e a voce, restano su Supabase come testo, visibili solo all'utente |
 | Risposta da leggere con la voce personale | Computer di Gian, dal tunnel protetto | File temporaneo, cancellato subito |
 | Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |
