@@ -27,3 +27,11 @@ export function creaAscolto(inizio: number) {
 
 /** Da dB a un'altezza tra 0 e 1, per la sfera e per l'onda. */
 export const altezza = (db: number | undefined) => (db === undefined ? 0 : Math.min(1, Math.max(0, (db + 55) / 45)));
+
+/** C'è stata una voce, anche piano? Senza misure si risponde sì: meglio una trascrizione in più che una frase persa. */
+export function haParlato(livelli: number[]): boolean {
+  if (livelli.length < 5) return true;
+  const ordinati = [...livelli].sort((a, b) => a - b);
+  const fondo = ordinati[Math.floor(ordinati.length * 0.1)];
+  return ordinati[ordinati.length - 2] - fondo > 7;
+}

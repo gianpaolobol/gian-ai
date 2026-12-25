@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTESA_MS, creaAscolto } from '@/lib/ascolto';
+import { ATTESA_MS, creaAscolto, haParlato } from '@/lib/ascolto';
 import { nomiDaRicordi, ripulisci, suggerimento } from '@/server/trascrizione';
 
 /** Fa sentire una sequenza [secondi, dB] a passi di 120 ms, con le piccole variazioni di una stanza vera. */
@@ -37,6 +37,14 @@ describe('fine della frase', () => {
     const [esito, quando] = prova([[20, -65]]);
     expect(esito).toBe('silenzio'); expect(quando).toBeGreaterThanOrEqual(ATTESA_MS / 1000);
   });
+});
+
+it('riconosce una registrazione senza voce', () => {
+  const stanza = Array.from({ length: 40 }, (_, i) => -52 + (i % 4));
+  expect(haParlato(stanza)).toBe(false);
+  expect(haParlato([...stanza, -100, -20])).toBe(false); // un colpo solo
+  expect(haParlato([...stanza, -42, -40, -41])).toBe(true); // voce bassa
+  expect(haParlato([])).toBe(true);
 });
 
 describe('testo trascritto', () => {

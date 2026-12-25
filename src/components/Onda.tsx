@@ -9,15 +9,16 @@ const BARRE = 26;
 const PASSO_MS = 100;
 
 /** Il livello della voce mentre si detta: si vede subito se il microfono sente. A parte, per non ridisegnare la chat. */
-export function Onda({ registratore }: { registratore: AudioRecorder }) {
+export function Onda({ registratore, onLivello }: { registratore: AudioRecorder; onLivello: (db: number) => void }) {
   const { metering, durationMillis } = useAudioRecorderState(registratore, PASSO_MS);
   const [inizio] = useState(Date.now);
   const livelli = useRef<number[]>(Array(BARRE).fill(0));
   const [, disegna] = useState(0);
   useEffect(() => {
     livelli.current = [...livelli.current.slice(1), altezza(metering)];
+    if (metering !== undefined) onLivello(metering);
     disegna((n) => n + 1);
-  }, [metering, durationMillis]);
+  }, [metering, durationMillis, onLivello]);
   const s = Math.floor((Date.now() - inizio) / 1000);
   return (
     <View style={st.riga}>
