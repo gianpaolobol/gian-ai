@@ -59,10 +59,10 @@ export default function Accesso() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colori.nero }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 24, padding: 24, width: '100%', maxWidth: 440, alignSelf: 'center' }}>
-          <Sfera dimensione={84} fase={attesa ? 'pensa' : 'riposo'} />
+          <View style={{ alignItems: 'center' }}><Sfera dimensione={120} fase={attesa ? 'pensa' : 'riposo'} /></View>
           <View style={{ gap: 8 }}>
-            <Testo tipo="titolo" role="heading">{titolo}</Testo>
-            <Testo style={{ color: colori.tenue }}>{passo === 'codice' ? `Abbiamo scritto a ${indirizzo}. Inserisci il codice che trovi nell’email. Se non la vedi, guarda nello spam.` : sotto}</Testo>
+            <Testo tipo="titolo" role="heading" style={{ textAlign: 'center' }}>{titolo}</Testo>
+            <Testo style={{ color: colori.tenue, textAlign: 'center' }}>{passo === 'codice' ? `Abbiamo scritto a ${indirizzo}. Inserisci il codice che trovi nell’email. Se non la vedi, guarda nello spam.` : sotto}</Testo>
           </View>
           <Modulo key={passo === 'codice' ? 'codice' : passo}>
             {passo === 'codice' ? (
