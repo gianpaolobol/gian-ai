@@ -25,7 +25,8 @@ export const POST = rotta(async (req) => {
   try {
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
-      consensoDati: corpo.consensoDati === true,
+      // Scelta fissa di Gian per il suo account. Per gli altri resta spento, qualunque cosa mandi l’app.
+      consensoDati: utente.proprietario,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       ricordi: ricordi ?? undefined,

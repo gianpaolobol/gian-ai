@@ -79,7 +79,7 @@ export default function Voce() {
       }
       const letto = account?.github ? await consultaGithub(finora, repo.current, c.signal) : null;
       if (letto) repo.current = letto.repo;
-      const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, fonti: letto?.lettura.fonti, memoria: preferenze.memoria, vocale: true, signal: c.signal });
+      const r = await chiedi(finora, { fonti: letto?.lettura.fonti, memoria: preferenze.memoria, vocale: true, signal: c.signal });
       if (!viva.current) return;
       const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo) };
       setScambi([...finora, risposta]);
@@ -95,7 +95,7 @@ export default function Voce() {
       if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
     }
     if (viva.current) setFase('riposo');
-  }, [registratore, scambi, preferenze.consensoDati, preferenze.memoria, account?.github, personale]);
+  }, [registratore, scambi, preferenze.memoria, account?.github, personale]);
 
   // Fine automatica: dopo una pausa di silenzio o al minuto.
   const { metering, durationMillis } = stato;

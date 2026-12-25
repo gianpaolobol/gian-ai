@@ -14,7 +14,7 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 | Email degli invitati | Supabase, visibili solo al proprietario | Finché il proprietario non le toglie |
 | Email | Supabase | Fino all'eliminazione dell'account |
 
-- Gemini può usare i messaggi per l'addestramento: solo per il proprietario e solo con il consenso acceso. Mistral è spento. A OpenRouter si chiede di usare solo fornitori che non raccolgono i messaggi (`data_collection: deny`).
+- Gemini può usare i messaggi per l'addestramento: solo per il proprietario, sempre acceso per sua scelta del 25/12/2026 e deciso dal server. Mai per gli invitati, né con memoria o fonti GitHub. Mistral è spento. A OpenRouter si chiede di usare solo fornitori che non raccolgono i messaggi (`data_collection: deny`).
 - I registri del server contengono id del modello e codice HTTP, mai testi, audio, email o chiavi.
 - Eliminando l'account si cancellano chat, memoria e contatori.
 - L'informativa per gli utenti è in `src/app/dati.tsx`, adatta alla prova con pochi amici invitati. Prima di un'apertura al pubblico va rivista da chi se ne occupa per mestiere, con un recapito del titolare.

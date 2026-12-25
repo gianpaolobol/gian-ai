@@ -57,8 +57,8 @@ it('rifiuta percorsi al posto del nome', async () => {
   for (const repo of ['../user', 'io/..', 'io/a/b', 'io/a?x=1', 'io']) expect((await leggi(req({ repo, domanda: 'x' }))).status).toBe(400);
 });
 
-it('con fonti private Gemini è escluso anche se il consenso è acceso', async () => {
-  const corpo = { messaggi: [{ ruolo: 'user', testo: 'ciao' }], consensoDati: true, modello: 'gemini-lite', riservata: false };
+it('con fonti private Gemini è escluso anche per il proprietario', async () => {
+  const corpo = { messaggi: [{ ruolo: 'user', testo: 'ciao' }], modello: 'gemini-lite', riservata: false };
   await chat(req(corpo)); expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(true);
   ai = [];
   expect((await chat(req({ ...corpo, fonti: 'codice privato' }))).status).toBe(200);
@@ -76,8 +76,8 @@ it('la conversazione resta riservata dopo riapertura, scollegamento e cambio di 
   const inviati: any[] = [];
   vi.stubGlobal('fetch', async (_: string, init: RequestInit) => { inviati.push(JSON.parse(String(init.body))); return Response.json({}); });
   const storia = [{ ruolo: 'user' as const, testo: 'a' }, { ruolo: 'assistant' as const, testo: 'MARCATORE', modello: 'GPT-OSS 20B · Groq · GitHub: test' }, ...Array.from({ length: 60 }, () => ({ ruolo: 'user' as const, testo: 'b' }))];
-  await chiedi(storia, { consensoDati: true, modello: 'gemini-lite' });
-  await chiedi([{ ruolo: 'user', testo: 'a' }], { consensoDati: true });
+  await chiedi(storia, { modello: 'gemini-lite' });
+  await chiedi([{ ruolo: 'user', testo: 'a' }], {});
   expect(inviati.map((x) => x.riservata)).toEqual([true, false]);
 });
 

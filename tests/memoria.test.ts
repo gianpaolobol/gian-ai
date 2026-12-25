@@ -39,7 +39,7 @@ beforeEach(() => {
     return new Response(null, { status: 204 });
   });
 });
-const vai = (extra: object = {}, testo = 'Come va?') => chat(new Request('http://app/api/chat', { method: 'POST', headers: { authorization: 'Bearer del-utente' }, body: JSON.stringify({ messaggi: [{ ruolo: 'user', testo }], riservata: false, consensoDati: true, ...extra }) }));
+const vai = (extra: object = {}, testo = 'Come va?') => chat(new Request('http://app/api/chat', { method: 'POST', headers: { authorization: 'Bearer del-utente' }, body: JSON.stringify({ messaggi: [{ ruolo: 'user', testo }], riservata: false, ...extra }) }));
 const sistema = () => corpi.at(-1).messages.filter((m: any) => m.role === 'system').map((m: any) => m.content).join('\n');
 
 it('la stessa memoria arriva a qualunque AI, anche quando la prima fallisce', async () => {
@@ -76,8 +76,8 @@ it('una chat che ha usato la memoria resta riservata nei turni successivi', asyn
   const base = { testo: 'x', modello: 'GPT-OSS 20B', fornitore: 'Groq', id: 'groq-20b' };
   const con = etichetta({ ...base, memoria: 2 }, 'io/' + 'a'.repeat(100));
   expect(con).toMatch(/Memoria · GitHub: a+/); expect(con.length).toBeLessThanOrEqual(80);
-  await chiedi([{ ruolo: 'assistant', testo: 'x', modello: con }, { ruolo: 'user', testo: 'a' }], { consensoDati: true, memoria: false });
-  await chiedi([{ ruolo: 'assistant', testo: 'x', modello: etichetta({ ...base, memoria: 0, memoriaPersa: true }) }, { ruolo: 'user', testo: 'a' }], { consensoDati: true });
+  await chiedi([{ ruolo: 'assistant', testo: 'x', modello: con }, { ruolo: 'user', testo: 'a' }], { memoria: false });
+  await chiedi([{ ruolo: 'assistant', testo: 'x', modello: etichetta({ ...base, memoria: 0, memoriaPersa: true }) }, { ruolo: 'user', testo: 'a' }], {});
   expect(inviati.map((x) => x.riservata)).toEqual([true, false]);
 });
 

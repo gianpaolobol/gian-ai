@@ -95,11 +95,7 @@ export default function Impostazioni() {
         <Bottone testo="Vedi i piani" variante="linea" onPress={() => router.push('/abbonamenti')} />
       </Sezione>
       <Sezione titolo="Privacy">
-        {account?.proprietario ? (
-          <Interruttore titolo="Usa anche Gemini" nota="Con la quota gratuita Google può usare i messaggi per migliorare i suoi modelli."
-            valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
-        ) : null}
-        <Testo tipo="nota">Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.</Testo>
+        <Testo tipo="nota">{account?.proprietario ? 'Le domande scritte vanno a Groq, a OpenRouter o a Gemini.' : 'Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.'}</Testo>
         <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
         <Bottone testo="Come usiamo i tuoi dati" variante="testo" onPress={() => router.push('/dati')} />
       </Sezione>
