@@ -47,3 +47,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Gian ha confermato in chat l'unione e la pubblicazione della PR 5 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] PR 5 pubblicata (df04acd): lettura della repo `test` provata online con risposta corretta.
 - 2026-12-25 [Claude] Memoria della struttura, chiesta da Gian: ricordi nel database, uguali per ogni AI, salvati solo dall'utente. Schermata per vederli, correggerli, copiarli e cancellarli. Provata con fornitori simulati; migrazione `0002_memoria.sql` da eseguire su Supabase prima della pubblicazione. Non provato: quanto bene le AI vere rispettano il formato delle proposte. Revisione indipendente non fatta.
+- 2026-12-25 [Claude] Gian ha confermato in chat: tabella dei ricordi su Supabase, unione e pubblicazione della PR 6 senza un'altra revisione. Vale solo per questa PR.
