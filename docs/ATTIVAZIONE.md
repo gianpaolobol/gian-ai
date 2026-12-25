@@ -21,6 +21,7 @@ Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROU
 | `EMAIL_AUTORIZZATE` | facoltativa: chi altro può entrare durante la prova |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
+| `GITHUB_TOKEN_LETTURA` | chiave GitHub *fine-grained* con Contents e Pull requests in sola lettura (visibilità *Sensitive*) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 
 Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini senza pagamenti attivi, confermato da Gian. **25/12/2026: Mistral è spento nel codice**, perché il piano Free non comprende più l'API e chiede il pagamento a consumo (non attivarlo). La variabile si imposta dopo la revisione indipendente.

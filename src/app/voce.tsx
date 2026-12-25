@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
-import { chiedi, type Messaggio } from '@/lib/api';
+import { chiedi, consultaGithub, nomeRepo, type Messaggio } from '@/lib/api';
 import { parla, REGISTRAZIONE, sblocca, trascrivi, zitto } from '@/lib/audio';
 import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
 import { useStato } from '@/lib/stato';
@@ -32,6 +32,7 @@ export default function Voce() {
   const viva = useRef(true);
   const ultimoSuono = useRef<number | null>(null);
   const conversazione = useRef<string | null>(null);
+  const repo = useRef<string | null>(null);
   const controllo = useRef<AbortController | null>(null);
   const personale = Boolean(account?.vocePersonale && preferenze.vocePersonale);
 
@@ -65,9 +66,11 @@ export default function Voce() {
       if (!viva.current) return;
       const finora = [...scambi, domanda];
       setScambi(finora);
-      const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, vocale: true, signal: c.signal });
+      const letto = account?.github ? await consultaGithub(finora, repo.current, c.signal) : null;
+      if (letto) repo.current = letto.repo;
+      const r = await chiedi(finora, { consensoDati: preferenze.consensoDati, fonti: letto?.lettura.fonti, fontiPubbliche: letto?.lettura.pubblico, vocale: true, signal: c.signal });
       if (!viva.current) return;
-      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: `${r.modello} · ${r.fornitore}` };
+      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: [r.modello, r.fornitore, letto && `GitHub: ${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80) };
       setScambi([...finora, risposta]);
       // Lo scambio si ritrova tra le chat. Se il salvataggio fallisce la conversazione continua.
       (async () => {
@@ -81,7 +84,7 @@ export default function Voce() {
       if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
     }
     if (viva.current) setFase('riposo');
-  }, [registratore, scambi, preferenze.consensoDati, personale]);
+  }, [registratore, scambi, preferenze.consensoDati, account?.github, personale]);
 
   // Fine automatica: dopo una pausa di silenzio o al minuto.
   const { metering, durationMillis } = stato;

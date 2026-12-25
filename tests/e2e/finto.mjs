@@ -49,12 +49,18 @@ export const server = createServer(async (req, res) => {
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
   if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
+  if (p === '/user/repos') return dai([{ full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
+  if (p === '/repos/prova/penna-viva') return dai({ private: true });
+  if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });
+  if (p.includes('/contents/STATO.md')) { res.writeHead(200); return res.end('Fase: beta. CONTENUTO-REPO'); }
+  if (p.endsWith('/commits') || p.endsWith('/pulls') || p === '/search/code') return dai(p === '/search/code' ? { items: [] } : []);
   if (p.endsWith('/audio/transcriptions')) { stato.chiamate.push('whisper'); return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
   if (p.endsWith('/chat/completions')) {
     const c = j(); stato.chiamate.push(c.model);
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
+    if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'
       : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n| Quando | Tono |\n|---|---|\n| Primo invio | **Cordiale** |\n| Dopo 15 giorni | Fermo |\n\nVedi la [guida](https://example.com/guida).\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });

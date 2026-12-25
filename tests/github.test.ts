@@ -1,0 +1,84 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { GET as elenco, POST as leggi } from '@/app/api/github+api';
+import { POST as chat } from '@/app/api/chat+api';
+import { riconosciRepo } from '@/lib/api';
+import { MAX_FONTI, leggibile, scegliFile, senzaSegreti } from '@/server/github';
+
+vi.mock('@/lib/supabase', () => ({ supabase: () => ({}) }));
+vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
+vi.mock('expo/fetch', () => ({ fetch }));
+
+let richieste: { url: string; metodo: string }[] = [];
+let email = 'io@x.it';
+let ai: any[] = [];
+const finto = 'ghp_' + 'a'.repeat(36);
+beforeEach(() => {
+  richieste = []; ai = []; email = 'io@x.it';
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_LETTURA: 't', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    richieste.push({ url, metodo: init.method ?? 'GET' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('prenota_uso')) return Response.json('ok');
+    if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; ai.push(c); return Response.json(c[0].id); }
+    if (url.includes('/chat/completions')) { ai.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: 'ok' } }] }); }
+    if (url.includes('/user/repos')) return Response.json([{ full_name: 'io/penna-viva', private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);
+    if (url.endsWith('/repos/io/penna-viva')) return Response.json({ private: true });
+    if (url.includes('/git/trees/')) return Response.json({ tree: ['README.md', 'STATO.md', '.env', 'src/login.ts', 'src/a.ts', 'package-lock.json'].map((path) => ({ path, type: 'blob', size: 10 })) });
+    if (url.includes('/commits')) return Response.json([{ commit: { message: 'primo\nsegue', author: { date: '2026-12-01T00:00:00Z' } } }]);
+    if (url.includes('/pulls')) return Response.json([{ number: 7, title: 'Prova' }]);
+    if (url.includes('/search/code')) return Response.json({ items: [{ path: 'src/a.ts' }] });
+    return new Response(`const k = '${finto}';\n` + 'x'.repeat(20_000));
+  });
+});
+const req = (body?: object) => new Request('http://app/api/x', { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { authorization: 'Bearer t' } });
+
+it('solo il proprietario legge GitHub o usa le fonti', async () => {
+  email = 'altro@x.it';
+  expect((await elenco(req())).status).toBe(403);
+  expect((await leggi(req({ repo: 'io/a', domanda: 'x' }))).status).toBe(403);
+  expect((await chat(req({ messaggi: [{ ruolo: 'user', testo: 'x' }], fonti: 'codice' }))).status).toBe(403);
+  expect(richieste.some((r) => r.url.includes('github'))).toBe(false);
+});
+
+it('legge solo in GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
+  const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'come funziona login.ts nella repo?' }))).json();
+  expect(richieste.length).toBeLessThanOrEqual(10);
+  expect(richieste.every((x) => x.metodo === 'GET')).toBe(true);
+  expect(r.pubblico).toBe(false);
+  expect(r.file).toContain('src/login.ts');
+  expect(r.fonti).toContain('#7 Prova');
+  expect(r.fonti).not.toContain(finto);
+  expect(r.fonti).not.toContain('.env');
+  expect(r.fonti.length).toBeLessThanOrEqual(MAX_FONTI);
+});
+
+it('rifiuta percorsi al posto del nome', async () => {
+  for (const repo of ['../user', 'io/..', 'io/a/b', 'io/a?x=1', 'io']) expect((await leggi(req({ repo, domanda: 'x' }))).status).toBe(400);
+});
+
+it('con fonti private Gemini è escluso anche se il consenso è acceso', async () => {
+  const corpo = { messaggi: [{ ruolo: 'user', testo: 'ciao' }], consensoDati: true, modello: 'gemini-lite' };
+  await chat(req(corpo)); expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(true);
+  ai = [];
+  expect((await chat(req({ ...corpo, fonti: 'codice privato' }))).status).toBe(200);
+  expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(false);
+  expect(ai[1].messages[1].content).toContain('codice privato');
+  ai = [];
+  await chat(req({ ...corpo, fonti: 'codice pubblico', fontiPubbliche: true }));
+  expect(ai[0].some((c: any) => c.fornitore === 'gemini')).toBe(true);
+});
+
+it('file riservati e segreti', () => {
+  for (const p of ['.env', 'a/.env.local', 'x.pem', 'AuthKey.p8', 'google-services.json', 'node_modules/a.js']) expect(leggibile(p)).toBe(false);
+  for (const p of ['.env.example', 'src/key.ts', 'README.md']) expect(leggibile(p)).toBe(true);
+  expect(senzaSegreti(`a ${finto} b`)).toBe('a [segreto nascosto] b');
+  expect(scegliFile(['README.md', 'b.ts'], 'ciao')).toEqual(['README.md']);
+});
+
+it('riconosce la repo nominata', () => {
+  const r = ['io/digita', 'io/penna-viva'].map((nome) => ({ nome, privato: true, descrizione: '', aggiornato: '' }));
+  expect(riconosciRepo('digita un testo', r)).toBeNull();
+  expect(riconosciRepo('a che punto è la repo Penna Viva?', r)).toBe('io/penna-viva');
+  expect(riconosciRepo('quali repo ho su GitHub?', r)).toBe('*');
+});
