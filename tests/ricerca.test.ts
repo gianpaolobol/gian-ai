@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, paroleDa, vaCercato } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, paginaTavily, paroleDa, socialIn, vaCercato } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -55,6 +55,15 @@ describe('quando cercare', () => {
   });
   it('non cerca per scrivere, chiacchierare o spiegare', () => {
     for (const t of ['ciao', 'come stai oggi?', 'Scrivi una mail: oggi non posso venire', 'Spiegami la fotosintesi', 'Oggi sono stanco', 'Che tempo fa di solito a dicembre?', 'Traduci: notizie di oggi', `Riassumi ${'notizie di oggi '.repeat(60)}`]) expect(vaCercato(t), t).toBe(false);
+  });
+  it('riconosce social e link', () => {
+    for (const t of ['Quali sono gli ultimi video su TikTok di Bologna?', 'trovami su LinkedIn aziende di stampa 3D', 'Cosa dicono sui social del tram?', 'https://www.ansa.it/']) expect(vaCercato(t), t).toBe(true);
+    for (const t of ['Perché non riesci a navigare direttamente e prendere informazioni dai social?', 'Fammi una didascalia per Instagram', 'Scrivi un post per Facebook', 'Dammi idee per i social']) expect(vaCercato(t), t).toBe(false);
+    expect(socialIn('Instagram e tik tok')?.domini).toEqual(['instagram.com', 'tiktok.com']); expect(socialIn('ciao')).toBeNull();
+    expect(linkIn('vedi (https://a.it/b?c=1#d).')).toBe('https://a.it/b?c=1');
+    for (const u of ['http://localhost/x', 'http://192.168.1.1/', 'https://io:segreto@a.it/', 'http://nas.local/', 'https://a.it:8443/']) expect(linkIn(u), u).toBeNull();
+    expect(paginaTavily({ results: [] })).toEqual([]);
+    expect(linkIn(`Traduci questa mail: ${'gentile cliente '.repeat(30)} https://a.it/x`)).toBeNull(); expect(linkIn('Correggi `fetch("https://a.it/x")`')).toBeNull();
   });
   it('alle parole da cercare toglie recapiti e numeri lunghi', () => {
     expect(paroleDa('Cerca orari per mario@x.it, tel. +39 333 123 4567 a Bologna nel 2026')).toBe('Cerca orari per tel. a Bologna nel 2026');
@@ -137,6 +146,31 @@ describe('percorso', () => {
     expect((await vai(TV, { vocale: true })).testo).toBe('Stasera c’è Elf Me.');
     groqWeb = () => new Response('{}', { status: 500 }); esterne = 0; await vai();
     const scritto = JSON.stringify(vi.mocked(console.warn).mock.calls); expect(scritto).toContain('web-groq'); expect(scritto).not.toMatch(/Netflix|Bearer|via Segreta/);
+  });
+  it('i social li cerca solo Tavily, nei loro siti; senza risultati lo dice e nessuna AI inventa', async () => {
+    const D = 'Cosa ha pubblicato il Comune di Bologna su Instagram?';
+    const r = await vai(D); expect(motori()).toEqual(['tavily', expect.any(String)]); expect(r.web).toBe(true); expect(r.testo).toContain('Fonti:');
+    expect(chiamate[0].corpo).toMatchObject({ query: D, include_domains: ['instagram.com'] }); expect(chiamate[0].corpo.country).toBeUndefined();
+    expect(JSON.stringify(chiamate)).not.toContain('via Segreta');
+    esterne = 0; chiamate = []; tavily = () => Response.json({ results: [] });
+    const v = await vai('Cosa dicono su Reddit di Bologna?'); expect(motori()).toEqual(['tavily']); expect(v.stato).toBe(200); expect(v.testo).toMatch(/^Non ho trovato contenuti pubblici su Reddit/); expect(etichetta(v)).toBe('Gian AI');
+    esterne = 0; chiamate = []; prenotata = () => ({ limite: true });
+    expect((await vai(D)).testo).toBe('Per oggi hai finito le ricerche sul web.'); expect(chiamate).toEqual([]);
+  });
+  it('se la ricerca sui social la chiede l’AI, resta entro le richieste concesse', async () => {
+    let n = 0; ai = () => (n++ ? 'Ecco i post.' : '<<<WEB Comune di Bologna Facebook');
+    const r = await vai('Puoi dirmi le novità del Comune su Facebook?'); expect(r.testo).toMatch(/^Ecco i post\.\n\nFonti/); expect(motori().filter((m) => /web|tavily/.test(m))).toEqual(['tavily']);
+  });
+  it('un link si legge; se la pagina chiede l’accesso lo dice', async () => {
+    tavily = () => Response.json({ results: [{ url: 'https://giornale.it/a', raw_content: 'Il ponte riapre lunedì. '.repeat(10) }] });
+    const r = await vai('Riassumi https://giornale.it/a#x.'); expect(chiamate[0].url).toMatch(/extract$/); expect(chiamate[0].corpo.urls).toEqual(['https://giornale.it/a']);
+    expect(JSON.stringify(chiamate[1].corpo)).toContain('Il ponte riapre'); expect(r.testo).toContain('Fonti: [giornale.it]');
+    esterne = 0; chiamate = []; tavily = () => Response.json({ results: [{ url: 'https://www.facebook.com/x', raw_content: `Log into Facebook ${'Meta Store '.repeat(20)}` }] });
+    expect((await vai('https://www.facebook.com/x')).testo).toMatch(/^Non riesco a leggere quella pagina/); expect(motori()).toEqual(['tavily']);
+  });
+  it('una risposta di Groq senza fonti non si usa', async () => {
+    groqWeb = () => Response.json({ choices: [{ message: { content: 'inventata', executed_tools: [{ type: 'browser_search', name: 'browser.search' }] } }] });
+    const r = await vai(); expect(JSON.stringify(r)).not.toContain('inventata'); expect(motori()).toEqual(['groq-web', 'tavily', expect.any(String)]);
   });
   it('le chat nate da GitHub non cercano mai', async () => {
     const inviati: any[] = [];

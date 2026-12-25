@@ -2,7 +2,7 @@ import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, motoriAttivi, paroleDa, risultatiTavily, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
@@ -160,27 +160,34 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
   const cerca = async (parole: string): Promise<Risposta | null> => {
     cercato = true;
-    const sola = messaggi.length === 1 && !o.vocale;
+    // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
+    const link = linkIn(ultima);
+    const social = link ? null : socialIn(`${ultima}\n${parole}`);
+    const mirata = Boolean(link || social);
+    if (mirata) motori = motori.filter((m) => m.id === 'web-tavily');
+    /** Senza risultati si dice, senza passare la domanda a un'AI che riempirebbe il vuoto. */
+    const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
+    const sola = messaggi.length === 1 && !o.vocale && !mirata;
     const impronta = sola ? await improntaDi(ultima, new Date().toISOString().slice(0, 10)) : null;
     let prima = true;
     avviso = 'Non sono riuscito a cercare sul web in questo momento.';
     // Tavily serve solo se restano due richieste per far scrivere la risposta.
     for (;;) {
       const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
-      if (!usabili.length || !web) return null;
+      if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
       esterne--;
       const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch(() => null);
       pause = {}; prima = false;
       if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
       const m = usabili.find((x) => x.id === esito?.id);
-      if (!m) return null;
+      if (!m) return mirata ? nulla(avviso) : null;
       motori = motori.filter((x) => x !== m);
       const groq = m.id === 'web-groq';
       esterne--;
       let r: Response, corpo: any;
       try {
-        r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : 'https://api.tavily.com/search', {
+        r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : link ? 'https://api.tavily.com/extract' : 'https://api.tavily.com/search', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_KEY']}` },
           body: JSON.stringify(groq ? {
@@ -188,7 +195,8 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
             // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
-          } : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', country: 'italy' }),
+          } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
+            : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
@@ -211,14 +219,18 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
         continue;
       }
       if (!groq) {
-        trovati = risultatiTavily(corpo);
+        trovati = link ? paginaTavily(corpo) : risultatiTavily(corpo);
+        if (!trovati.length && link) return nulla('Non riesco a leggere quella pagina: può richiedere un accesso o bloccare la lettura automatica. Se incolli qui il testo, lavoro su quello.');
+        if (!trovati.length && social) return nulla(`Non ho trovato contenuti pubblici su ${social.nomi} per questa domanda. Prova con parole più precise, per esempio il nome esatto della pagina.`);
         if (!trovati.length) continue;
         avviso = '';
         return null;
       }
       const scritto = corpo?.choices?.[0]?.message;
-      const testo = typeof scritto?.content === 'string' ? conFonti(scritto.content, o.vocale ? [] : fontiGroq(scritto.executed_tools)) : '';
-      if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota`); continue; }
+      const lette = fontiGroq(scritto?.executed_tools);
+      const testo = typeof scritto?.content === 'string' && lette.length ? conFonti(scritto.content, o.vocale ? [] : lette) : '';
+      // Senza nemmeno una pagina trovata la risposta è inventata, anche se sembra buona.
+      if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota o senza fonti`); continue; }
       const salvata = { testo, modello: 'GPT-OSS 120B', fornitore: 'Groq', id: 'groq-120b' };
       if (impronta && esterne > 0) { esterne--; await web.salva(impronta, salvata).catch(() => {}); }
       return { ...salvata, memoria: 0, web: true, ricordi: [] };
