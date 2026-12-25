@@ -6,23 +6,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
+import { Proposta } from '@/components/Proposta';
 import { Sfera } from '@/components/Sfera';
-import { TUTTI, chiedi, consultaGithub, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
+import { TUTTI, chiedi, consultaGithub, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
+import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
-type Voce = Messaggio & { chiave: string; id?: number };
+/** `repo` resta solo in memoria: una proposta riaperta dalla cronologia si legge ma non si approva. */
+type Voce = Messaggio & { chiave: string; id?: number; repo?: string };
 type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
-const daLeggere = (t: string) => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+const daLeggere = (t: string) => leggiProposta(t).testo.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 const SPUNTI = ['Riassumi un testo che ti incollo', 'Scrivi una mail di sollecito gentile', 'Spiegami un argomento da zero'];
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 let contatore = 0;
-const voce = (m: Messaggio & { id?: number }): Voce => ({ ...m, chiave: `m${++contatore}` });
+const voce = (m: Messaggio & { id?: number; repo?: string }): Voce => ({ ...m, chiave: `m${++contatore}` });
 
 export default function Chat() {
   const router = useRouter();
@@ -102,7 +105,7 @@ export default function Chat() {
         modello: modello === 'auto' ? undefined : modello,
       });
       const etichetta = [r.modello, r.fornitore, letto && `GitHub: ${nomeRepo(letto.repo)}`].filter(Boolean).join(' · ').slice(0, 80);
-      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta });
+      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta, repo: letto && letto.repo !== TUTTI ? letto.repo : undefined });
       if (c.signal.aborted) throw new Error('interrotta');
       setMessaggi([...cronologia, risposta]);
       if (conversazione) {
@@ -119,6 +122,15 @@ export default function Chat() {
     } finally {
       if (interruttore.current === c) { interruttore.current = null; setAttesa(false); }
     }
+  };
+
+  /** L'utente ha visto e approvato la modifica: si apre la pull request e lo si annota nella chat. */
+  const approva = async (repoScelto: string, titoloPr: string, modifiche: Modifica[]) => {
+    const mio = turno.current, conversazione = attuale;
+    const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
+    const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.` });
+    if (mio === turno.current) setMessaggi((m) => [...m, esito]);
+    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
   /** Rifà l'ultima risposta, anche con un'altra AI. */
@@ -217,7 +229,7 @@ export default function Chat() {
           )}
           renderItem={({ item, index }) => item.ruolo === 'user'
             ? <View style={s.mio}><Testo selectable>{item.testo}</Testo></View>
-            : <View style={{ gap: 10 }}><Markdown testo={item.testo} />
+            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} />
                 <View style={s.azioni}>
                   <Tasto nome={copiato === item.chiave ? 'fatto' : 'copia'} etichetta={copiato === item.chiave ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiato === item.chiave ? colori.azzurro : colori.tenue} onPress={() => copia(item)} />
                   <Tasto nome={inLettura === item.chiave ? 'ferma' : 'ascolta'} etichetta={inLettura === item.chiave ? 'Ferma la lettura' : 'Ascolta la risposta'} misura={20} colore={inLettura === item.chiave ? colori.azzurro : colori.tenue} onPress={() => ascolta(item)} />
@@ -267,7 +279,7 @@ export default function Chat() {
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo leggo?</Testo>
-            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Sola lettura. Vale per tutte le AI. A Gemini vanno solo le repo pubbliche, se lo hai acceso.</Testo>
+            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Vale per tutte le AI. Ogni modifica passa dalla tua approvazione. A Gemini vanno solo le repo pubbliche, se lo hai acceso.</Testo>
             {repo ? <ScrollView style={{ flexGrow: 0 }}>
               {[{ nome: TUTTI, privato: true, descrizione: 'Solo l’elenco, senza aprirle', aggiornato: '' }, ...repo].map((r) => (
                 <Pressable key={r.nome} role="radio" aria-label={nomeRepo(r.nome)} aria-checked={r.nome === fonte} onPress={() => { setFonte(r.nome); setPannello(null); }} style={[s.voceMenu, { minHeight: 58 }]}>
@@ -294,6 +306,18 @@ export default function Chat() {
         )}
       </Modal>
     </SafeAreaView>
+  );
+}
+
+function Risposta({ voce: v, attiva, onApprova }: { voce: Voce; attiva: boolean; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
+  const p = leggiProposta(v.testo);
+  const { repo } = v;
+  return (
+    <>
+      {p.testo ? <Markdown testo={p.testo} /> : null}
+      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => onApprova(repo, t, p.modifiche) : undefined} /> : null}
+      {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
+    </>
   );
 }
 

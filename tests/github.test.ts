@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { GET as elenco, POST as leggi } from '@/app/api/github+api';
 import { POST as chat } from '@/app/api/chat+api';
 import { riconosciRepo } from '@/lib/api';
-import { MAX_FONTI, leggibile, scegliFile, senzaSegreti } from '@/server/github';
+import { MAX_FONTI, finestra, leggibile, scegliFile, senzaSegreti } from '@/server/github';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({}) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -15,7 +15,7 @@ const finto = 'ghp_' + 'a'.repeat(36);
 beforeEach(() => {
   richieste = []; ai = []; email = 'io@x.it';
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_LETTURA: 't', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, metodo: init.method ?? 'GET' });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
@@ -41,7 +41,7 @@ it('solo il proprietario legge GitHub o usa le fonti', async () => {
   expect(richieste.some((r) => r.url.includes('github'))).toBe(false);
 });
 
-it('legge solo in GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
+it('la lettura usa solo GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
   const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'come funziona login.ts nella repo?' }))).json();
   expect(richieste.length).toBeLessThanOrEqual(10);
   expect(richieste.every((x) => x.metodo === 'GET')).toBe(true);

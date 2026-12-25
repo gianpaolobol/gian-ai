@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_LETTURA: 'chiave-github-prova', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', PROPRIETARIO_EMAIL: 'prova@esempio.it', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -108,6 +108,14 @@ try {
   const quante = stato.conversazioni.length;
   await p.getByLabel('Messaggio').fill('A che punto è la repo Penna Viva?'); await p.getByRole('button', { name: 'Invia' }).click();
   await p.getByText('GitHub: penna-viva').waitFor(); await p.getByText('è in beta').waitFor(); await p.getByRole('button', { name: 'GitHub: penna-viva. Cambia' }).waitFor(); await foto('14c-github-risposta');
+  await p.getByLabel('Messaggio').fill('Modifica STATO.md: la fase ora è pubblicata'); await p.getByRole('button', { name: 'Invia' }).click();
+  await p.getByText('Modifica proposta a penna-viva').waitFor(); await p.getByText('+ Fase: pubblicata.').waitFor(); await p.waitForTimeout(400); await foto('14d-proposta');
+  assert.equal(stato.github.length, 0, 'nessuna scrittura prima dell’approvazione');
+  await p.getByRole('button', { name: 'Approva e apri la pull request' }).click(); await p.getByText('pull request #12').waitFor(); await p.waitForTimeout(300); await foto('14e-pull-request');
+  assert.deepEqual(stato.github.map(([m, v]) => `${m} ${v.split('/').at(-1)}`), ['POST refs', 'PUT STATO.md', 'POST pulls']);
+  assert.match(stato.github[1][2].branch, /^gian-ai\//); assert.equal(Buffer.from(stato.github[1][2].content, 'base64').toString(), 'Fase: pubblicata. CONTENUTO-REPO\n');
+  assert.equal(await p.getByRole('button', { name: 'Approva e apri la pull request' }).count(), 0);
+  passo('modifica proposta, mostrata, approvata: pull request su un ramo separato');
   await p.getByRole('button', { name: 'Scollega GitHub da questa chat' }).click(); await p.getByRole('button', { name: 'Leggi da GitHub' }).waitFor();
   assert.equal(stato.conversazioni.length, quante + 1);
   passo('repo riconosciuta dal nome, letta e passata all’AI');

@@ -17,7 +17,7 @@ Web: https://gian-ai.expo.app (accesso riservato al proprietario). Non pubblicat
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
-- GitHub in sola lettura: chiave da creare e inserire su Expo, poi pubblicazione.
+- GitHub: chiave `GITHUB_TOKEN_REPO` da creare e inserire su Expo (Gian), poi pubblicazione.
 
 ## Componenti condivisi
 - Usa da altri repository: nessuno. `MAPPA_COLLEGAMENTI.md` non è pubblica, quindi il controllo sul riuso resta da fare.
@@ -39,3 +39,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Prima pubblicazione web da `main` (f18bff0) sul piano gratuito di Expo. Provati online: accesso con codice email, rifiuto senza accesso su `/api/account` e `/api/diagnosi`, una domanda in chat ritrovata in cronologia, collaudo delle cinque AI attive. Non provati online: voce, iPhone.
 - 2026-12-25 [Claude] Lettura dei repository GitHub, unica per tutte le AI, in chat e a voce. Provata con GitHub simulato, non ancora con la chiave vera né pubblicata. Fissata la regola «struttura fissa, AI sostituibile».
 - 2026-12-25 [Claude] Gian ha autorizzato in chat l'unione e la pubblicazione della PR 3 senza la revisione di Codex. Vale solo per questa PR; la revisione indipendente resta non fatta.
+- 2026-12-25 [Claude] Scrittura sulle repo, chiesta da Gian: l'AI propone, Gian vede le righe e approva, la struttura apre una pull request su un ramo nuovo. Provata con GitHub simulato, non ancora con quello vero. Revisione indipendente non fatta. La chiave ora si chiama `GITHUB_TOKEN_REPO`.

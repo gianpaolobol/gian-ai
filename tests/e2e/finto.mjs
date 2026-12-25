@@ -5,7 +5,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [] };
 
 export const server = createServer(async (req, res) => {
   const parti = []; for await (const p of req) parti.push(p);
@@ -50,7 +50,10 @@ export const server = createServer(async (req, res) => {
   if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
   if (p === '/user/repos') return dai([{ full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
-  if (p === '/repos/prova/penna-viva') return dai({ private: true });
+  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/prova/penna-viva/pull/12' } : {}, 201); }
+  if (p === '/repos/prova/penna-viva') return dai({ private: true, default_branch: 'main' });
+  if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
+  if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });
   if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });
   if (p.includes('/contents/STATO.md')) { res.writeHead(200); return res.end('Fase: beta. CONTENUTO-REPO'); }
   if (p.endsWith('/commits') || p.endsWith('/pulls') || p === '/search/code') return dai(p === '/search/code' ? { items: [] } : []);
@@ -60,6 +63,7 @@ export const server = createServer(async (req, res) => {
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
+    if (c.messages.at(-1).content.startsWith('Modifica') && JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Aggiorno la fase del progetto.\n\n<<<MODIFICA STATO.md\n<<<CERCA\nFase: beta.\n<<<SOSTITUISCI\nFase: pubblicata.\n<<<FINE' } }] });
     if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'

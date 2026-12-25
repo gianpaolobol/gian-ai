@@ -1,5 +1,6 @@
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
+import type { Modifica } from './modifiche';
 import { supabase } from './supabase';
 
 const base = Platform.OS === 'web' ? '' : (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
@@ -78,3 +79,7 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   }
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
 }
+
+/** Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. */
+export const inviaModifica = async (repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> =>
+  (await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche }) })).json();
