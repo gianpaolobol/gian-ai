@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { GET as elenco, POST as leggi } from '@/app/api/github+api';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, riconosciRepo } from '@/lib/api';
-import { MAX_FONTI, finestra, leggibile, scegliFile, senzaSegreti } from '@/server/github';
+import { MAX_FONTI, completa, finestra, leggibile, scegliFile, senzaSegreti } from '@/server/github';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -102,4 +102,14 @@ it('riconosce la repo nominata', () => {
   expect(riconosciRepo('digita un testo', r)).toBeNull();
   expect(riconosciRepo('a che punto è la repo Penna Viva?', r)).toBe('io/penna-viva');
   expect(riconosciRepo('quali repo ho su GitHub?', r)).toBe('*');
+});
+
+it('apre i file brevi di una repo piccola e dichiara quelli non aperti', async () => {
+  const f = [{ path: 'README.md', size: 90 }, { path: 'fixtures/sample.txt', size: 300 }, { path: 'grande.md', size: 9_000 }];
+  expect(completa(['README.md'], f, 4)).toEqual(['README.md', 'fixtures/sample.txt']);
+  expect(completa(['README.md'], f, 1)).toEqual(['README.md']);
+  expect(completa(['README.md'], Array.from({ length: 31 }, (_, i) => ({ path: `f${i}`, size: 5 })), 4)).toEqual(['README.md']);
+  const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'Quali moduli ha Luminaria?' }))).json();
+  expect(r.fonti).toMatch(/^File aperti: .*src\/a\.ts/);
+  expect(richieste.length).toBeLessThanOrEqual(10);
 });

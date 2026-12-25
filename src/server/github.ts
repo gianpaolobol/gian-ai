@@ -91,6 +91,13 @@ export function scegliFile(percorsi: string[], domanda: string, trovati: string[
     .sort((a, b) => b.v - a.v || a.p.length - b.p.length).slice(0, massimo).map((x) => x.p);
 }
 
+/** Se restano posti e la repo è piccola si aprono anche i file brevi: la ricerca di GitHub può non averli indicizzati. */
+export function completa(scelti: string[], file: { path: string; size?: number }[], massimo: number): string[] {
+  if (file.length > 30) return scelti;
+  const altri = file.filter((x) => !scelti.includes(x.path) && (x.size ?? 0) > 0 && (x.size ?? 0) <= 3_000).sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
+  return [...scelti, ...altri.map((x) => x.path)].slice(0, massimo);
+}
+
 export function baseRepo(repo: string): string {
   const [proprietario, nome, altro] = repo.split('/');
   if (altro !== undefined || !NOME.test(proprietario ?? '') || !NOME.test(nome ?? '') || /^\.+$/.test(proprietario) || /^\.+$/.test(nome)) throw new ErroreApi(400, 'formato', 'Repository non valido.');
@@ -128,8 +135,10 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
   if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [] };
   if (!albero.ok) throw new ErroreApi(404, 'github', 'Non trovo questo repository, o la chiave non può leggerlo.');
   const a = (await albero.json()) as { tree: { path: string; type: string; size?: number }[] };
-  const percorsi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path)).map((x) => x.path);
-  const scelti = scegliFile(percorsi, domanda, (ricerca?.items ?? []).map((x: any) => x.path), modifica ? 2 : MAX_FILE);
+  const validi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path));
+  const percorsi = validi.map((x) => x.path);
+  const massimo = modifica ? 2 : MAX_FILE;
+  const scelti = completa(scegliFile(percorsi, domanda, (ricerca?.items ?? []).map((x: any) => x.path), massimo), validi, massimo);
 
   const riga = (t: unknown) => String(t ?? '').split('\n')[0].slice(0, 120);
   const testa = [
@@ -146,7 +155,9 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
     } catch { return null; }
   }))).filter((x) => x !== null);
 
-  let resto = MAX_FONTI - testa.length - 100;
+  const chiusi = percorsi.length - letti.length;
+  const avviso = `File aperti: ${letti.map((f) => f.p).join(', ') || 'nessuno'}. ${chiusi ? `Altri ${chiusi} file NON sono stati aperti: di quelli conosci solo il nome.` : 'Sono tutti i file leggibili.'}`;
+  let resto = MAX_FONTI - testa.length - avviso.length - 100;
   const pezzi: string[] = [];
   letti.forEach((f, i) => {
     const parte = Math.floor(resto / (letti.length - i)) - f.p.length - 60;
@@ -156,7 +167,7 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
     const t = `--- File ${f.p}${v.intero ? '' : v.inizio ? ' (solo una parte, dal mezzo)' : ' (solo l’inizio)'}\n${v.testo}`;
     pezzi.push(t); resto -= t.length + 2;
   });
-  return { fonti: senzaSegreti([testa, ...pezzi].join('\n\n')).slice(0, MAX_FONTI), file: letti.map((f) => f.p) };
+  return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, MAX_FONTI), file: letti.map((f) => f.p) };
 }
 
 export async function riassumiRepo(): Promise<Lettura> {
