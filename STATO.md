@@ -71,3 +71,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-25 [Claude] Confronto della trascrizione con la chiave Groq vera e voce sintetica (ramo `prova/voce`). Nomi tecnici: prima quasi tutti sbagliati, ora giusti. Con rumore: prima scambiato per thailandese, ora italiano con due parole sbagliate. Voce bassissima: sbagliata prima e adesso. Silenzio: Whisper inventava «Grazie», ora non si invia. Non provata con una voce umana.
 - 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 15 senza un'altra revisione. Vale solo per questa PR.
 - 2026-12-25 [Claude] Tolto Mistral dal codice e dal collaudo, chiesto da Gian: la sua API richiede il pagamento a consumo.
+- 2026-12-25 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 16 senza un'altra revisione. Vale solo per questa PR.
