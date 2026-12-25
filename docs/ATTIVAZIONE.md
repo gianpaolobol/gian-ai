@@ -6,7 +6,7 @@ Tutto con piani gratuiti. Non inserire mai una carta di pagamento.
 I punti 1 e 2 sono fatti dal 24/12/2026: progetto `gian-ai`, `https://mjulvraybftmwihfgqzr.supabase.co`. Non rieseguire lo schema.
 
 1. Crea un progetto gratuito su supabase.com, regione UE.
-2. **SQL Editor** → incolla ed esegui, in ordine e una volta sola, i file di `server/supabase/migrations/`: `0001_iniziale.sql`, `0002_memoria.sql`, `0003_inviti.sql`.
+2. **SQL Editor** → incolla ed esegui, in ordine e una volta sola, i file di `server/supabase/migrations/`: `0001_iniziale.sql`, `0002_memoria.sql`, `0003_inviti.sql`, `0004_ricerca.sql`.
 3. **Authentication → SMTP**: imposta un SMTP proprio. Il servizio incluso manda 2 email all'ora e solo ai membri del progetto. Con Gmail: `smtp.gmail.com`, porta 465, il tuo indirizzo e una *password per le app* di Google.
 4. **Authentication → Email templates**: in *Confirm sign up* e in *Magic link or OTP* scrivi `Il tuo codice Gian AI è {{ .Token }}`. Nei progetti nuovi si può fare solo dopo il punto 3.
 5. **Authentication → Hooks**: attiva *Before User Created* → Postgres → `public.controlla_invito`. In *Sign In / Providers → Email* lascia accesa la conferma dell'indirizzo e imposta la password minima a 8.

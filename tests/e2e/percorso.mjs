@@ -162,7 +162,7 @@ try {
 
   // Ricerca sul web: Groq con fonti vere, poi Tavily quando Groq è esaurito.
   stato.pause = {}; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').fill('Che film ci sono stasera in TV?'); await premi('Invia');
-  await p.getByText('GPT-OSS 120B · Groq · Web').waitFor(); await p.getByRole('link', { name: 'guidatv.example.it' }).waitFor(); assert.equal(await p.getByText('【').count(), 0); await p.waitForTimeout(400); await foto('15a-web');
+  await p.getByText('GPT-OSS 120B · Groq · Web').waitFor(); await p.getByRole('link', { name: 'guidatv.example.it' }).waitFor(); assert.equal(await p.getByText('【').count(), 0); assert.equal(await p.getByText('*').count(), 0); await p.waitForTimeout(400); await foto('15a-web');
   await p.getByRole('button', { name: 'Ascolta la risposta' }).click(); assert.doesNotMatch((await p.evaluate(() => window.letti)).at(-1), /Fonti|guidatv/); await premi('Ferma la lettura');
   stato.groqWebEsaurito = true; await p.getByLabel('Messaggio').fill('Che tempo fa domani a Modena?'); await premi('Invia'); await p.getByText('massima 9 gradi').waitFor(); await p.getByRole('link', { name: 'meteo.example.it' }).waitFor();
   assert.deepEqual(stato.ricerche.map((r) => r[0]), ['groq', 'groq', 'tavily']); assert.match(stato.messaggi.at(-1).testo, /Fonti: \[meteo/); stato.groqWebEsaurito = false; stato.pause = {};
