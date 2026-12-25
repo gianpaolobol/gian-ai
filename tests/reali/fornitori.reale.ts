@@ -52,19 +52,6 @@ describe('fornitori veri', () => {
     }, 150_000);
   }
 
-  // Candidati gratuiti che dichiarano di non addestrare: si guarda solo chi risponde.
-  it('sonda', async () => {
-    if (!(await contoGratuito('openrouter', env, fetch))) return;
-    for (const model of (env.SONDA_MODELLI ?? '').split(',').filter((x) => x.endsWith(':free'))) {
-      const r = await fetch(`${FORNITORI.openrouter.base}/chat/completions`, {
-        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENROUTER_APIKEY}` }, signal: AbortSignal.timeout(40_000),
-        body: JSON.stringify({ model, provider: { data_collection: 'deny' }, max_tokens: 1500, messages: [{ role: 'user', content: 'Spiega in due frasi, in italiano, a cosa serve un parafulmine.' }] }),
-      }).catch(() => null);
-      const c = await r?.json().catch(() => null) as any;
-      righe.push(`SONDA ${model} HTTP ${r?.status} costo=${c?.usage?.cost ?? 'n/d'} ${pulisci(c?.choices?.[0]?.message?.content ?? JSON.stringify(c?.error?.message ?? c))}`);
-    }
-  }, 250_000);
-
   it('trascrizione', async () => {
     expect(fornitoreAttivo('groq', env) && (await contoGratuito('groq', env, fetch))).toBe(true);
     const modulo = new FormData();

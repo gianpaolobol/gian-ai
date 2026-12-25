@@ -101,14 +101,11 @@ describe('riservatezza', () => {
     const f = (o: object) => new Set(disponibili({ proprietario: false, consensoDati: false, env, ...o }).map((m) => m.fornitore));
     expect(f({})).toEqual(new Set(['groq', 'openrouter']));
     expect(f({ consensoDati: true })).toEqual(new Set(['groq', 'openrouter']));
-    const id = (consensoDati: boolean) => disponibili({ proprietario: false, consensoDati, env }).map((m) => m.id);
-    expect(id(false)).not.toContain('or-nemotron');
-    expect(id(true)).toContain('or-nemotron');
     expect(f({ proprietario: true, consensoDati: true }).has('gemini')).toBe(true);
     expect(f({ proprietario: true }).has('gemini')).toBe(false);
   });
-  it('OpenRouter esclude chi raccoglie dati, salvo i modelli sotto consenso', () => {
-    for (const m of MODELLI.filter((x) => x.fornitore === 'openrouter' && !x.usaDati)) expect(m.parametri, m.id).toMatchObject({ provider: { data_collection: 'deny' } });
+  it('OpenRouter esclude chi raccoglie dati', () => {
+    for (const m of MODELLI.filter((x) => x.fornitore === 'openrouter')) expect(m.parametri, m.id).toMatchObject({ provider: { data_collection: 'deny' } });
   });
   it('non scrive nei log né testi né chiavi', async () => {
     const log = vi.mocked(console.warn); log.mockClear();
@@ -170,8 +167,8 @@ describe('scelta', () => {
     expect(classifica('Confronta', true)).toBe('veloce');
   });
   it('mette per primo il modello scelto, ma tiene gli altri di riserva', () => {
-    const o = ordina(MODELLI, 'codice', 'or-glm');
-    expect(o[0].id).toBe('or-glm');
+    const o = ordina(MODELLI, 'codice', 'openrouter-free');
+    expect(o[0].id).toBe('openrouter-free');
     expect(o).toHaveLength(MODELLI.length);
   });
   it('taglia la cronologia tenendo l’ultima domanda', () => {

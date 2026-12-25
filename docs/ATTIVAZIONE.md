@@ -23,9 +23,9 @@ Le quattro chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENROU
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 
-Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini non controllato. La variabile si imposta dopo la revisione indipendente.
+Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini senza pagamenti attivi, confermato da Gian. **25/12/2026: Mistral è spento nel codice**, perché il piano Free non comprende più l'API e chiede il pagamento a consumo (non attivarlo). La variabile si imposta dopo la revisione indipendente.
 
-Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati; Mistral → Admin → piano gratuito.
+Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati.
 
 ## 3. Pubblicazione web
 Il repository è collegato al progetto Expo dal 24/12/2026: non serve alcun token. Dopo l'unione in `main`, da expo.dev → gian-ai → *Workflows* si avvia **Pubblica web**. Pubblica solo da `main` e solo in produzione: non esiste un'anteprima, che userebbe le stesse chiavi e lo stesso database.

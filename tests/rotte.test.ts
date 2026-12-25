@@ -51,8 +51,8 @@ it('se la chat rileva un conto a pagamento si fermano anche trascrizione e colla
   expect(ai).toBe(1);
   limiteGroq = '100';
   expect((await trascrivi(audio())).status).toBe(503);
-  const c = await (await collaudo(req('application/json', '{"fornitore":"groq"}'))).json();
-  expect(c.esito).toContain('bloccato');
+  const c = await (await collaudo(req('application/json', '{"modello":"groq-20b"}'))).json();
+  expect(c.esito).toBe('occupato o esaurito');
   expect(ai).toBe(1);
 });
 
@@ -68,6 +68,7 @@ it('se la trascrizione rileva un conto a pagamento scarta il testo e ferma la ch
 
 it('la diagnosi in lettura non chiama nessun fornitore', async () => {
   const d = await (await stato(req('application/json'))).json();
-  expect(d.fornitori[0]).toEqual({ id: 'groq', fornitore: 'Groq', esito: 'pronto' });
+  expect(d.modelli[0]).toEqual({ id: 'groq-120b', etichetta: 'GPT-OSS 120B', fornitore: 'Groq', attivo: true, esito: 'pronto' });
+  expect(d.modelli.find((m: any) => m.id === 'mistral-small').esito).toContain('spento');
   expect(ai).toBe(0);
 });

@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova', MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'mistral'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", MISTRAL_API_KEY: 'chiave-mistral-prova', FORNITORI_GRATUITI_VERIFICATI: ["groq", "mistral", "openrouter"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -26,7 +26,9 @@ const URL_APP = 'http://localhost:8099';
 for (let i = 0; i < 60; i++) { if (await fetch(URL_APP).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 500)); }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
-const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, locale: 'it-IT', permissions: ['microphone'] });
+const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, locale: 'it-IT', permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
+// Chrome senza schermo non ha voci: si registra il testo e la lettura resta in corso finché non la si ferma.
+await ctx.addInitScript(() => { window.letti = []; speechSynthesis.speak = (u) => { window.letti.push(u.text); }; });
 const p = await ctx.newPage();
 const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('console', (m) => m.type() === 'error' && errori.push(m.text()));
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
@@ -52,11 +54,31 @@ try {
   assert.deepEqual(stato.chiamate, ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']); assert.equal(stato.pause['groq-120b'], 90);
   passo('429 sul primo modello, risponde il secondo');
 
+  await p.getByRole('button', { name: 'Copia la risposta' }).click(); await p.getByRole('button', { name: 'Copiato', exact: true }).waitFor();
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /sollecito gentile/);
+  await p.getByRole('button', { name: 'Ascolta la risposta' }).click(); await p.getByRole('button', { name: 'Ferma la lettura' }).waitFor();
+  const letto = (await p.evaluate(() => window.letti)).at(-1); assert.match(letto, /ricordare la data/); assert.doesNotMatch(letto, /[*#`|]|https/);
+  await p.getByRole('button', { name: 'Ferma la lettura' }).click(); await p.getByRole('button', { name: 'Ascolta la risposta' }).waitFor();
+  passo('risposta copiata e letta ad alta voce');
+
+  await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByText('Rifai la risposta con').waitFor(); await p.waitForTimeout(350); await foto('6b-rifai');
+  await p.getByRole('button', { name: 'GPT-OSS 20B' }).click(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); assert.equal(stato.chiamate.at(-1), 'openai/gpt-oss-20b');
+  for (let i = 0; i < 20 && stato.messaggi.length !== 2; i++) await p.waitForTimeout(100);
+  assert.deepEqual(stato.messaggi.map((m) => [m.ruolo, m.modello]), [['user', undefined], ['assistant', 'GPT-OSS 20B · Groq']]);
+  stato.tuttiEsauriti = true; await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByRole('button', { name: 'Automatico', exact: true }).click();
+  await p.getByText('tutti occupati o esauriti').waitFor(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); stato.tuttiEsauriti = false; stato.pause = {};
+  passo('risposta rifatta con un’altra AI; se fallisce resta quella di prima');
+
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Scrivi una mail di sollecito').first().waitFor(); await p.waitForTimeout(350); await foto('7-cronologia');
-  await p.getByRole('button', { name: 'Scrivi una mail di sollecito gentile e valuta il tono', exact: true }).click(); await p.getByText('Qwen 3.8 27B · Groq').waitFor();
+  await p.getByRole('button', { name: 'Scrivi una mail di sollecito gentile e valuta il tono', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').waitFor();
   passo('cronologia ritrovata dopo il ricaricamento');
 
-  await p.getByRole('button', { name: /^Modello:/ }).click(); await p.getByText('GPT-OSS 20B').waitFor(); assert.equal(await p.getByText('Mistral Small').count(), 0); await p.waitForTimeout(350); await foto('8-modelli');
+  await p.getByLabel('Apri cronologia').click(); await p.getByRole('button', { name: /^Gestisci/ }).click(); await p.getByLabel('Nome della chat').waitFor(); await p.waitForTimeout(350); await foto('7b-gestisci');
+  await p.getByLabel('Nome della chat').fill('Sollecito fattura'); await p.getByRole('button', { name: 'Salva il nome' }).click(); await p.getByLabel('Nome della chat').waitFor({ state: 'detached' });
+  assert.equal(stato.conversazioni[0].titolo, 'Sollecito fattura');
+  passo('chat rinominata');
+
+  await p.getByRole('button', { name: /^Modello:/ }).click(); await p.getByRole('radio', { name: 'GPT-OSS 20B' }).waitFor(); assert.equal(await p.getByText('Mistral Small').count(), 0); await p.waitForTimeout(350); await foto('8-modelli');
   await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 80 } });
   passo('senza consenso niente modelli che addestrano');
 
@@ -71,7 +93,9 @@ try {
   await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByText('Ti ascolto').waitFor(); await p.waitForTimeout(900); await foto('11-ascolto');
   if (await p.getByRole('button', { name: /Ti ascolto/ }).count()) await p.getByRole('button', { name: /Ti ascolto/ }).click({ timeout: 2000 }).catch(() => {});
   await p.getByText('Di solito fa freddo').waitFor(); await foto('12-risposta-voce'); assert(stato.chiamate.includes('whisper'));
-  passo('domanda a voce, trascrizione, risposta');
+  for (let i = 0; i < 20 && stato.conversazioni.length < 2; i++) await p.waitForTimeout(100);
+  assert.match(stato.conversazioni[1].titolo, /Che tempo fa/);
+  passo('domanda a voce, trascrizione, risposta, scambio in cronologia');
 
   await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await p.getByRole('button', { name: 'Parla con Gian AI' }).waitFor();
   await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');
@@ -79,7 +103,7 @@ try {
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');
   passo('impostazioni e piani');
 
-  await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Scrivi una mail di sollecito gentile e valuta il tono', exact: true }).click(); await p.getByText('Qwen 3.8 27B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await p.getByText('Accedi a Gian AI').waitFor(); assert(stato.eliminato);
   passo('eliminazione account');

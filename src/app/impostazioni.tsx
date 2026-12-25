@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Sezione } from '@/components/Pagina';
 import { chiama } from '@/lib/api';
@@ -18,7 +18,7 @@ function Interruttore({ titolo, nota, valore, onChange }: { titolo: string; nota
   return (
     <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
       <View style={{ flex: 1, gap: 2 }}><Testo>{titolo}</Testo><Testo tipo="nota">{nota}</Testo></View>
-      <Switch aria-label={titolo} value={valore} onValueChange={onChange} trackColor={{ true: colori.fucsia, false: colori.bordo }} thumbColor={colori.testo} />
+      <Switch aria-label={titolo} value={valore} onValueChange={onChange} trackColor={{ true: colori.fucsia, false: colori.bordo }} thumbColor={colori.testo} {...(Platform.OS === 'web' ? { activeThumbColor: colori.testo } : {})} />
     </View>
   );
 }
@@ -94,8 +94,11 @@ export default function Impostazioni() {
         <Bottone testo="Vedi i piani" variante="linea" onPress={() => router.push('/abbonamenti')} />
       </Sezione>
       <Sezione titolo="Privacy">
-        <Interruttore titolo="Usa anche i modelli che imparano dai messaggi" nota="Se è spento, le domande vanno solo ai modelli che non le usano per addestrare."
-          valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
+        {account?.proprietario ? (
+          <Interruttore titolo="Usa anche Gemini" nota="Con la quota gratuita Google può usare i messaggi per migliorare i suoi modelli."
+            valore={preferenze.consensoDati} onChange={(v) => imposta({ consensoDati: v })} />
+        ) : null}
+        <Testo tipo="nota">Le domande scritte vanno a Groq o a OpenRouter, con la richiesta di non usarle per addestrare.</Testo>
         <Testo tipo="nota">Le domande a voce vengono inviate a Groq per la trascrizione. Gian AI non conserva la registrazione.</Testo>
       </Sezione>
       <Sezione titolo="Voce">

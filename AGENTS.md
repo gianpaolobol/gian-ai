@@ -27,3 +27,9 @@ Questo repository fa parte della piattaforma di Gian Paolo Franceschini.
 - Ogni richiesta a un fornitore passa dai controlli di `src/server/costi.ts`, anche voce e collaudo. Una risposta con segnale di costo si scarta.
 - Ogni rotta può fare al massimo 10 richieste esterne (piano gratuito). Chi aggiunge una chiamata aggiorna il conto in `rispondi` e il test relativo.
 - La funzione SQL `pausa_modello` si chiama ora `metti_in_pausa`.
+
+## [Claude] Solo AI che rispondono — 2026-12-25
+
+- Un modello entra nell'elenco solo dopo essere risultato `FUNZIONA` nel workflow `Prova fornitori`. Chi è `sospeso` in `FORNITORI` resta spento anche con chiave e verifica.
+- La somma dei modelli OpenRouter non supera 20 richieste al minuto e 50 al giorno: il limite è del conto, non del modello.
+- Le operazioni sulla cronologia passano da `src/lib/cronologia.ts`.

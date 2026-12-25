@@ -46,7 +46,7 @@ export function classifica(testo: string, vocale = false): Attitudine {
 export function disponibili(o: Opzioni): Modello[] {
   return MODELLI.filter((m) => {
     const f = FORNITORI[m.fornitore];
-    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!(f.usaDati || m.usaDati) || o.consensoDati);
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || o.consensoDati);
   });
 }
 

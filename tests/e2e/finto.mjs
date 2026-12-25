@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
+let contatore = 0;
 export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false };
 
 export const server = createServer(async (req, res) => {
@@ -36,11 +37,13 @@ export const server = createServer(async (req, res) => {
   if (p === '/rest/v1/conversazioni') {
     if (req.method === 'GET') return dai([...stato.conversazioni].reverse());
     if (req.method === 'POST') { const c = { id: crypto.randomUUID(), ...j() }; stato.conversazioni.push(c); return dai(uno ? c : [c], 201); }
+    if (req.method === 'PATCH') { const id = u.searchParams.get('id').slice(3); Object.assign(stato.conversazioni.find((c) => c.id === id) ?? {}, j()); return dai(null, 204); }
     if (req.method === 'DELETE') { const id = u.searchParams.get('id').slice(3); stato.conversazioni = stato.conversazioni.filter((c) => c.id !== id); return dai(null, 204); }
     return dai(null, 204);
   }
   if (p === '/rest/v1/messaggi') {
-    if (req.method === 'POST') { stato.messaggi.push(j()); return dai(null, 201); }
+    if (req.method === 'POST') { const m = { id: ++contatore, ...j() }; stato.messaggi.push(m); return dai(uno ? { id: m.id } : [m], 201); }
+    if (req.method === 'DELETE') { const id = Number(u.searchParams.get('id').slice(3)); stato.messaggi = stato.messaggi.filter((m) => m.id !== id); return dai(null, 204); }
     return dai(stato.messaggi.filter((m) => m.conversazione === u.searchParams.get('conversazione').slice(3)));
   }
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
@@ -54,7 +57,7 @@ export const server = createServer(async (req, res) => {
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'
-      : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });
+      : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n| Quando | Tono |\n|---|---|\n| Primo invio | **Cordiale** |\n| Dopo 15 giorni | Fermo |\n\nVedi la [guida](https://example.com/guida).\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });
   }
   dai({ manca: p }, 404);
 });

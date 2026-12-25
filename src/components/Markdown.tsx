@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { Fragment, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { caratteri, colori } from '@/lib/tema';
 import { Testo } from './Base';
 
@@ -8,7 +8,7 @@ const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-
 
 function InLinea({ testo }: { testo: string }) {
   return testo.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((p, i) => {
-    if (/^\*\*[^*]+\*\*$/.test(p)) return <Testo key={i} style={{ fontFamily: caratteri.medio }}>{p.slice(2, -2)}</Testo>;
+    if (/^\*\*[^*]+\*\*$/.test(p)) return <Text key={i} style={{ fontFamily: caratteri.medio }}>{p.slice(2, -2)}</Text>;
     if (/^`[^`]+`$/.test(p)) return <Testo key={i} style={s.codiceInLinea}>{p.slice(1, -1)}</Testo>;
     const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(p);
     if (link) return <Testo key={i} role="link" style={s.link} onPress={() => { Linking.openURL(link[2]).catch(() => {}); }}>{link[1]}</Testo>;
