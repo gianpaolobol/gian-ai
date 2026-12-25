@@ -18,7 +18,7 @@ const quota = (id: string): Quote => ({
 });
 
 describe('fornitori veri', () => {
-  for (const m of MODELLI) {
+  for (const m of MODELLI.filter((x) => !FORNITORI[x.fornitore].sospeso)) {
     it(m.id, async () => {
       azzeraControlli();
       expect(fornitoreAttivo(m.fornitore, env), 'chiave o verifica mancante').toBe(true);
