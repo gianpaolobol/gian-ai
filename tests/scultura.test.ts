@@ -15,10 +15,10 @@ vi.mock('@/lib/api', () => ({ chiama: vi.fn() }));
 const MAGLIA = Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64');
 const CODICE = 'c'.repeat(48), FOTO = 'data:image/jpeg;base64,/9j/AAAA';
 let chiamate: { url: string; metodo: string; corpo: any; chiave: string | null; rinvio?: string }[] = [], email = 'io@x.it';
-let conto: any, spazio: any, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
+let conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
 const evento = (v: unknown, tipo = 'complete') => `event: heartbeat\ndata: null\n\nevent: ${tipo}\ndata: ${JSON.stringify(v)}\n\n`;
 beforeEach(() => {
-  chiamate = []; email = 'io@x.it'; conto = { name: 'gian', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
+  chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -31,10 +31,11 @@ beforeEach(() => {
     if (via.endsWith('correggi_uso')) return Response.json(null);
     if (via === 'H/whoami-v2') return Response.json(conto);
     if (via === 'H/spaces/Gian_P/Officina-3D/runtime') return Response.json(spazio);
+    if (via === 'H/spaces/Gian_P/Officina-3D') return Response.json(scheda);
     if (via === 'S/info') return Response.json({});
     const m = /^S\/call\/(\w+)(\/ev-12345678)?$/.exec(via);
     if (m) return m[2] ? new Response(evento(eventi[m[1]])) : Response.json({ event_id: 'ev-12345678' });
-    if (via === `S/file=/tmp/officina-a1/${CODICE}.maglia`) return new Response(MAGLIA);
+    if (via === `S/file=/tmp/officina-a1/${CODICE}.maglia`) return maglia();
     throw new Error(`rete vietata: ${url}`);
   });
 });
@@ -52,11 +53,16 @@ describe('avvio', () => {
     for (const c of chiamate) { const hf = /^[HS]\//.test(c.url); expect(c.chiave === 'Bearer chiave-hf', c.url).toBe(hf); if (hf) expect(c.rinvio).toBe('manual'); }
   });
   it('se il conto o la scheda non sono certamente gratuiti la foto non parte', async () => {
-    const casi: [any, any][] = [[{ isPro: true, canPay: false }, spazio], [{ isPro: false, canPay: true }, spazio], [{ name: 'x' }, spazio], [null, spazio], [conto, { stage: 'RUNNING', hardware: { current: 'a10g-small', requested: 'a10g-small' } }], [conto, { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 't4-small' } }], [conto, { stage: 'RUNNING' }], [conto, {}]];
+    const casi: [any, any][] = [[{ ...conto, isPro: true }, spazio], [{ ...conto, canPay: true }, spazio], [{ name: 'x' }, spazio], [null, spazio], [conto, { stage: 'RUNNING', hardware: { current: 'a10g-small', requested: 'a10g-small' } }], [conto, { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 't4-small' } }], [conto, { stage: 'RUNNING' }], [conto, { stage: 'RUNNING', hardware: { current: null, requested: 'zero-a10g' } }], [conto, {}]];
     for (const [c, s] of casi) { conto = c; spazio = s; const r = await avvia(); expect(r.http, JSON.stringify([c, s])).toBe(503); }
-    codici = { whoami: 500 }; conto = { isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g' } }; expect((await avvia()).codice).toBe('costo');
+    codici = { whoami: 500 }; conto = { name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g' } }; expect((await avvia()).codice).toBe('costo');
     codici = { whoami: 302 }; expect((await avvia()).codice).toBe('costo');
     expect(partite()).toHaveLength(0); expect(chiamate.some((c) => c.url.includes('prenota_'))).toBe(false);
+  });
+  it('se lo Space è pubblico, di altri o altrove la foto non parte', async () => {
+    const giusta = scheda; for (const s of [{ ...giusta, private: false }, { ...giusta, private: undefined }, { ...giusta, id: 'altro/spazio' }, { ...giusta, host: 'https://male.example' }, null]) { scheda = s; expect((await avvia()).codice, JSON.stringify(s)).toBe('riservatezza'); }
+    scheda = giusta; conto = { ...conto, name: 'altro' }; expect((await avvia()).codice).toBe('riservatezza'); conto = { ...conto, name: 'Gian_P' }; scheda = { ...giusta, host: undefined }; expect((await avvia()).http).toBe(200);
+    expect(partite()).toHaveLength(1); expect(chiamate.length).toBeLessThan(60);
   });
   it('sveglia lo Space addormentato senza consumare nulla', async () => {
     for (const stage of ['SLEEPING', 'APP_STARTING', 'BUILDING']) { chiamate = []; spazio = { stage, hardware: { current: null, requested: 'zero-a10g' } }; expect((await avvia()).stato).toBe('accensione'); expect(chiamate.some((c) => c.url === 'S/info')).toBe(stage === 'SLEEPING'); }
@@ -87,6 +93,10 @@ describe('seguire e ritirare', () => {
     expect(chiamate.some((c) => c.url.includes('cattivo'))).toBe(false);
     for (const path of ['/etc/passwd', '/tmp/../etc/x.maglia', '/tmp/a/x.stl', 5]) { eventi.file = [{ path }]; expect((await manda({ azione: 'ritira', codice: CODICE })).status).toBe(502); }
   });
+});
+it('un file che non finisce mai si ferma a 25 MB, anche senza dichiarare quanto è grande', async () => {
+  let dati = 0; maglia = () => new Response(new ReadableStream({ pull(c) { dati += 1e6; c.enqueue(new Uint8Array(1e6)); } }));
+  const r = await manda({ azione: 'ritira', codice: CODICE }); await expect(r.arrayBuffer()).rejects.toThrow(); expect(dati).toBeLessThan(30e6);
 });
 describe('maglia scritta da Officina 3D', () => {
   it('si legge uguale e si esporta', () => {

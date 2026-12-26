@@ -272,3 +272,11 @@ Richiesta di Gian: un motore che non dipenda dal suo PC. Gira in uno Space priva
 - Il codice del lavoro lo sceglie l'app e resta sul dispositivo: chiudere Safari non ferma nulla e lo stesso lavoro non parte due volte.
 - L'indirizzo del file dato dallo Space non si segue mai: si ricompone, e la chiave non segue i rinvii.
 - `src/solido/scultura.ts` è il gemello di `maglia.py` in officina-3d: si cambiano insieme.
+
+## [Claude] Rettifica: Oggetti 3D interi da una foto — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 29.
+
+- Prima di ogni foto si controlla anche che lo Space sia privato, dello stesso conto della chiave e all'indirizzo che chiamiamo, e la scheda video su cui gira adesso, non solo quella richiesta.
+- Il file ritirato si conta mentre passa: oltre 25 MB si interrompe, qualunque dimensione dichiari.
+- Se l'account non è ancora caricato, l'app lo chiede prima di decidere: una foto destinata al motore 3D non finisce intanto a un'altra AI. A motore spento resta il comportamento già pubblicato, con la foto letta dalle AI della chat.

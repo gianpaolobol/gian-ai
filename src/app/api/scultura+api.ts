@@ -4,7 +4,7 @@ import { CANDIDATO, CODICE, FOTO, avviaScultura, esitoScultura, preparaMotore, r
 /** Come un messaggio scritto e come un'immagine. */
 const SECONDI = 30;
 
-/** Avvia, segue e ritira un modello 3D da una foto. Solo il proprietario: i minuti gratuiti sono del suo conto. Al massimo 7 richieste esterne. */
+/** Avvia, segue e ritira un modello 3D da una foto. Solo il proprietario: i minuti gratuiti sono del suo conto. Al massimo 8 richieste esterne. */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req);
   if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');

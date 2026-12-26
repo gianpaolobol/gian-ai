@@ -6,8 +6,9 @@ import { ErroreApi } from './contesto';
  *
  * Costo zero, controllato a ogni avvio prima di mandare la foto:
  * - il conto non è PRO e non ha un metodo di pagamento (`whoami-v2`): finiti i minuti gratuiti Hugging Face si ferma;
- * - lo Space gira su ZeroGPU, che nel piano gratuito non si paga. Qualunque altra scheda video è a pagamento.
- * Se una delle due cose non è certa non parte nulla.
+ * - lo Space è privato, è del conto stesso e risponde all'indirizzo che chiamiamo;
+ * - gira su ZeroGPU, che nel piano gratuito non si paga. Qualunque altra scheda video è a pagamento.
+ * Se una di queste cose non è certa non parte nulla.
  */
 const HUB = 'https://huggingface.co/api', NOME = /^[A-Za-z0-9][\w.-]{0,95}\/[A-Za-z0-9][\w.-]{0,95}$/;
 const FILE = /^\/tmp\/(?!.*\.\.)[\w./-]{1,300}\.maglia$/, MASSIMO = 25e6;
@@ -23,14 +24,21 @@ const muto = () => new ErroreApi(502, 'motore', 'Il motore 3D non risponde. Ripr
 // `manual`: la chiave non segue mai un rinvio verso un altro indirizzo.
 const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { return await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal: AbortSignal.timeout(attesa) }); } catch { throw muto(); } };
 
-/** «pronto» = si può mandare la foto. «accensione» = lo Space dormiva e sta partendo. Due richieste, tre se va svegliato. */
+/** «pronto» = si può mandare la foto. «accensione» = lo Space dormiva e sta partendo. Tre richieste, quattro se va svegliato. */
 export async function preparaMotore(): Promise<'pronto' | 'accensione'> {
   const n = spazio(); if (!n || !process.env.HF_TOKEN_3D) throw new ErroreApi(503, 'spento', 'Il motore 3D non è collegato.');
-  const [conto, stato] = await Promise.all([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
+  const [conto, stato, scheda0] = await Promise.all([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`), vai(`${HUB}/spaces/${n}`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
   if (conto?.isPro !== false || conto?.canPay !== false) { console.warn('[scultura] BLOCCATO: il conto non risulta gratuito'); throw new ErroreApi(503, 'costo', 'Non posso confermare che il conto Hugging Face sia gratuito: non ho inviato nulla.'); }
+  // La foto va solo a casa di Gian: uno Space pubblico, di altri o con un altro indirizzo non è il nostro.
+  const casa = String(scheda0?.host ?? '').replace(/\/$/, '');
+  if (scheda0?.private !== true || String(scheda0?.id ?? '').toLowerCase() !== n.toLowerCase() || n.split('/')[0].toLowerCase() !== String(conto?.name ?? '').toLowerCase() || (casa && casa !== new URL(indirizzo(n)).origin)) {
+    console.warn('[scultura] BLOCCATO: Space non privato o non del conto'); throw new ErroreApi(503, 'riservatezza', 'Il motore 3D non risulta privato e tuo: non ho inviato nulla.');
+  }
   const scheda = [stato?.hardware?.current, stato?.hardware?.requested].filter(Boolean);
   if (scheda.some((s) => !String(s).startsWith('zero-'))) { console.warn('[scultura] BLOCCATO: scheda video non gratuita'); throw new ErroreApi(503, 'costo', 'Il motore 3D non è sulla scheda video gratuita: non ho inviato nulla.'); }
-  if (stato?.stage === 'RUNNING' && scheda.length) return 'pronto';
+  // Acceso: conta la scheda su cui gira adesso, non quella richiesta.
+  if (stato?.stage === 'RUNNING' && !stato?.hardware?.current) { console.warn('[scultura] BLOCCATO: scheda video sconosciuta'); throw new ErroreApi(503, 'costo', 'Non so su quale scheda video gira il motore 3D: non ho inviato nulla.'); }
+  if (stato?.stage === 'RUNNING') return 'pronto';
   if (['BUILDING', 'APP_STARTING', 'RUNNING_BUILDING', 'RUNNING_APP_STARTING', 'STARTING'].includes(stato?.stage)) return 'accensione';
   if (stato?.stage === 'SLEEPING') { await vai(`${indirizzo(n)}/info`, {}, 8_000).catch(() => null); return 'accensione'; }
   console.warn(`[scultura] Space non disponibile: ${String(stato?.stage).slice(0, 30)}`); throw new ErroreApi(503, 'spento', 'Il motore 3D è fermo su Hugging Face. Va riavviato da lì.');
@@ -71,5 +79,8 @@ export async function ritiraScultura(codice: string): Promise<Response> {
   if (typeof v.path !== 'string' || !FILE.test(v.path)) throw muto();
   const r = await vai(`${indirizzo(spazio()!)}/file=${v.path}`, {}, 60_000);
   if (!r.ok || !r.body || Number(r.headers.get('content-length') ?? 0) > MASSIMO) throw muto();
-  return new Response(r.body, { headers: { 'content-type': 'application/octet-stream' } });
+  // `content-length` può mancare o mentire: si conta ciò che passa davvero.
+  let passati = 0;
+  const conta = new TransformStream<Uint8Array, Uint8Array>({ transform(p, c) { passati += p.byteLength; if (passati > MASSIMO) c.error(new Error('troppo grande')); else c.enqueue(p); } });
+  return new Response(r.body.pipeThrough(conta), { headers: { 'content-type': 'application/octet-stream' } });
 }

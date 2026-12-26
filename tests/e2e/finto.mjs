@@ -96,6 +96,7 @@ export const server = createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer chiave-hf-prova') return dai({}, 401);
     const h = stato.hf, m = /^\/gradio_api\/call\/(\w+)(?:\/(ev-\d+))?$/.exec(p);
     if (p === '/api/whoami-v2') return dai(h.conto);
+    if (p === '/api/spaces/prova/officina-3d') return dai({ id: 'prova/officina-3d', private: true, host: 'https://prova-officina-3d.hf.space' });
     if (p === '/api/spaces/prova/officina-3d/runtime') return dai({ stage: h.sonno ? 'SLEEPING' : 'RUNNING', hardware: { current: h.sonno ? null : 'zero-a10g', requested: 'zero-a10g' } });
     if (p === '/gradio_api/info') { h.sonno = false; return dai({}); }
     if (m && req.method === 'POST') {
