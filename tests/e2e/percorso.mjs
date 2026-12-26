@@ -234,6 +234,12 @@ try {
   await allega('dist/prove/logo.stl'); await crea('Cosa contiene?'); await p.getByText('Tre passi').nth(1).waitFor(); assert.match(stato.schede.at(-1), /Modello 3D STL: 6\d(\.\d+)? x/); await p.getByRole('button', { name: 'Apri logo.stl' }).click(); await p.getByRole('img', { name: /Anteprima di logo\.stl/ }).waitFor();
   passo('immagine allegata: vettori con un layer per colore, STL stampabile; STL riaperto');
 
+  // Nel dubbio la foto resta qui: la vede un'AI solo dopo il tasto, e riaprendo la chat si chiede di nuovo.
+  await premi('Nuova chat'); await allega('dist/prove/logo.png'); { const ai = stato.chiamate.length, viste = stato.viste.length;
+    await crea('Questa foto è privata. Che cos’è?'); await p.getByText('Non ho mandato la foto a nessuno.').waitFor(); await p.waitForTimeout(300); await foto('32-foto-in-dubbio'); assert.deepEqual([stato.chiamate.length, stato.viste.length], [ai, viste], 'nessuna AI prima del tasto');
+    await premi('Fai leggere la foto a un’AI'); await p.getByText('Tre passi').waitFor(); assert.equal(stato.viste.length, viste + 1); assert.equal(await p.getByText('Non ho mandato la foto a nessuno.').count(), 0); }
+  passo('foto in dubbio: nessun invio finché non si preme il tasto');
+
   // Oggetto 3D intero da una foto: parte solo con un tocco, continua ad app chiusa, si ritrova sul dispositivo.
   await premi('Nuova chat'); await allega('dist/prove/logo.png'); const aiPrimaDellaFoto = stato.chiamate.length; await crea('Fai il modello 3D di questa foto, alto 6 cm'); await p.getByRole('button', { name: 'Crea il modello' }).waitFor(); await p.waitForTimeout(400); await foto('33-foto-in-3d');
   assert.equal(await p.getByLabel('Altezza in mm').inputValue(), '60'); assert.equal(stato.chiamate.length, aiPrimaDellaFoto, 'nessuna AI coinvolta'); assert.equal(stato.hf.foto.length, 0, 'la foto non parte da sola'); assert.equal(await p.getByText('<<<').count(), 0);

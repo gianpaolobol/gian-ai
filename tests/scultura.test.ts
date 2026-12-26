@@ -8,7 +8,7 @@ import { conAllegato, leggiOpere, type Allegato } from '@/lib/opere';
 import { capacitaDi, operaGuasta } from '@/server/capacita';
 import { guidaApp } from '@/server/guida';
 import { biglietto, pulisciFoto } from '@/server/scultura';
-import { SCULTURA_SPENTA, fotoPerAI } from '@/lib/scultura-comando';
+import { FOTO_DA_CHIEDERE, SCULTURA_SPENTA, destinoFoto, permesso } from '@/lib/scultura-comando';
 import { POST as CHAT } from '@/app/api/chat+api';
 import { leggiMaglia } from '@/solido/scultura';
 import { stl } from '@/solido/esporta';
@@ -18,10 +18,10 @@ vi.mock('@/lib/api', () => ({ chiama: vi.fn() }));
 const MAGLIA = Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64');
 const CODICE = 'c'.repeat(48), FINTE = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')) as Record<'pulita' | 'conDati' | 'png', string>, FOTO = FINTE.pulita;
 let chiamate: { url: string; metodo: string; corpo: any; chiave: string | null; rinvio?: string }[] = [], email = 'io@x.it';
-let conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
+let registro: Record<string, string> = {}, conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
 const evento = (v: unknown, tipo = 'complete') => `event: heartbeat\ndata: null\n\nevent: ${tipo}\ndata: ${JSON.stringify(v)}\n\n`;
 beforeEach(() => {
-  chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
+  registro = {}; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -31,7 +31,8 @@ beforeEach(() => {
     if (via.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     if (via.endsWith('prenota_uso')) return Response.json('ok');
     if (via.endsWith('prenota_modello')) return Response.json(prenotato);
-    if (via.endsWith('correggi_uso')) return Response.json(null);
+    if (via.endsWith('prenota_scultura')) { const a = chiamate.at(-1)!.corpo, v = registro[a.p_codice]; if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); if (!prenotato) return Response.json('esaurito'); registro[a.p_codice] = a.p_impronta; return Response.json('nuovo'); }
+    if (via.endsWith('annulla_scultura')) { delete registro[chiamate.at(-1)!.corpo.p_codice]; return Response.json(null); }
     if (via === 'H/whoami-v2') return Response.json(conto);
     if (via === 'H/spaces/Gian_P/Officina-3D/runtime') return Response.json(spazio);
     if (via === 'H/spaces/Gian_P/Officina-3D') return Response.json(scheda);
@@ -75,8 +76,8 @@ describe('avvio', () => {
     spazio = { stage: 'PAUSED' }; expect((await avvia()).codice).toBe('spento');
   });
   it('quota finita o motore muto: l’uso torna indietro', async () => {
-    prenotato = null; expect((await avvia()).http).toBe(429); expect(partite()).toHaveLength(0); expect(chiamate.at(-1)!.url).toContain('correggi_uso');
-    prenotato = 'hf-officina'; codici = { 'S/call/avvia': 503 }; expect((await avvia()).http).toBe(502); expect(chiamate.at(-1)!.url).toContain('correggi_uso');
+    prenotato = null; expect((await avvia()).http).toBe(429); expect(partite()).toHaveLength(0); expect(registro).toEqual({});
+    prenotato = 'hf-officina'; codici = { 'S/call/avvia': 503 }; expect((await avvia()).http).toBe(502); expect(chiamate.at(-1)!.url).toContain('annulla_scultura'); expect(registro).toEqual({});
   });
   it('solo il proprietario, solo se collegato, solo richieste sensate', async () => {
     for (const c of [{ codice: 'corto' }, { codice: '../'.repeat(10) }, { foto: 'http://x/y.jpg' }, { foto: 'data:image/svg+xml;base64,AAAA' }, { altezza_mm: 2 }, { altezza_mm: '80' }, { dettaglio: 'max' }, { seme: 1.5 }, { azione: 'altro' }]) expect((await avvia(c)).http, JSON.stringify(c)).toBe(400);
@@ -140,11 +141,38 @@ describe('richiesta riconosciuta senza AI', () => {
     expect(conAllegato('x', foto)).toContain('immagine');
   });
 });
+describe('un lavoro, una prenotazione', () => {
+  const prenotate = () => chiamate.filter((c) => c.url.endsWith('prenota_scultura')).length;
+  it('ripetere lo stesso avvio non riprenota e non rimanda la foto', async () => {
+    eventi.esito = [{ stato: 'lavoro', secondi: 1 }]; const r = await Promise.all([avvia(), avvia()]); expect(r.map((x) => x.http)).toEqual([200, 200]);
+    chiamate = []; expect((await avvia()).biglietto).toBeTruthy(); expect(partite()).toHaveLength(0); expect(prenotate()).toBe(1); expect(chiamate.some((c) => /correggi|prenota_(uso|modello)/.test(c.url))).toBe(false); expect(chiamate.length).toBeLessThanOrEqual(10);
+  });
+  it('se la richiesta si era persa la foto riparte, senza un’altra prenotazione', async () => {
+    codici = { 'S/call/avvia': 200 }; const r = await avvia(); expect(r.codice).toBe('motore'); expect(Object.keys(registro)).toHaveLength(1); codici = {}; chiamate = [];
+    eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; expect((await avvia()).http).toBe(200); expect(partite()).toHaveLength(1); expect(chiamate.length).toBeLessThanOrEqual(10);
+  });
+  it('stesso codice con un’altra foto o altre misure: rifiutato', async () => {
+    await avvia(); chiamate = []; for (const x of [{ altezza_mm: 81 }, { seme: 2 }, { dettaglio: 'fine' }, { foto: FINTE.png }]) expect((await avvia(x)).codice, JSON.stringify(x).slice(0, 40)).toBe('diverso'); expect(partite()).toHaveLength(0);
+  });
+  it('se dopo l’avvio lo Space diventa pubblico o cambia scheda, la chiave non lo raggiunge più', async () => {
+    const b = (await avvia()).biglietto, giusta = scheda;
+    for (const [x, codice] of [[{ ...giusta, private: false }, 'riservatezza'], [{ ...giusta, host: 'https://altro.example' }, 'riservatezza'], [{ ...giusta, runtime: { hardware: { current: 'a10g-small' } } }, 'costo'], [null, 'riservatezza']] as const) for (const azione of ['esito', 'ritira']) { scheda = x; chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice).toBe(codice); expect(chiamate.some((c) => c.url.startsWith('S/'))).toBe(false); }
+    scheda = { ...giusta, runtime: { hardware: { current: 'zero-a10g' } } }; expect((await chiedi({ azione: 'esito', codice: CODICE, biglietto: b })).http).toBe(200);
+  });
+});
 describe('foto protette', () => {
+  it('fuori misura, troncata, con pezzi sconosciuti o senza punti: rifiutata', () => {
+    const jpg = Buffer.from(FOTO.split(',')[1], 'base64'), png = Buffer.from(FINTE.png.split(',')[1], 'base64'), J = (b: Buffer) => pulisciFoto(`data:image/jpeg;base64,${b.toString('base64')}`), P = (b: Buffer) => pulisciFoto(`data:image/png;base64,${b.toString('base64')}`);
+    const misura = (l: number, h: number) => { const b = Buffer.from(jpg), i = b.indexOf(Buffer.from([0xff, 0xc0])); b.writeUInt16BE(h, i + 5); b.writeUInt16BE(l, i + 7); return b; };
+    expect(J(misura(64, 80))).toBeTruthy(); for (const [l, h] of [[63, 80], [4097, 80], [80, 65_000], [0, 80]]) expect(J(misura(l, h)), `${l}x${h}`).toBeNull();
+    for (const n of [20, 200, jpg.length - 2, jpg.length - 1]) expect(J(jpg.subarray(0, n)), String(n)).toBeNull();
+    expect(J(Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xcc, 0, 4, 1, 1]), jpg.subarray(2)]))).toBeNull(); expect(J(Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xd9])]))).toBeNull();
+    const rotto = Buffer.from(png); rotto[rotto.indexOf('IDAT') + 9] ^= 1; expect(P(rotto)).toBeNull(); expect(P(png.subarray(0, 300))).toBeNull(); expect(P(png)).toBeTruthy();
+  });
   const testo = (f: string) => Buffer.from(f.split(',')[1], 'base64').toString('latin1');
   it('posizione, telefono e commenti non partono, l’immagine sì', async () => {
-    expect(testo(FINTE.conDati)).toContain('TELEFONO-DI-GIAN'); expect(testo(FINTE.png)).toContain('CASA-DI-GIAN');
-    for (const f of [FINTE.conDati, FINTE.png]) { chiamate = []; expect((await avvia({ foto: f })).stato).toBe('lavoro'); const t = testo(partite()[0].corpo.data[1]); expect(t).not.toMatch(/TELEFONO|COMMENTO|CASA-DI|Exif|eXIf/); expect(t.length).toBeGreaterThan(60); }
+    expect(testo(FINTE.conDati)).toContain('TELEFONO-DI-GIAN'); expect(testo(FINTE.png)).toContain('CASA-DI-GIAN'); expect(testo(FINTE.conDati)).toContain('CODA-DI-GIAN');
+    for (const f of [FINTE.conDati, FINTE.png]) { chiamate = []; registro = {}; expect((await avvia({ foto: f })).stato).toBe('lavoro'); const t = testo(partite()[0].corpo.data[1]); expect(t).not.toMatch(/GIAN|Exif|eXIf|ICC_|iCCP|JFIF/); expect(t.length).toBeGreaterThan(60); }
     expect(pulisciFoto(FOTO)).toBe(FOTO);
     for (const f of ['data:image/jpeg;base64,AAAA', 'data:image/png;base64,/9j/AAAA', FINTE.png.replace('png', 'jpeg'), FOTO.slice(0, 60)]) { chiamate = []; expect((await avvia({ foto: f })).http).toBe(400); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
   });
@@ -155,11 +183,24 @@ describe('foto protette', () => {
       expect((await r.json()).testo).toBe(SCULTURA_SPENTA); expect(chiamate.map((c) => c.url)).toEqual(['http://db/auth/v1/user']);
     }
   });
-  it('dopo una richiesta 3D la foto si mostra solo se l’utente chiede di guardarla', () => {
-    const a: Allegato = { id: 'a1', tipo: 'immagine', nome: 'vaso.jpg', scheda: '' }, R = 'Fai il modello 3D di questa foto';
-    for (const d of ['fallo più alto', 'grazie, e quanto costa stamparlo?', R]) expect(fotoPerAI(R, d, a), d).toBe(false);
-    for (const d of ['Descrivi questa foto', 'Cosa vedi nell’immagine?', 'fammi un bassorilievo 3D']) expect(fotoPerAI(R, d, a), d).toBe(true);
-    expect(fotoPerAI('Che fungo è?', 'e dove cresce?', a)).toBe(true);
+  it('nel dubbio la foto non parte: le parole non bastano, serve il tasto', () => {
+    const A1: Allegato = { id: 'a1', tipo: 'immagine', nome: 'vaso.jpg', scheda: '' };
+    const R = 'Fai il modello 3D di questa foto', lunga = `${'Ti racconto prima la storia di questo oggetto. '.repeat(8)}Vorrei stamparlo in 3D.`;
+    for (const d of ['Non inviare la foto ad altre AI', 'Questa foto è privata, tienila qui', 'Dimmi che fungo è ma senza mandarla a nessuno', 'Come si fa un modello 3D di questa foto?', 'Fai un modello di questo vaso, alto 12 cm', lunga, 'Quanto costa stamparlo in 3D?']) expect(destinoFoto(A1, [d]), d).toBe('chiedi');
+    for (const d of ['Descrivi questa foto', 'Cosa vedi nell’immagine?', 'e questa foto com’è?', 'che cos’è?']) expect(destinoFoto(A1, [R, d]), d).toBe('chiedi');
+    for (const d of ['fallo più alto', 'grazie, e che materiale mi consigli?']) expect(destinoFoto(A1, [R, d]), d).toBe('senza');
+    // Il tasto vale per quella foto; un divieto scritto dopo torna a chiudere.
+const P = 'Questa foto è privata. Che cos’è?', si = permesso(A1, [P]); expect(destinoFoto(A1, [P])).toBe('chiedi'); expect(destinoFoto(A1, [P], si)).toBe('libera'); expect(destinoFoto(A1, [P, 'e dove si trova?'], si)).toBe('libera');
+    expect(destinoFoto(A1, [P, 'ora non mandarla più a nessuno'], si)).toBe('chiedi'); expect(destinoFoto(A1, [P, 'ora non mandarla più a nessuno', 'grazie'], si)).toBe('senza');
+    for (const x of ['altra:1', 'a1', 'a1:0', 'a1:9', 'a1:-1', 'a1:x', true, 1, null]) expect(destinoFoto(A1, [P], x), String(x)).toBe('chiedi');
+    for (const d of ['Che fungo è?', 'Leggi lo scontrino', 'Traduci il cartello', 'Vettorializza questo logo']) expect(destinoFoto(A1, [d]), d).toBe('libera');
+    expect(destinoFoto(A1, ['Che fungo è?', 'e dove cresce?'])).toBe('libera');
+  });
+  it('il server applica la stessa regola, anche se l’app manda la foto lo stesso', async () => {
+    const a: Allegato = { id: 'a1', tipo: 'immagine', nome: 'NOME-RISERVATO.jpg', scheda: 'SCHEDA-RISERVATA' }, chat = async (testi: string[], o = {}) => { chiamate = []; return (await CHAT(new Request('http://app/api/chat', { method: 'POST', body: JSON.stringify({ messaggi: testi.flatMap((t, i) => [...(i ? [{ ruolo: 'assistant', testo: 'NOME-RISERVATO: va bene.' }] : []), { ruolo: 'user', testo: i ? t : conAllegato(t, a) }]), immagine: FOTO, ...o }), headers: { authorization: 'Bearer t' } }))).json(); };
+    for (const o of [{}, { guarda: 'altra:1' }, { guarda: true }, { modello: 'gemini-lite', riservata: false }]) { expect(await chat(['Questa foto è privata: che cos’è?'], o)).toMatchObject({ testo: FOTO_DA_CHIEDERE, chiediFoto: true }); expect(chiamate.map((c) => c.url)).toEqual(['http://db/auth/v1/user']); }
+    // Il rilievo lo fa il dispositivo: nessuna AI, e non diventa un permesso.
+    expect((await chat(['Fammi un bassorilievo 3D di questa foto'])).testo).toContain('<<<SOLIDO'); expect(chiamate).toHaveLength(1);
   });
 });
 it('account e guida ne parlano solo a chi ce l’ha', async () => {

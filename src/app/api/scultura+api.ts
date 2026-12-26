@@ -1,10 +1,10 @@
-import { ErroreApi, autentica, correggiUso, leggiJson, prenotaUso, quote, rotta, segretoServer } from '@/server/contesto';
-import { CANDIDATO, CODICE, FOTO, avviaScultura, biglietto, esitoScultura, preparaMotore, pulisciFoto, ritiraScultura, sculturaAttiva, valido, type Scelte } from '@/server/scultura';
+import { ErroreApi, annullaScultura, autentica, leggiJson, prenotaScultura, rotta, segretoServer } from '@/server/contesto';
+import { CANDIDATO, CODICE, FOTO, avviaScultura, biglietto, esitoScultura, improntaLavoro, preparaMotore, pulisciFoto, ricontrolla, ritiraScultura, sculturaAttiva, valido, type Scelte } from '@/server/scultura';
 
 /** Come un messaggio scritto e come un'immagine. */
 const SECONDI = 30;
 
-/** Avvia, segue e ritira un modello 3D da una foto. Solo il proprietario: i minuti gratuiti sono del suo conto. Al massimo 8 richieste esterne. */
+/** Avvia, segue e ritira un modello 3D da una foto. Solo il proprietario: i minuti gratuiti sono del suo conto. Al massimo 9 richieste esterne. */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req);
   if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
@@ -13,6 +13,7 @@ export const POST = rotta(async (req) => {
   const errato = () => new ErroreApi(400, 'formato', 'Richiesta non valida.');
   if (typeof codice !== 'string' || !CODICE.test(codice)) throw errato();
   if ((c.azione === 'esito' || c.azione === 'ritira') && !(await valido(segretoServer(), utente.id, codice, c.biglietto))) throw new ErroreApi(403, 'biglietto', 'Questo lavoro non è più collegato al motore 3D. Rifallo.');
+  if (c.azione === 'esito' || c.azione === 'ritira') await ricontrolla();
   if (c.azione === 'esito') return Response.json(await esitoScultura(codice));
   if (c.azione === 'ritira') return ritiraScultura(codice);
   const altezza = c.altezza_mm, seme = c.seme;
@@ -20,9 +21,15 @@ export const POST = rotta(async (req) => {
   const foto = pulisciFoto(c.foto); if (!foto) throw errato();
   // Prima si guarda il conto, poi si prenota: finché lo Space si accende non si consuma nulla.
   if ((await preparaMotore()) === 'accensione') return Response.json({ stato: 'accensione' });
-  await prenotaUso(utente.id, SECONDI);
-  const indietro = () => correggiUso(utente.id, -SECONDI).catch(() => null);
-  if ((await quote.prenota([CANDIDATO] as any, {}).catch(() => null)) !== CANDIDATO.id) { await indietro(); throw new ErroreApi(429, 'esaurito', 'Per ora i modelli 3D da foto sono finiti. Riprova più tardi.'); }
-  try { await avviaScultura(codice, foto, { altezza_mm: altezza, dettaglio: c.dettaglio as Scelte['dettaglio'], seme }); } catch (e) { await indietro(); throw e; }
-  return Response.json({ stato: 'lavoro', biglietto: await biglietto(segretoServer(), utente.id, codice) });
+  const scelte: Scelte = { altezza_mm: altezza, dettaglio: c.dettaglio, seme }, ok = async () => Response.json({ stato: 'lavoro', biglietto: await biglietto(segretoServer(), utente.id, codice) });
+  // Un lavoro si prenota una volta: riprovare con lo stesso codice non consuma altro, e un codice già usato per un'altra foto si rifiuta.
+  const gia = await prenotaScultura(utente.id, codice, await improntaLavoro(segretoServer(), foto, scelte), SECONDI, CANDIDATO) === 'gia';
+  // Prenotato prima: se il motore lo conosce la foto non si rimanda. Se non lo conosce, la richiesta di prima si era persa per strada.
+  if (gia && (await esitoScultura(codice)).stato !== 'sconosciuto') return ok();
+  try { await avviaScultura(codice, foto, scelte); } catch (e) {
+    // Solo un no certo libera la prenotazione. Se non si sa, resta: riprovando si riconosce il lavoro.
+    if (e instanceof ErroreApi && e.codice === 'rifiuto') await annullaScultura(utente.id, codice, SECONDI).catch(() => null);
+    throw e;
+  }
+  return ok();
 });

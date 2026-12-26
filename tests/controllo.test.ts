@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as giudica } from '@/app/api/giudica+api';
 import { GIUDICE } from '@/server/apprendimento';
 import { contoChiesto, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiNumero, leggiParere, rifiuto } from '@/server/controllo';
 import { conAllegato } from '@/lib/opere';
-import { puoRileggere, puoRispondere } from '@/server/destinatari';
-import { MODELLI } from '@/server/modelli';
+import { AUTORIZZATI, puoRileggere, puoRispondere } from '@/server/destinatari';
+import { FORNITORI, MODELLI } from '@/server/modelli';
 import { attesta, classe, provenienza } from '@/server/provenienza';
 
 describe('ciò che vede da sé, senza AI', () => {
@@ -182,8 +183,34 @@ const usciti = () => fuori.map((x) => x.url + JSON.stringify(x.corpo));
 const M = 'MARCATORE-RISERVATO';
 const primo = { ruolo: 'user', testo: 'Dove abito?' }, dopo = { ruolo: 'user', testo: D };
 /** Una risposta vera del server, con la sua prova. */
-const risposta = async (testo: string, o: any = {}) => { risposte = [testo]; const r = await chiedi({ messaggi: [primo], modello: 'groq-20b', ...o }); fuori = []; pareri = []; chiamate = []; risposte = []; return { ruolo: 'assistant', testo: r.testo, prova: r.prova }; };
+const risposta = async (testo: string, o: any = {}, prima: any[] = [primo]) => { risposte = [testo]; const r = await chiedi({ messaggi: prima, modello: 'groq-20b', ...o }); fuori = []; pareri = []; chiamate = []; risposte = []; return { ruolo: 'assistant', testo: r.testo, prova: r.prova }; };
 
+describe('la storia della chat è intera', () => {
+  const segni = async (messaggi: any[], seme?: unknown) => [...(await provenienza('s', 'u', messaggi, seme)).origini].sort().join('');
+  /** Una chat vera di n scambi, con la memoria usata solo nel primo. */
+  const lunga = async (n: number) => { const c: any[] = []; for (let i = 0; i < n; i++) { c.push({ ruolo: 'user', testo: `domanda ${i}` }); const st = await provenienza('s', 'u', c); c.push({ ruolo: 'assistant', testo: `risposta ${i}`, prova: await attesta('s', 'u', st, `risposta ${i}`, i ? [] : ['m']) }); } return c; };
+  it('togliere, cambiare, aggiungere o spostare un turno si nota', async () => {
+    const c = await lunga(3), ultima = { ruolo: 'user', testo: 'e adesso?' }; expect(await segni([...c, ultima])).toBe('m');
+    const libera = [{ ruolo: 'user', testo: 'ciao' }], pl = await attesta('s', 'u', await provenienza('s', 'u', libera), 'salve'), ordinaria = { ruolo: 'assistant', testo: 'salve', prova: pl }; expect(await segni([...libera, ordinaria, ultima])).toBe('');
+    for (const [nome, x] of Object.entries({ tolto: [...c.slice(2), ultima], tolta: [...c.slice(0, 1), ...c.slice(2), ultima], cambiata: [{ ruolo: 'user', testo: 'altra' }, ...c.slice(1), ultima], aggiunta: [...libera, { ruolo: 'user', testo: 'segreto' }, ordinaria, ultima], davanti: [{ ruolo: 'user', testo: 'segreto' }, ...libera, ordinaria, ultima], scambiate: [c[2], c[3], c[0], c[1], ultima], copiata: [...c.slice(0, 2), { ruolo: 'user', testo: 'x' }, ordinaria, ultima] })) expect(await segni(x), nome).toContain('?');
+  });
+  it('di una chat lunga arriva la coda: il seme conserva le fonti di ciò che manca', async () => {
+    const c = await lunga(30), coda = c.slice(20), seme = c[19].prova; expect(await segni(coda, seme)).toBe('m');
+    for (const x of [undefined, '', 5, c[17].prova, `o${seme.slice(1)}`]) expect(await segni(coda, x), String(x)).toContain('?');
+    expect([...(await provenienza('s', 'altro', coda, seme)).origini]).toContain('?');
+  });
+  it('chi risponde quando il contenuto è riservato è un elenco scritto, che si può solo restringere', () => {
+    const p = { proprietario: true, consensoDati: true, chiuso: true }, tutti = Object.keys(FORNITORI) as (keyof typeof FORNITORI)[];
+    expect(tutti.filter((n) => puoRispondere(n, p, {}))).toEqual(expect.arrayContaining([...AUTORIZZATI])); expect(tutti.filter((n) => puoRispondere(n, p, {})).length).toBe(AUTORIZZATI.length);
+    (FORNITORI as any).nuovo = { nome: 'Nuovo', usaDati: false, soloProprietario: false }; expect(puoRispondere('nuovo' as any, p, {})).toBe(false); expect(puoRispondere('nuovo' as any, { ...p, chiuso: false }, {})).toBe(true); delete (FORNITORI as any).nuovo;
+    expect(tutti.filter((n) => puoRispondere(n, p, { DESTINATARI_RISERVATI: 'groq, gemini, inventato' }))).toEqual(['groq']);
+    expect(readFileSync('src/app/dati.tsx', 'utf8')).toMatch(new RegExp(AUTORIZZATI.map((n) => `(?=[\\s\\S]*${FORNITORI[n].nome})`).join('')));
+  });
+  it('un fornitore non autorizzato non riceve nulla, nemmeno se quello buono cade', async () => {
+    ricordi = [{ id: 1, tipo: 'fatto', testo: `Abita in via ${M}` }]; vi.stubEnv('DESTINATARI_RISERVATI', 'openrouter');
+    fuori = []; await chiedi({ messaggi: [{ ruolo: 'user', testo: `Dove abito? ${M}` }], modello: 'groq-20b' }); expect(usciti().filter((u) => /groq|cloudflare|googleapis/.test(u) && u.includes(M))).toEqual([]); vi.stubEnv('DESTINATARI_RISERVATI', '');
+  });
+});
 describe('provenienza decisa dal server', () => {
   it('una chat libera si riconosce dalle prove e si rilegge anche nei turni dopo', async () => {
     const a = await risposta('Non lo so ancora, dimmelo tu e ne parliamo.'); expect(a.prova).toMatch(/^o\./);
@@ -200,8 +227,8 @@ describe('provenienza decisa dal server', () => {
     }
   });
   it('la prova vale per un solo utente e per un solo testo', async () => {
-    const o = new Set<never>(), p = await attesta('s', 'u', 'ciao', o); const di = async (utente: string, testo: string, prova: unknown = p) => [...await provenienza('s', utente, [{ ruolo: 'assistant', testo, prova }])];
-    expect(await di('u', 'ciao')).toEqual([]); expect(await di('altro', 'ciao')).toEqual(['?']); expect(await di('u', 'ciao!')).toEqual(['?']); expect([...await provenienza('s2', 'u', [{ ruolo: 'assistant', testo: 'ciao', prova: p }])]).toEqual(['?']);
+    const p = await attesta('s', 'u', { origini: new Set(), catena: '' }, 'ciao'); const di = async (utente: string, testo: string, prova: unknown = p) => [...(await provenienza('s', utente, [{ ruolo: 'assistant', testo, prova }])).origini];
+    expect(await di('u', 'ciao')).toEqual([]); expect(await di('altro', 'ciao')).toEqual(['?']); expect(await di('u', 'ciao!')).toEqual(['?']); expect([...(await provenienza('s2', 'u', [{ ruolo: 'assistant', testo: 'ciao', prova: p }])).origini]).toEqual(['?']);
   });
   it('la riservatezza passa alle risposte derivate, senza memoria e a voce', async () => {
     ricordi = [{ id: 1, tipo: 'fatto', testo: `Abita in via ${M}` }]; const a = await risposta(`Abiti in via ${M}.`); ricordi = [];
@@ -218,12 +245,12 @@ describe('provenienza decisa dal server', () => {
 });
 describe('chi rilegge riceve il minimo', () => {
   it('mai una parte della chat che chi ha scritto non ha ricevuto', async () => {
-    const lunga = { ruolo: 'user', testo: `${M} ${'parola '.repeat(1_500)}` }, b = await risposta(`${'Testo lungo ma libero. '.repeat(400)}`), c = { ruolo: 'user', testo: 'E questo come funziona, più nel dettaglio?' };
+    const lunga = { ruolo: 'user', testo: `${M} ${'parola '.repeat(1_500)}` }, b = await risposta(`${'Testo lungo ma libero. '.repeat(400)}`, {}, [lunga]), c = { ruolo: 'user', testo: 'E questo come funziona, più nel dettaglio?' };
     await chiedi({ messaggi: [lunga, b, c], modello: 'groq-20b' });
     expect(JSON.stringify(chiamate[0].messages)).not.toContain(M); expect(pareri).toHaveLength(1); expect(JSON.stringify(pareri[0].messages)).not.toContain(M);
   });
   it('una domanda che si capisce da sola va senza storico', async () => {
-    const a = await risposta('Non lo so ancora, dimmelo tu e ne parliamo.'); await chiedi({ messaggi: [{ ...primo, testo: `Abito in ${M}` }, a, { ruolo: 'user', testo: 'Spiegami come funziona un motore passo-passo a due fasi' }], modello: 'groq-20b' });
+    const mia = { ...primo, testo: `Abito in ${M}` }, a = await risposta('Non lo so ancora, dimmelo tu e ne parliamo.', {}, [mia]); await chiedi({ messaggi: [mia, a, { ruolo: 'user', testo: 'Spiegami come funziona un motore passo-passo a due fasi' }], modello: 'groq-20b' });
     expect(chiamate[0].messages.some((m: any) => m.content.includes(M))).toBe(true); expect(pareri).toHaveLength(1); expect(JSON.stringify(pareri[0].messages)).not.toContain(M);
   });
   it('le proposte di ricordi non arrivano mai a chi rilegge, nemmeno da sole o scritte male', async () => {

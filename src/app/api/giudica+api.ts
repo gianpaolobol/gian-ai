@@ -1,7 +1,8 @@
 import { GIUDICE, PESI, domandaAlGiudice, leggiGiudizio, verifica } from '@/server/apprendimento';
 import { autentica, leggiJson, prenotaGiudizio, quote, registraEsiti, rotta, segretoServer } from '@/server/contesto';
 import { rilevaCosto } from '@/server/costi';
-import { FORNITORI, MODELLI, baseDi, fornitoreAttivo } from '@/server/modelli';
+import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, type NomeFornitore } from '@/server/modelli';
+import { puoRileggere } from '@/server/destinatari';
 
 /** Richieste al giorno del giudice per valutare: il resto serve alle chat. */
 const GIUDIZI_AL_GIORNO = 30;
@@ -9,10 +10,10 @@ const niente = () => Response.json({ ok: false });
 
 /** Valuta una risposta appena data. Non mostra il voto a nessuno e non conserva i testi. Al massimo 5 richieste esterne. */
 export const POST = rotta(async (req) => {
-  await autentica(req);
+  const utente = await autentica(req);
   const c = await leggiJson(req, 100_000);
   if (typeof c?.giudizio !== 'string' || typeof c.domanda !== 'string' || typeof c.risposta !== 'string') return niente();
-  const vero = await verifica(segretoServer(), c.giudizio, c.domanda, c.risposta);
+  const vero = await verifica(segretoServer(), c.giudizio, utente.id, c.domanda, c.risposta);
   // Già riletta prima di consegnarla: qui si registra il voto, senza chiedere altro a nessuna AI.
   if (vero?.esiti.length) {
     // Il contrassegno vale una volta sola anche così: il nome finto occupa solo una riga dei contatori.
@@ -20,7 +21,9 @@ export const POST = rotta(async (req) => {
     await registraEsiti(vero.esiti);
     return Response.json({ ok: true });
   }
-  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && !FORNITORI[m.fornitore].usaDati && (!vero?.presso || m.fornitore === vero.presso));
+  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && (!vero?.presso || m.fornitore === vero.presso)
+    // La regola si applica adesso, non quando il permesso è stato dato: se nel frattempo è cambiata vale quella nuova.
+    && puoRileggere(m.fornitore, (vero?.presso || m.fornitore) as NomeFornitore, { proprietario: utente.proprietario, consensoDati: false, chiuso: vero?.chiuso !== false }));
   if (!vero || vero.ia === GIUDICE || !giudici.length) return niente();
   const id = await prenotaGiudizio(vero.impronta, giudici.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, GIUDIZI_AL_GIORNO) })));
   const m = giudici.find((x) => x.id === id);

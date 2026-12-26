@@ -122,8 +122,18 @@ export const quote: Quote = {
   pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
 };
 
+/** 'nuovo' = prenotato ora, 'gia' = stesso lavoro già prenotato. Serve la migrazione 0008: senza, nessuna foto parte. */
+export async function prenotaScultura(utente: string, codice: string, impronta: string, secondi: number, c: { id: string; fornitore: string; minuto: number; giorno: number }): Promise<'nuovo' | 'gia'> {
+  const esito = await rpc<string>('prenota_scultura', { p_utente: utente, p_codice: codice, p_impronta: impronta, p_secondi: secondi, p_candidato: { id: c.id, fornitore: c.fornitore, minuto: c.minuto, giorno: c.giorno } });
+  if (esito === 'nuovo' || esito === 'gia') return esito;
+  if (esito === 'diverso') throw new ErroreApi(409, 'diverso', 'Questo lavoro era per un’altra foto o altre misure. Riprova.');
+  if (esito === 'esaurito') throw new ErroreApi(429, 'esaurito', 'Per ora i modelli 3D da foto sono finiti. Riprova più tardi.');
+  accetta(esito === 'ok' ? '' : esito); throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+}
+export const annullaScultura = (utente: string, codice: string, secondi: number) => rpc<null>('annulla_scultura', { p_utente: utente, p_codice: codice, p_secondi: secondi });
+
 export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
-  riusa,
+  ambito: utente, riusa,
   prenota: (motori, pause, impronta, prima) => rpc<EsitoPrenotazione>('prenota_ricerca', {
     p_utente: utente, p_impronta: impronta, p_prima: prima, p_candidati: motori.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
   }),

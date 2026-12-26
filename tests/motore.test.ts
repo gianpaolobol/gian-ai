@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/scultura+api';
 import type { Allegato, Opera } from '@/lib/opere';
-import { CODICE, FOTO } from '@/server/scultura';
+import { CODICE, FOTO, LATI } from '@/server/scultura';
 
 /**
  * Il contratto con il motore 3D (`contratto-scultura.json`, copia identica nell'altro progetto) e il percorso intero contro il motore
@@ -35,16 +35,18 @@ function png(lato: number, pieno = false): string {
   return `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), pezzo('IHDR', testa), pezzo('IDAT', deflateSync(righe)), pezzo('IEND', Buffer.alloc(0))]).toString('base64')}`;
 }
 
+const registro = new Map<string, string>();
 let avviati: any[], esterne: string[];
 beforeEach(() => {
-  disco.m.clear(); disco.foto = png(300); avviati = []; esterne = [];
+  registro.clear(); disco.m.clear(); disco.foto = png(300); avviati = []; esterne = [];
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', HF_TOKEN_3D: 'finta', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
   const vera = globalThis.fetch;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('prenota_modello')) return Response.json('hf-officina');
-    if (url.endsWith('correggi_uso')) return Response.json(null);
+    if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json('nuovo'); }
+    if (url.endsWith('annulla_scultura')) return Response.json(null);
     if (url.endsWith('/whoami-v2')) return Response.json({ name: 'prova', isPro: false, canPay: false });
     if (url.endsWith('/spaces/prova/motore/runtime')) return Response.json({ stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } });
     if (url.endsWith('/spaces/prova/motore')) return Response.json({ id: 'prova/motore', private: true, host: 'https://prova-motore.hf.space' });
@@ -64,7 +66,7 @@ describe('contratto con il motore 3D', () => {
     for (const t of CONTRATTO.foto.tipi) expect(FOTO.test(`data:${t};base64,AAAA`)).toBe(true);
     for (const t of ['image/webp', 'image/heic', 'image/svg+xml']) expect(FOTO.test(`data:${t};base64,AAAA`)).toBe(false);
     const o = CONTRATTO.opzioni;
-    for (const x of [{ altezza_mm: o.altezza_mm[0] }, { altezza_mm: o.altezza_mm[1] }, { seme: o.seme[0] }, { seme: o.seme[1] }, ...o.dettaglio.map((dettaglio: string) => ({ dettaglio }))]) if (!MOTORE) expect((await avvia(x)).status, JSON.stringify(x)).toBe(200);
+    for (const x of [{ altezza_mm: o.altezza_mm[0] }, { altezza_mm: o.altezza_mm[1] }, { seme: o.seme[0] }, { seme: o.seme[1] }, ...o.dettaglio.map((dettaglio: string) => ({ dettaglio }))]) { registro.clear(); if (!MOTORE) expect((await avvia(x)).status, JSON.stringify(x)).toBe(200); }
     for (const x of [{ altezza_mm: o.altezza_mm[0] - 1 }, { altezza_mm: o.altezza_mm[1] + 1 }, { seme: o.seme[1] + 1 }, { seme: -1 }, { dettaglio: 'massimo' }, { foto: `data:image/png;base64,${'A'.repeat(CONTRATTO.foto.caratteri_massimi)}` }]) expect((await avvia(x)).status).toBe(400);
   });
   it.skipIf(MOTORE)('manda i tre dati nell’ordine e con i nomi scritti', async () => {
@@ -73,6 +75,7 @@ describe('contratto con il motore 3D', () => {
   });
   it('il server e l’app usano gli stessi stati, peso massimo e scadenza', () => {
     const server = readFileSync('src/server/scultura.ts', 'utf8'), app = readFileSync('src/lib/scultura.ts', 'utf8');
+    expect(LATI).toEqual({ minimo: CONTRATTO.foto.lato_minimo_px, massimo: CONTRATTO.foto.lato_massimo_px });
     for (const s of CONTRATTO.stati) expect(server).toContain(`'${s}'`);
     expect(Number(/MASSIMO = ([\de]+)/.exec(server)?.[1])).toBe(CONTRATTO.file.byte_massimi);
     // L'app smette di sperarci poco prima che il motore cancelli.
@@ -98,8 +101,8 @@ describe.runIf(MOTORE)('percorso intero con il motore vero, scheda video finta',
     const { biglietto } = await r[0].json(); let e: any; const inizio = Date.now(); do { await new Promise((ok) => setTimeout(ok, 300)); e = await (await manda({ azione: 'esito', codice, biglietto })).json(); } while (e.stato === 'lavoro'); expect(e.stato).toBe('pronto'); expect(Date.now() - inizio).toBeLessThan(20_000);
   }, 60_000);
   it('gli errori del motore arrivano con parole nostre, poi non resta nulla in sospeso', async () => {
-    const { scolpisci } = await app(); disco.foto = png(40);
-    await expect(scolpisci(foto('d'), O, { altezza: 50, dettaglio: 'bozza', seme: 1 }, () => {}, new AbortController().signal)).rejects.toThrow(/pixel/); expect(disco.m.size).toBe(0);
+    const { scolpisci } = await app(); disco.foto = png(300, true);
+    await expect(scolpisci(foto('d'), O, { altezza: 50, dettaglio: 'bozza', seme: 1 }, () => {}, new AbortController().signal)).rejects.toThrow(/sfondo|oggetto/); expect(disco.m.size).toBe(0);
     const sconosciuto = await avvia({ codice: 'q'.repeat(48) }).then((r) => r.json()); expect((await manda({ azione: 'ritira', codice: 'w'.repeat(48), biglietto: sconosciuto.biglietto })).status).toBe(403);
   }, 60_000);
 });

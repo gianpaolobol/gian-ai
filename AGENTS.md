@@ -331,3 +331,16 @@ Dal piano di ChatGPT su GIA-112 (GA29-01…05), consegnato da Gian. Prevale sull
 
 - `tests/dati/contratto-scultura.json` è la copia identica di quello del motore: codici, foto, limiti, stati, file, scadenza. Si cambiano insieme, con i test dei due lati.
 - `tests/motore.test.ts` prova app e rotta contro il motore avviato davvero con la scheda video finta: `MOTORE_PROVA=http://127.0.0.1:porta npx vitest run tests/motore.test.ts`. Senza quella variabile controlla solo il contratto. Chi tocca `scultura.ts` lo esegue.
+
+## [Claude] Rettifica: destinatari, storia, foto e lavori unici — 2026-12-26
+
+Dalla revisione indipendente di ChatGPT sulla PR 31 (GA31-1, 2, 3), consegnata da Gian. Prevale sulle sezioni precedenti.
+
+- **Destinatari.** Con contenuti chiusi risponde solo chi sta in `AUTORIZZATI` (`src/server/destinatari.ts`), gli stessi nomi di `src/app/dati.tsx`: si cambiano insieme. `DESTINATARI_RISERVATI` può solo restringere. `/api/giudica` ricontrolla la regola quando invia e il contrassegno vale per una sola persona.
+- **Storia.** La prova di una risposta firma tutta la conversazione fino a lì. Togliere, cambiare o aggiungere un turno la rompe e la chat diventa riservata. L'app manda al massimo 40 messaggi più `seme`, la prova dell'ultima risposta rimasta fuori. Le risposte scritte dall'app senza server non hanno prova: da lì in poi la chat è riservata.
+- **Ricerca.** Con solo ricordi si cerca come prima, con le parole dell'ultima domanda ripulite. Con file, dati di altre app o provenienza sconosciuta si cerca solo se l'utente lo scrive (`cercaChiesta`), senza riuso. Le ricerche uguali si riusano solo per la stessa persona. Un link con dentro una chiave non parte (`linkPrivato`).
+- **Foto.** Il permesso non si deduce dalle parole. `destinoFoto` decide: `libera`, `chiedi` (risponde la struttura, con un tasto), `senza` (niente foto, nome né scheda). Il tasto vale per quella foto finché l'app è aperta, e un divieto scritto dopo lo annulla. Una parola nuova in `DUBBIO` o `NEGA` fa solo chiedere di più.
+- **Pulizia.** `pulisciFoto` tiene un elenco chiuso di pezzi, fino alla fine dichiarata del file; il resto si butta o si rifiuta. Vale anche per le foto lette dalle AI della chat. Ciò che si vede nell'immagine resta un dato personale.
+- **Lavori 3D.** Si prenotano una volta con `prenota_scultura` (migrazione 0008): stesso codice con foto o misure diverse si rifiuta. Prima di ogni esito e ritiro `ricontrolla` verifica che lo Space sia ancora privato, di Gian e gratuito.
+- **Migrazioni.** 0007 e 0008 si eseguono insieme, prima di pubblicare. Il ritorno è in `server/supabase/ritorno/`, provato in locale con dati dentro.
+- **Limite.** Un testo privato scritto o incollato dall'utente non è riconoscibile come tale: va alle AI come ogni domanda, ed è scritto in `dati.tsx`.

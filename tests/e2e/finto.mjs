@@ -6,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -62,6 +62,8 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
+    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) return dai(v === a.p_impronta ? 'gia' : 'diverso'); if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = a.p_impronta; stato.uso += a.p_secondi; return dai('nuovo'); }
+    if (p.endsWith('annulla_scultura')) { if (stato.sculture[a.p_codice]) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } return dai(null, 204); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
     if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
     if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }

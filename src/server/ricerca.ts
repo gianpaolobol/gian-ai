@@ -21,6 +21,8 @@ export type EsitoPrenotazione = { id?: string; risposta?: Salvata; limite?: bool
 export type Ricerca = {
   prenota(motori: Candidato[], pause: Pause, impronta: string | null, prima: boolean): Promise<EsitoPrenotazione>;
   salva(impronta: string, r: Salvata): Promise<void>;
+  /** Le ricerche uguali si riusano solo per la stessa persona. */
+  ambito: string;
   /** Falso quando l'utente rifà la risposta: ne vuole una nuova. */
   riusa: boolean;
 };
@@ -60,6 +62,11 @@ export function linkIn(testo: string): string | null {
   return null;
 }
 
+/** L'utente ha chiesto proprio di cercare, o ha incollato lui un link: vale come consenso per quella domanda. */
+export const cercaChiesta = (testo: string) => !/\b(non cercare|senza cercare)\b/i.test(testo) && testo.length < 600 && (ORDINE.test(testo) || Boolean(linkIn(testo)));
+/** Un link con dentro una chiave o una firma apre qualcosa di privato: non si manda a nessuno. */
+export const linkPrivato = (testo: string) => { const l = linkIn(testo); return Boolean(l && [...new URL(l).searchParams.keys()].some((k) => /^(x-(amz|goog)-.*|.*(token|secret|signature|password|passwd|apikey|api_key|access_key|sessionid|session_id)|key|sig|auth|code|pwd|jwt)$/i.test(k))); };
+
 /** Regole della struttura, uguali per ogni AI. Ciò che sfugge può chiederlo l'AI con `<<<WEB`. */
 export function vaCercato(testo: string): boolean {
   if (/\b(non cercare|senza cercare)\b/i.test(testo)) return false;
@@ -80,10 +87,10 @@ export function chiedeRicerca(testo: string): string | null {
   return m ? paroleDa(m[1].replace(/>+\s*$/, '')) || null : null;
 }
 
-/** Stessa domanda, stesso giorno. Si conserva solo questa impronta, mai il testo. */
-export async function improntaDi(testo: string, giorno: string): Promise<string> {
+/** Stessa persona, stessa domanda, stesso giorno. Si conserva solo questa impronta, mai il testo. */
+export async function improntaDi(ambito: string, testo: string, giorno: string): Promise<string> {
   const piano = testo.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim();
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${giorno}|${piano}`));
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ambito}|${giorno}|${piano}`));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 

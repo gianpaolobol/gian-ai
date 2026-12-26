@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, paginaTavily, paroleDa, socialIn, vaCercato } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, paginaTavily, paroleDa, socialIn, vaCercato } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -89,7 +89,7 @@ describe('percorso', () => {
     expect(motori()).toEqual(['groq-web']);
     expect(JSON.stringify(chiamate)).not.toContain('via Segreta');
     expect(etichetta(r)).toBe('GPT-OSS 120B · Groq · Web');
-    expect(rpc.at(-1)).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi(TV, giorno) } });
+    expect(rpc.at(-1)).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('u', TV, giorno) } });
   });
   it('Groq esaurito: Tavily trova, l’AI di turno scrive, senza ricordi', async () => {
     groqWeb = () => new Response('{}', { status: 429, headers: { 'retry-after': '600' } });
@@ -136,9 +136,15 @@ describe('percorso', () => {
     pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte vicino a via Segreta');
     await vai('Il ponte è già aperto?'); expect(JSON.stringify(chiamate.filter((c) => /tavily/.test(c.url)))).not.toContain('Segreta'); expect(chiamate[1].corpo.query).toBe('Il ponte è già aperto?');
   });
-  it('di una chat riservata al motore va solo l’ultima domanda', async () => {
-    const storia = [{ ruolo: 'user', testo: 'Dove abito?' }, { ruolo: 'assistant', testo: 'Abiti in via Segreta.' }, { ruolo: 'user', testo: TV }];
-    const r = await vai(TV, { messaggi: storia }); expect(r.web).toBe(true); const web = chiamate.filter((c) => c.corpo.tools || /tavily/.test(c.url)); expect(web.length).toBeGreaterThan(0); expect(JSON.stringify(web)).not.toContain('Segreta'); expect(JSON.stringify(web)).toContain(TV.slice(0, 15));
+  it('in una chat riservata si cerca solo se lo chiede l’utente, e solo con la sua ultima domanda', async () => {
+    const storia = (testo: string) => [{ ruolo: 'user', testo: 'Dove abito?' }, { ruolo: 'assistant', testo: 'Abiti in via Segreta.' }, { ruolo: 'user', testo }], web = () => chiamate.filter((c) => c.corpo.tools || /tavily|wikipedia|archive/.test(c.url));
+    chiamate = []; expect((await vai(TV, { messaggi: storia(TV) })).web).toBeFalsy(); expect(web()).toEqual([]); expect(JSON.stringify(chiamate)).toContain('cerca sul web');
+    esterne = 0; chiamate = []; const chiesta = `Cerca sul web: ${TV} La mia email è io@segreta.it`; const r = await vai(chiesta, { messaggi: storia(chiesta) }); expect(r.web).toBe(true); expect(web().length).toBeGreaterThan(0); expect(JSON.stringify(web())).not.toMatch(/Segreta|segreta/); expect(rpc.some((x) => x.nome === 'salva_ricerca')).toBe(false);
+  });
+  it('la stessa ricerca non passa da una persona all’altra e un link con una chiave non parte', async () => {
+    expect(await improntaDi('u', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));
+    for (const l of ['https://drive.example.com/f?token=abc', 'https://s3.example.com/x.pdf?X-Amz-Signature=1&a=2', 'https://x.example.com/?id=3&sig=zz', 'https://x.example.com/r?access_token=1']) { esterne = 0; chiamate = []; const r = await vai(`Riassumi ${l}`); expect(r.testo, l).toContain('chiave personale'); expect(chiamate).toEqual([]); }
+    for (const l of ['https://it.wikipedia.org/wiki/Amanita', 'https://x.example.com/?id=3&pagina=2&keyword=funghi']) expect(linkPrivato(`Leggi ${l}`), l).toBe(false);
   });
   it('spenta senza un sì esplicito, senza chiavi o senza verifica', async () => {
     for (const web of [undefined, false, 'true']) { esterne = 0; await vai(TV, { web }); }

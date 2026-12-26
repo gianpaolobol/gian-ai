@@ -53,8 +53,8 @@ export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, pa
         passo('accensione'); await pausa(RITMO.accensione, signal); signal.throwIfAborted();
       }
     } catch (e) {
-      // Il server ha risposto di no: il lavoro non è partito. Senza risposta resta in sospeso, con lo stesso codice.
-      if (e instanceof ErroreRete && e.codice !== 'rete') await conserva(k, l.prima ?? null);
+      // Il server ha risposto di no: il lavoro non è partito. Senza risposta, sua o del motore, resta in sospeso, con lo stesso codice.
+      if (e instanceof ErroreRete && !['rete', 'motore'].includes(e.codice)) await conserva(k, l.prima ?? null);
       throw e;
     }
     l.sospeso = false; l.quando = Date.now(); await conserva(k, l);

@@ -4,10 +4,10 @@ import { POST } from '@/app/api/chat+api';
 import { SCULTURA_SPENTA } from '@/lib/scultura-comando';
 import { conAllegato, type Allegato } from '@/lib/opere';
 import { FORNITORI, MODELLI } from '@/server/modelli';
-import { attesta, provenienza, type Origine } from '@/server/provenienza';
+import { attesta, provenienza } from '@/server/provenienza';
 
 /** Le due funzioni insieme: foto per il motore 3D e risposte rilette e firmate. Da sole erano già provate, qui si prova dove si toccano. */
-const FOTO = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')).pulita, A: Allegato = { id: 'a1', tipo: 'immagine', nome: 'vaso.jpg', scheda: 'Immagine 8 x 8 pixel.' };
+const FOTO = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')).pulita, A: Allegato = { id: 'a1', tipo: 'immagine', nome: 'NOME-RISERVATO.jpg', scheda: 'SCHEDA-RISERVATA' };
 const TRE_D = conAllegato('Fai il modello 3D di questa foto, alto 12 cm', A), DOMANDA = 'Grazie, e che materiale mi consigli per stamparlo?';
 let inviati: { url: string; a: any }[], email: string;
 beforeEach(() => {
@@ -25,14 +25,14 @@ beforeEach(() => {
   });
 });
 const chat = async (messaggi: any[], o = {}) => (await POST(new Request('http://a', { method: 'POST', body: JSON.stringify({ messaggi, web: true, riservata: false, memoria: false, immagine: FOTO, ...o }), headers: { authorization: 'Bearer t' } }))).json();
-const dopo = (m: any[]) => provenienza('s', 'u', m).then((s) => [...s].sort().join(''));
+const dopo = (m: any[]) => provenienza('s', 'u', m).then((s) => [...s.origini].sort().join(''));
 
 describe('foto per il motore 3D e provenienza firmata', () => {
   it('la risposta che protegge la foto ha una prova valida e conserva le origini di prima', async () => {
     const r = await chat([{ ruolo: 'user', testo: TRE_D }]); expect(r.testo).toBe(SCULTURA_SPENTA); expect(inviati).toEqual([]);
     expect(await dopo([{ ruolo: 'user', testo: TRE_D }, { ruolo: 'assistant', testo: r.testo, prova: r.prova }])).toBe('f');
-    const memoria = { ruolo: 'assistant', testo: 'x', prova: await attesta('s', 'u', 'x', new Set<Origine>(['m'])) };
-    const s = await chat([{ ruolo: 'user', testo: 'ciao' }, memoria, { ruolo: 'user', testo: TRE_D }]); expect(await dopo([{ ruolo: 'assistant', testo: s.testo, prova: s.prova }])).toBe('fm');
+    const memoria = { ruolo: 'assistant', testo: 'x', prova: await attesta('s', 'u', { origini: new Set(), catena: (await provenienza('s', 'u', [{ ruolo: 'user', testo: 'ciao' }])).catena }, 'x', ['m']) };
+    const s = await chat([{ ruolo: 'user', testo: 'ciao' }, memoria, { ruolo: 'user', testo: TRE_D }]); expect(await dopo([{ ruolo: 'user', testo: 'ciao' }, memoria, { ruolo: 'user', testo: TRE_D }, { ruolo: 'assistant', testo: s.testo, prova: s.prova }])).toBe('fm');
   });
   it('dopo la richiesta 3D: niente foto, niente rilettura, niente web, nessun fornitore che usa i dati', async () => {
     const vietati = MODELLI.filter((m) => FORNITORI[m.fornitore].usaDati).map((m) => m.modello); expect(vietati.length).toBeGreaterThan(0);
@@ -40,7 +40,7 @@ describe('foto per il motore 3D e provenienza firmata', () => {
       email = chi; const prima = await chat([{ ruolo: 'user', testo: TRE_D }]); inviati = [];
       const r = await chat([{ ruolo: 'user', testo: TRE_D }, { ruolo: 'assistant', testo: prima.testo, prova: prima.prova }, { ruolo: 'user', testo: DOMANDA }], o);
       expect(r.testo).toContain('PLA'); expect(r.giudizio).toBeUndefined(); expect(inviati).toHaveLength(1);
-      const t = JSON.stringify(inviati); expect(t).not.toContain('base64'); expect(vietati).not.toContain(inviati[0].a.model); expect(r.prova).toMatch(/^f\./);
+      const t = JSON.stringify(inviati); expect(t).not.toMatch(/base64|RISERVAT/); expect(vietati).not.toContain(inviati[0].a.model); expect(r.prova).toMatch(/^f\./);
     }
   });
   it('una chat normale continua a essere riletta', async () => {
