@@ -1,0 +1,284 @@
+{
+ "n": "bologna",
+ "c": [
+  44.4938203,
+  11.3426327
+ ],
+ "l": [
+  [
+   "Piazza Maggiore",
+   "Piazza Maggiore, Santo Stefano, Bologna",
+   [
+    44.4935264,
+    11.342973
+   ]
+  ],
+  [
+   "Porta Saragozza",
+   "Porta Saragozza, Porto-Saragozza, Bologna",
+   [
+    44.4903575,
+    11.331348
+   ]
+  ],
+  [
+   "Arco del Meloncello",
+   "Arco del Meloncello, Porto-Saragozza, Bologna",
+   [
+    44.4910257,
+    11.311215
+   ]
+  ],
+  [
+   "Santuario di San Luca",
+   "Sanctuary of the Madonna of San Luca, Porto-Saragozza, Bologna",
+   [
+    44.4790955,
+    11.2981698
+   ]
+  ],
+  [
+   "Parco Talon, Casalecchio di Reno",
+   "Parco Jacopo della Quercia, Croce di Casalecchio, Casalecchio di Reno",
+   [
+    44.4849465,
+    11.2961505
+   ]
+  ],
+  [
+   "Piazza Maggiore",
+   "Piazza Maggiore, Santo Stefano, Bologna",
+   [
+    44.4935264,
+    11.342973
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 19,
+ "v": {
+  "metri": 13744.4,
+  "secondi": 11000.1,
+  "tratti": [
+   1192.5,
+   1763.6,
+   1990.9,
+   3864.9,
+   4932.5
+  ],
+  "salita": 273,
+  "discesa": 273,
+  "punti": 844
+ }
+}
+{
+ "n": "appennino",
+ "c": [
+  44.1618295,
+  10.8940436
+ ],
+ "l": [
+  [
+   "Chiesa di Lizzano in Belvedere",
+   "Chiesa di San Mamante, Pozzo, Lizzano in Belvedere",
+   [
+    44.1639997,
+    10.8927948
+   ]
+  ],
+  [
+   "Vidiciatico",
+   "Farmacia Comunale Vidiciatico, Pozzo, Vidiciatico",
+   [
+    44.1702556,
+    10.8747112
+   ]
+  ],
+  [
+   "La Cà",
+   "La Cà, Lizzano in Belvedere",
+   [
+    44.1715874,
+    10.852091
+   ]
+  ],
+  [
+   "Rifugio Cavone",
+   "Rifugio Cavone, Lizzano in Belvedere",
+   [
+    44.1335048,
+    10.8219921
+   ]
+  ],
+  [
+   "Corno alle Scale",
+   "primo socorso piste corno alle scale, Lizzano in Belvedere",
+   [
+    44.128376,
+    10.8141
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 13,
+ "v": {
+  "metri": 13644.3,
+  "secondi": 10203.6,
+  "tratti": [
+   2616.3,
+   2572.1,
+   7244.4,
+   1211.5
+  ],
+  "salita": 958,
+  "discesa": 114,
+  "punti": 678
+ }
+}
+{
+ "n": "savigno",
+ "c": [
+  44.3919473,
+  11.0745599
+ ],
+ "l": [
+  [
+   "Piazza XV Agosto",
+   "NON TROVATO",
+   null
+  ],
+  [
+   "Via Marconi",
+   "Via Guglielmo Marconi, Savigno, Valsamoggia",
+   [
+    44.3901149,
+    11.0739449
+   ]
+  ],
+  [
+   "Tolè",
+   "Tolè, Vergato",
+   [
+    44.3296079,
+    11.0579943
+   ]
+  ],
+  [
+   "Cereglio",
+   "Cereglio Villino Adele, Cereglio, Vergato",
+   [
+    44.30955,
+    11.068266
+   ]
+  ],
+  [
+   "Bar Inesistente Zibaldone",
+   "NON TROVATO",
+   null
+  ]
+ ],
+ "e": "",
+ "secondi": 12,
+ "v": {
+  "metri": 13193,
+  "secondi": 3231.2,
+  "tratti": [
+   9478.5,
+   3714.5
+  ],
+  "salita": 577,
+  "discesa": 114,
+  "punti": 598
+ }
+}
+{
+ "n": "tenerife",
+ "c": [
+  28.1394395,
+  -16.7394564
+ ],
+ "l": [
+  [
+   "Playa Paraíso",
+   "TF 47 - Playa Paraiso, Los Menores, Adeje",
+   [
+    28.1318938,
+    -16.7645292
+   ]
+  ],
+  [
+   "Puerto de la Cruz",
+   "Calle Puerto Rico, Las Lajitas, Guía de Isora",
+   [
+    28.1745726,
+    -16.7457901
+   ]
+  ],
+  [
+   "Teide",
+   "Teide Flor, Vilaflor de Chasna",
+   [
+    28.1530957,
+    -16.639679
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 7,
+ "v": {
+  "metri": 57732.7,
+  "secondi": 3375.5,
+  "tratti": [
+   14169.4,
+   43563.3
+  ],
+  "salita": null,
+  "discesa": null,
+  "punti": 3056
+ }
+}
+firenze mappa ERRORE Lo sfondo della mappa ora non si carica. Riprova.
+firenze sentieri ERRORE Lo sfondo della mappa ora non si carica. Riprova.
+firenze satellite ERRORE Lo sfondo della mappa ora non si carica. Riprova.
+{
+ "n": "firenze",
+ "c": [
+  26.8066543,
+  -80.1340058
+ ],
+ "l": [
+  [
+   "Ponte Vecchio",
+   "NON TROVATO",
+   null
+  ],
+  [
+   "Piazzale Michelangelo",
+   "NON TROVATO",
+   null
+  ]
+ ],
+ "e": "",
+ "secondi": 3,
+ "v": null
+}
+{
+ "n": "cusco",
+ "c": [
+  -13.164341,
+  -72.5450094
+ ],
+ "l": [
+  [
+   "Machu Picchu",
+   "Machu Picchu, San Miguel, Machupicchu",
+   [
+    -13.164341,
+    -72.5450094
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 5,
+ "v": null
+}
