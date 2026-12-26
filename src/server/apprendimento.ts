@@ -38,6 +38,13 @@ export function stima(m: Pick<Modello, 'attitudini' | 'etichetta'>, a: Argomento
   return { media: alfa / totale, peso: qui?.peso ?? 0, alfa, beta: Math.max(0.01, totale - alfa) };
 }
 
+/** Somma le prove raccolte nell'uso a quelle di partenza dell'esame. */
+export function unisci(...c: Classifica[]): Classifica {
+  const m = new Map<string, Prova>();
+  for (const p of c.flat()) { const k = `${p.argomento}|${p.ia}`, v = m.get(k); m.set(k, v ? { ...v, peso: v.peso + p.peso, somma: v.somma + p.somma } : { argomento: p.argomento, ia: p.ia, peso: p.peso, somma: p.somma }); }
+  return [...m.values()];
+}
+
 type Caso = () => number;
 function gamma(k: number, caso: Caso): number {
   if (k < 1) return gamma(k + 1, caso) * Math.max(caso(), 1e-12) ** (1 / k);
@@ -109,6 +116,7 @@ Prima risolvi da te la domanda, poi confronta. Dai un voto intero da 0 a 10:
 0-2 sbagliata, pericolosa o fuori tema; 3-5 errori importanti o manca il punto; 6-7 giusta ma incompleta o confusa; 8-9 giusta, chiara e utile; 10 impeccabile.
 Un errore di fatto, un calcolo sbagliato o una cosa inventata non superano 4. Se ammette onestamente di non sapere una cosa recente: 6. La lunghezza non è un merito. Se la domanda riguarda salute, leggi o funghi, una sicurezza ingiustificata non supera 3.
 Scegli anche l'argomento della domanda fra: ${Object.keys(ARGOMENTI).filter((a) => a !== 'ricerca').join(', ')}.
+L'assistente può conoscere cose dell'utente che tu non vedi: un riferimento personale non è un errore.
 Rispondi solo con questo JSON: {"voto": 0, "argomento": "…"}` },
     { role: 'user', content: `<domanda>\n${pulita(domanda, 4_000)}\n</domanda>\n\n<risposta>\n${pulita(risposta, 6_000)}\n</risposta>` },
   ];

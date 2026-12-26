@@ -5,7 +5,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -52,6 +52,12 @@ export const server = createServer(async (req, res) => {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
+    // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
+    const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
+    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza }); }
+    if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
+    if (p.endsWith('leggi_classifica')) return dai(esperienza);
+    if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
@@ -99,7 +105,9 @@ export const server = createServer(async (req, res) => {
       if (stato.groqWebEsaurito) return dai({}, 429, { 'retry-after': '600' });
       await new Promise((r) => setTimeout(r, 600));
       return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
-    } stato.chiamate.push(c.model); stato.richiesteAi.push(c);
+    }
+    if (c.messages[0].content.startsWith('Valuti con severità')) { stato.giudizi.push(c.messages[1].content); return dai({ choices: [{ message: { content: '{"voto": 8, "argomento": "scrittura"}' } }] }); }
+    stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });

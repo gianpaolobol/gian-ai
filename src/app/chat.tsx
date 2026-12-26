@@ -124,7 +124,7 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
-        fonti: letto?.lettura.fonti, memoria: preferenze.memoria, rifai: Boolean(sostituisce),
+        fonti: letto?.lettura.fonti, memoria: preferenze.memoria, rifai: Boolean(sostituisce), precedente: sostituisce?.modello ?? undefined,
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });

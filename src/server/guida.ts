@@ -14,7 +14,7 @@ const OGGI = [
   'Quando serve cerca sul web e mostra i collegamenti alle fonti. Trova anche contenuti pubblici di Instagram, Facebook, TikTok, X, YouTube e LinkedIn: basta nominare il social nella domanda. Se si incolla un link prova a leggere la pagina. Non legge profili privati, pagine che chiedono un accesso e, di solito, Reddit. Non dipende da una scelta di privacy: quei siti non si lasciano leggere. Il numero di ricerche al giorno è limitato.',
   'Interroga direttamente archivi e banche dati gratuite: libri, audiolibri, podcast, radio, modelli 3D, opere d’arte, studi scientifici, dati aperti, Wikipedia, Bluesky, Mastodon e forum. Per leggi e archivi storici cerca prima nei siti ufficiali. Basta nominare l’argomento, per esempio «trova un audiolibro di Pinocchio».',
   'Mostra com’era un sito nel passato con la Wayback Machine: basta scrivere l’indirizzo e l’anno.',
-  'Usa più AI gratuite e passa da sola a un’altra se una è occupata; dal nome in alto se ne può scegliere una.',
+  'Usa più AI gratuite. Riconosce l’argomento della domanda e sceglie chi finora ha risposto meglio su quel tema; passa da sola a un’altra se una è occupata o sbaglia in modo evidente. Impara con l’uso: un’altra AI valuta una parte delle risposte e anche rifare una risposta conta. Non è infallibile. Dal nome in alto si può scegliere un’AI precisa.',
   'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
   'Non può: ricevere foto, file o registrazioni già fatte, mandare notifiche o promemoria, agire quando è chiusa, usare altre app del telefono.',
 ];

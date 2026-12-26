@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -75,6 +75,7 @@ try {
   await premi('Copia il messaggio di invito'); await p.getByText('Messaggio copiato').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /localhost:8099, tocca Registrati/);
   await p.getByRole('button', { name: 'Togli', exact: true }).first().click(); await premi('Togli nuova@esempio.it'); await p.getByText('nuova@esempio.it').first().waitFor({ state: 'detached' }); assert.deepEqual(stato.inviti, ['amico@esempio.it']);
   passo('il proprietario invita e toglie gli amici');
+  await premi('Classifica per argomento'); await p.getByText('60 giudizi raccolti').waitFor(); await p.waitForTimeout(300); await foto('3c-classifica'); passo('classifica visibile al proprietario');
   stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
 
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');
@@ -98,6 +99,10 @@ try {
   stato.tuttiEsauriti = true; await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByRole('button', { name: 'Automatico', exact: true }).click();
   await p.getByText('tutti occupati o esauriti').waitFor(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); stato.tuttiEsauriti = false; stato.pause = {};
   passo('risposta rifatta con un’altra AI; se fallisce resta quella di prima');
+  for (let i = 0; i < 40 && !stato.esiti.some((e) => e.ia === 'GPT-OSS 20B'); i++) await p.waitForTimeout(100);
+  assert.deepEqual(stato.esiti.find((e) => e.voto === 0.2), { argomento: 'scrittura', ia: 'GPT-OSS 120B', voto: 0.2, peso: 1.5 });
+  assert.match(stato.giudizi.at(-1), /sollecito gentile/); assert.doesNotMatch(stato.giudizi.at(-1), /GPT-OSS/); assert(stato.esiti.some((e) => e.ia === 'GPT-OSS 20B' && e.voto === 0.8 && e.peso === 1));
+  passo('l’orchestratore impara: rifare pesa contro, il giudice valuta senza sapere chi ha risposto');
 
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Scrivi una mail di sollecito').first().waitFor(); await p.waitForTimeout(350); await foto('7-cronologia');
   await p.getByRole('button', { name: 'Scrivi una mail di sollecito gentile e valuta il tono', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').waitFor();

@@ -31,6 +31,7 @@ beforeEach(() => {
       const nome = url.split('/').at(-1)!; rpc.push({ nome, a });
       Object.keys(a.p_pause ?? {}).forEach((k) => pause.add(k));
       if (nome === 'prenota_uso') return Response.json('ok');
+      if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [] });
       const libero = a.p_candidati?.find((c: any) => !pause.has(c.id) && !pause.has(`fornitore:${c.fornitore}`))?.id;
       if (nome === 'prenota_modello') return Response.json(libero ?? null);
       if (nome === 'prenota_ricerca') { const r = prenotata ? prenotata(a) : libero ? { id: libero } : {}; return r instanceof Response ? r : Response.json(r); }

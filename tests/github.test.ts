@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, metodo: init.method ?? 'GET' });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
-    if (url.endsWith('prenota_uso')) return Response.json('ok');
+    if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [] });
     if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; ai.push(c); return Response.json(c[0].id); }
     if (url.includes('/chat/completions')) { ai.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: 'ok' } }] }); }
     if (url.includes('/user/repos')) return Response.json([{ id: 8, full_name: 'io/altra', private: true, pushed_at: '' }, { id: 7, full_name: 'io/penna-viva', private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);

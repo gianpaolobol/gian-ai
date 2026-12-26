@@ -36,7 +36,7 @@ language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('argomento', argomento, 'ia', ia, 'volte', volte,
     'peso', peso * power(0.5, extract(epoch from now() - aggiornato_il) / 5184000),
     'somma', somma * power(0.5, extract(epoch from now() - aggiornato_il) / 5184000)) order by argomento, ia), '[]'::jsonb)
-  from public.esiti_ia where p_argomento is null or argomento in (p_argomento, '*');
+  from public.esiti_ia where p_argomento is null or argomento in (p_argomento, 'ricerca', '*');
 $$;
 
 -- Prenota l'uso e legge la classifica in una sola chiamata: EAS Hosting gratuito ne concede 10 per richiesta.

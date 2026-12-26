@@ -1,6 +1,7 @@
 import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
+import { difetto, ordinaImparando, PESI, type Contesto, type Esito } from './apprendimento';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -30,6 +31,8 @@ export type Opzioni = {
   riservata?: boolean;
   /** Presente = in questa chat si può cercare sul web. Mai insieme a materiale di GitHub. */
   ricerca?: Ricerca;
+  /** Presente = l'ordine delle AI lo decide l'esperienza raccolta. Assente = attitudini scritte a mano. */
+  impara?: Contesto & { registra(esiti: Esito[]): Promise<void> };
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   attesaMs?: number;
@@ -148,7 +151,18 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   /** A voce e con testo letto da fuori un'AI non propone ricordi. */
   const propone = Boolean(o.ricordi) && !o.vocale && !o.fonti;
   const contesto = taglia(messaggi, CARATTERI_CONTESTO - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
-  let restanti = ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto);
+  const imp = o.impara;
+  const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
+  let restanti = metti(imp);
+  /** Per scrivere partendo dai risultati conta chi lo fa meglio, qualunque sia il tema. Chi è già escluso resta fuori. */
+  const riordina = () => { if (imp && trovati.length) { const si = new Set(restanti); restanti = metti({ ...imp, argomento: 'ricerca' }).filter((m) => si.has(m)); } };
+  /** Risposte scartate per un difetto certo: insegnano, ma si registrano una volta sola alla fine. */
+  const scartate: Esito[] = [];
+  let diScorta: Risposta | null = null;
+  const chiudi = async (r: Risposta): Promise<Risposta> => {
+    if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
+    return r;
+  };
   let pause: Pause = {};
 
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
@@ -230,8 +244,11 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       if (!r.ok) {
         console.warn(`[ricerca] ${m.id}: HTTP ${r.status}`);
         // 402, 432 e 433: crediti finiti. Ci si ferma, senza mai passare a consumo.
-        if (r.status === 429) pause[m.id] = attesaDa(r);
-        else if ([401, 402, 403, 432, 433].includes(r.status)) pause[m.id] = GIORNO;
+        if (r.status === 429) {
+          pause[m.id] = attesaDa(r);
+          // La ricerca di Groq usa GPT-OSS 120B: stesso limite. Dopo due motori resta una sola prova per rispondere, da non sprecare lì.
+          if (groq) restanti = restanti.filter((x) => x.id !== 'groq-120b');
+        } else if ([401, 402, 403, 432, 433].includes(r.status)) pause[m.id] = GIORNO;
         else pause[m.id] = 60;
         continue;
       }
@@ -257,6 +274,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   if (web && (banca || (motori.length && vaCercato(ultima)))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
+    riordina();
   }
 
   while (restanti.length && esterne >= 2) {
@@ -338,12 +356,23 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       restanti = [m, ...restanti];
       continue;
     }
-    if (testo && trovati.length) return { testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] };
+    const guasto = imp && testo ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null;
+    if (guasto) {
+      segnala(`risposta scartata: ${guasto}`);
+      scartate.push({ argomento: trovati.length ? 'ricerca' : imp!.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
+      // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
+      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [] };
+      if (restanti.length && esterne >= 2 && scartate.length < 3) continue;
+      break;
+    }
+    if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
     if (testo) {
       const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
-      return { testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi };
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi });
     }
     segnala('risposta vuota');
+    if (imp && scartate.length < 3) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
   }
+  if (diScorta) return chiudi(diScorta);
   throw new Esaurito(pause);
 }

@@ -112,6 +112,7 @@ export default function Impostazioni() {
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">
           {collaudoAperto ? null : <Riga testo="Mostra le AI" nota={esiti ? `${esiti.filter((x) => x.attivo).length} attive` : undefined} onPress={() => setCollaudoAperto(true)} />}
+          <Riga testo="Classifica per argomento" onPress={() => router.push('/classifica')} />
           {collaudoAperto && esiti?.map((e) => (
             <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flexShrink: 1 }}><Testo>{e.etichetta}</Testo><Testo tipo="nota">{e.fornitore}</Testo></View>

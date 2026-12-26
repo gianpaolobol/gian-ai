@@ -154,3 +154,16 @@ Richiesta di Gian: ogni canale informativo gratuito possibile, con l'archivio gi
 - La Wayback Machine è la prima fonte per il web del passato. Se la copia non si legge si danno i collegamenti: mai far immaginare il contenuto a un'AI.
 - YouTube si accende con `YOUTUBE_KEY`, inviata solo nell'intestazione. I termini chiedono attribuzione e i collegamenti presenti in `src/app/dati.tsx`.
 - Esclusi, con motivo: X (a pagamento), Reddit (API chiuse, niente aggiramenti), TikTok (solo enti di ricerca), Telegram (i termini vietano l'uso con le AI), Google News RSS (solo uso personale), RSSHub e SearXNG (AGPL e server acceso). Instagram Business Discovery è possibile solo con l'account di Gian: non realizzato.
+
+## [Claude] Orchestratore che impara — 2026-12-26
+
+Decisione di Gian: un'intelligenza nostra valuta da sola le risposte, diventa più competente con l'uso e sceglie chi risponde. Da qui parte tutto.
+
+- Tre pezzi, tutti della struttura: `argomenti.ts` riconosce l'argomento (Bayes, sul server, senza AI); `apprendimento.ts` stima e sceglie; `esiti_ia` nel database conserva l'esperienza. Nessuno cita un fornitore, tranne `GIUDICE`.
+- Si impara da tre segnali: difetti certi (`difetto`), risposta fatta rifare, voto di un giudice. Il giudice è uno solo, non sa chi ha risposto e non valuta mai sé stesso; se è occupato non ha sostituti. Prima di cambiarlo si rifà il workflow `Esame delle AI`.
+- Su salute, leggi e natura niente esperimenti: risponde sempre la migliore conosciuta. Altrove si prova solo fra AI quasi alla pari.
+- Nel database e nei log solo argomento, AI e punteggio: mai domande, risposte o utenti. Mai giudicare chat nate da GitHub, risposte a voce o dal web.
+- `/api/giudica` accetta solo risposte firmate dal server, una volta sola, entro dieci minuti. Fa al massimo 5 richieste esterne; la chat resta entro 10.
+- La migrazione `0005_apprendimento.sql` si può eseguire prima di pubblicare. Senza, la chat funziona come prima e non impara.
+- Una AI nuova in `modelli.ts` parte dalle sue attitudini e si fa strada da sola. Chi cambia `etichetta` a un'AI le fa perdere l'esperienza.
+- Per insegnare argomenti si aggiungono esempi inventati in `argomenti.ts`, mai frasi vere degli utenti.
