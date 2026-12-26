@@ -1,5 +1,7 @@
-import { ErroreApi, autentica, correggiUso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, correggiUso, leggiConsenso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
 import { rilevaCosto } from '@/server/costi';
+import { puoDisegnare } from '@/server/destinatari';
+import { redigi } from '@/server/invio';
 import { GENERATORI, MISURE, leggiImmagine, richiesta, vietata } from '@/server/immagini';
 import { FORNITORI, baseDi, fornitoreAttivo } from '@/server/modelli';
 import type { Forma } from '@/lib/opere';
@@ -7,14 +9,16 @@ import type { Forma } from '@/lib/opere';
 /** Come un messaggio scritto: metrica approvata da Gian il 24/12/2026. */
 const SECONDI = 30;
 
-/** Disegna un'immagine e la restituisce: non viene conservata. Al massimo 9 richieste esterne. */
+/** Disegna un'immagine e la restituisce: non viene conservata. Al massimo 10 richieste esterne. */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req);
   const c = await leggiJson(req, 10_000);
-  const prompt = typeof c?.descrizione === 'string' ? c.descrizione.replace(/\s+/g, ' ').trim() : '';
+  const prompt = typeof c?.descrizione === 'string' ? redigi(c.descrizione).replace(/\s+/g, ' ').trim() : '';
   if (prompt.length < 3 || prompt.length > 2_000 || !Object.hasOwn(MISURE, c.forma)) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
   if (vietata(prompt)) throw new ErroreApi(422, 'vietata', 'Questa immagine non si può creare.');
   const seme = Number.isInteger(c.seme) ? Math.abs(c.seme) % 2_147_483_647 : 1;
+  // La descrizione può nascere da una chat riservata e qui non si vede: serve sempre il permesso.
+  if (!puoDisegnare(await leggiConsenso(utente.id))) throw new ErroreApi(403, 'consenso_immagini', 'Per disegnare serve il tuo permesso. Non ho mandato nulla.');
   await prenotaUso(utente.id, SECONDI);
   let liberi = GENERATORI.filter((g) => fornitoreAttivo(g.fornitore)), pause: Record<string, number> = {};
   for (let giro = 0; giro < 2 && liberi.length; giro++) {

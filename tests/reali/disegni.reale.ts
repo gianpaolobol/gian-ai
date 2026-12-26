@@ -1,3 +1,4 @@
+import { TUTTI } from '../aiuti/consenso';
 /** Disegni, ritocchi e immagini con le AI vere. Solo a mano (.eas/workflows/disegni.yml): circa 5 richieste gratuite. */
 import { readFileSync } from 'node:fs';
 import * as A from '@node-projects/acad-ts';
@@ -23,7 +24,7 @@ it('disegni', async () => {
   const vera = globalThis.fetch; globalThis.fetch = async (...a) => { const r = await vera(...a); r.clone().json().then((j: any) => esce.push(`   · ${j.model ?? ''}: ${String(j.choices?.[0]?.message?.content ?? '').replace(/\n/g, ' ⏎ ').slice(0, 900)}`), () => {}); return r; };
   for (const [q, f, scelto] of PROVE) {
     try {
-      const a = f ? file[f] : null, t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: conAllegato(q, a) }], libera, { proprietario: true, consensoDati: true, env: process.env, scelto, immagine: a?.tipo === 'immagine' ? url(a.nome) : undefined, totaleMs: 60_000, attesaMs: 40_000 }), o = leggiOpere(r.testo).opere[0];
+      const a = f ? file[f] : null, t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: conAllegato(q, a) }], libera, { proprietario: true, consenso: TUTTI, env: process.env, scelto, immagine: a?.tipo === 'immagine' ? url(a.nome) : undefined, totaleMs: 60_000, attesaMs: 40_000 }), o = leggiOpere(r.testo).opere[0];
       let esito = o ? `${o.tipo} «${o.titolo}»` : 'NESSUN BLOCCO';
       if (o && (o.tipo === 'disegno' || o.tipo === 'ritocco')) try { const d = nuovo(A); if (o.tipo === 'ritocco') await applica(A, d, leggiDisegno(BASE), m); const e = await applica(A, d, leggiDisegno(o.corpo), m), b = ingombro(segni(d))!; esito += ` | ok ${JSON.stringify(e)} ${(b[1][0] - b[0][0]).toFixed(1)}x${(b[1][1] - b[0][1]).toFixed(1)} dwg ${salva(A, d, 'dwg').byte.length}`; } catch (e) { esito += ` | ERRORE ${(e as Error).message}`; }
       if (o?.tipo === 'solido') try { const p: [number, number][][] = [[[-0.5, -0.3], [0.5, -0.3], [0.5, 0.3]]], g = { l: 20, h: 14, v: new Float32Array(280).fill(0.5), soggetto: new Uint8Array(280).fill(1) }, s = finisci(costruisci(o.corpo, K, (t, c) => ({ contorni: [[[0, 0], [t.length * c, 0], [t.length * c, c]]], larghezza: t.length * c }), undefined, { contorno: p, luce: g, profondita: g })).misure; esito += ` | ok ${s.x.toFixed(0)}x${s.y.toFixed(0)}x${s.z.toFixed(1)} pezzi ${s.pezzi}`; } catch (e) { esito += ` | ERRORE ${(e as Error).message}`; }

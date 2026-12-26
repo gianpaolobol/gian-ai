@@ -1,3 +1,4 @@
+import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { GET as classifica } from '@/app/api/classifica+api';
@@ -6,10 +7,10 @@ import { GIUDICE, contrassegna } from '@/server/apprendimento';
 import { ESAME } from '@/server/esame';
 import { MODELLI } from '@/server/modelli';
 
-let esiti: any[], usate: Set<string>, giudizi: any[], giudice: () => Response, chi: string, senza0005: boolean, risposte: string[], chiamate: string[], esterne: number;
+let consenso: object = SI, esiti: any[], usate: Set<string>, giudizi: any[], giudice: () => Response, chi: string, senza0005: boolean, risposte: string[], chiamate: string[], esterne: number;
 const D = 'Spiegami come funziona un motore passo-passo', R = 'Muove il rotore di un angolo fisso a ogni impulso elettrico.';
 beforeEach(() => {
-  esiti = []; usate = new Set(); giudizi = []; chi = 'io@x.it'; senza0005 = false; risposte = []; chiamate = []; esterne = 0;
+  consenso = SI; esiti = []; usate = new Set(); giudizi = []; chi = 'io@x.it'; senza0005 = false; risposte = []; chiamate = []; esterne = 0;
   giudice = () => Response.json({ choices: [{ message: { content: '{"voto": 9, "argomento": "tecnica"}' } }] });
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.05);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: `groq:${new Date().toISOString().slice(0, 10)}` })) vi.stubEnv(k, v);
@@ -18,8 +19,8 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: chi, email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (senza0005 && /inizia_chat|registra_esiti|prenota_giudizio/.test(url)) return Response.json({}, { status: 404 });
-    if (url.endsWith('inizia_chat')) { esiti.push(...a.p_esiti); return Response.json({ esito: 'ok', classifica: [] }); }
-    if (url.endsWith('prenota_uso')) return Response.json('ok');
+    if (url.endsWith('inizia_chat')) { esiti.push(...a.p_esiti); return Response.json({ esito: 'ok', classifica: [], consenso: SI }); }
+    if (url.endsWith('leggi_consenso')) return Response.json(consenso); if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('registra_esiti')) { esiti.push(...a.p_esiti); return new Response(null, { status: 204 }); }
     if (url.endsWith('leggi_classifica')) return Response.json([{ argomento: 'codice', ia: 'GPT-OSS 20B', peso: 30, somma: 29, volte: 31 }, { argomento: '*', ia: 'GPT-OSS 20B', peso: 30, somma: 29, volte: 31 }]);
     if (url.endsWith('prenota_giudizio')) { const gia = usate.has(a.p_impronta); usate.add(a.p_impronta); return Response.json(gia ? null : a.p_candidati[0].id); }
@@ -31,11 +32,24 @@ beforeEach(() => {
   });
 });
 const req = (b?: unknown) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b ? JSON.stringify(b) : undefined, headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
-const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, modello: 'groq-20b', ...o }))).json();
-const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { ia, argomento: 'cultura', domanda: D, risposta });
+const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, riservata: false, modello: 'groq-20b', ...o }))).json();
+const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { utente: 'u', chiuso: false, ia, argomento: 'cultura', domanda: D, risposta });
 const valuta = async (giudizio: unknown, risposta = R) => (await giudica(req({ giudizio, domanda: D, risposta }))).json();
 
 describe('giudizio', () => {
+  it('se nella domanda o nella risposta c’è una chiave non si giudica: il giudice vedrebbe un altro testo', async () => {
+    const K = `ghp_${'A1'.repeat(15)}`, con = async (testo: string, risposta = R) => { risposte = [risposta]; giudizi = []; const r = await chiedi({ messaggi: [{ ruolo: 'user', testo }] }); expect(JSON.stringify(giudizi)).not.toContain(K); return r.giudizio; };
+    expect(await con(D)).toBeTruthy(); expect(await con(`${D} La chiave è ${K}`)).toBeUndefined(); expect(await con(D, `${R} ${K}`)).toBeUndefined();
+  });
+  it('il permesso si ricontrolla quando si invia: contenuto chiuso, altra persona o regola cambiata non arrivano al giudice', async () => {
+    const x = { utente: 'u', ia: 'GPT-OSS 20B', argomento: 'cultura' as const, domanda: D, risposta: R };
+    for (const [nome, k] of Object.entries({ chiuso: await contrassegna('s', { ...x, chiuso: true }), nonDetto: await contrassegna('s', x), presso: await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }), altri: await contrassegna('s', { ...x, utente: 'altro', chiuso: false }) })) expect(await valuta(k), nome).toEqual({ ok: false });
+    expect(giudizi).toEqual([]);
+    const aperto = await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }); vi.stubEnv('RILETTURA_RISERVATA', 'stesso-fornitore');
+    // Permesso tolto dopo la risposta: il giudizio non parte più.
+    for (const c of [{}, { ...SI, permessi: ['cloudflare'] }, { ...SI, versione: 1 }]) { consenso = c; expect(await valuta(aperto)).toEqual({ ok: false }); } consenso = SI; expect(giudizi).toEqual([]);
+    expect(await valuta(aperto)).toEqual({ ok: true }); vi.stubEnv('RILETTURA_RISERVATA', '');
+  });
   it('dalla risposta al voto registrato, una volta sola, con l’argomento letto dal giudice', async () => {
     const r = await chiedi(); expect(r.giudizio).toBeTruthy();
     esterne = 0; expect(await valuta(r.giudizio)).toEqual({ ok: true }); expect(esterne).toBeLessThanOrEqual(5);

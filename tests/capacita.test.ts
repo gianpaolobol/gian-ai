@@ -1,3 +1,5 @@
+import { SI } from './aiuti/consenso';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as immagine } from '@/app/api/immagine+api';
@@ -27,9 +29,10 @@ describe('legge le opere', () => {
   });
 });
 
+let permessi: object = SI;
 let ai: ((c: any) => string)[], richieste: any[], img: (url: string) => Response, uso: number, esterne: number;
 beforeEach(() => {
-  ai = []; richieste = []; uso = 0; esterne = 0; img = () => Response.json({ result: { image: `/9j/${'A'.repeat(2_000)}` } });
+  permessi = SI; ai = []; richieste = []; uso = 0; esterne = 0; img = () => Response.json({ result: { image: `/9j/${'A'.repeat(2_000)}` } });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare'].map((x) => `${x}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -37,7 +40,7 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/ai/run/')) { richieste.push([url, init?.body]); return img(url); }
     const a = init?.body ? JSON.parse(String(init.body)) : {};
-    if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [] }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (url.endsWith('correggi_uso')) uso += a.p_delta;
+    if (url.endsWith('leggi_consenso')) return Response.json(permessi); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (url.endsWith('correggi_uso')) uso += a.p_delta;
     if (url.endsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
     if (url.startsWith('http://db')) return url.includes('/rpc/') ? new Response(null, { status: 204 }) : Response.json([]);
     richieste.push(a); return Response.json({ choices: [{ message: { content: (ai.shift() ?? (() => 'ok'))(a) } }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
@@ -63,6 +66,11 @@ describe('nell’orchestratore', () => {
   });
 });
 describe('immagini', () => {
+  it('senza permesso, o con Cloudflare escluso, la descrizione non parte', async () => {
+    for (const p of [{}, { permessi: ['cloudflare', 'groq'], versione: SI.versione }, { ...SI, versione: 1 }]) { permessi = p; const r = await d(); expect(r.status).toBe(403); expect((await r.json()).codice).toBe('consenso_immagini'); }
+    permessi = SI; vi.stubEnv('DESTINATARI_RISERVATI', 'groq'); expect((await d()).status).toBe(403); expect(richieste).toEqual([]); expect(uso).toBe(0); vi.stubEnv('DESTINATARI_RISERVATI', '');
+    await d({ descrizione: `A door, password: Porta2024x and ghp_${'A1'.repeat(15)}` }); const f = JSON.stringify([...(richieste[0][1] as any).entries()]); expect(f).not.toMatch(/Porta2024x|A1A1A1/); expect(f).toContain('A door');
+  });
   const d = (o = {}) => immagine(post({ descrizione: 'A quiet forest in autumn', forma: 'orizzontale', seme: 7, ...o }));
   it('disegna con FLUX.2 nella misura chiesta', async () => {
     const r = await d(); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ tipo: 'image/jpeg', autore: 'FLUX.2 klein' });
@@ -93,7 +101,7 @@ describe('disegni e allegati', () => {
     await chat(post({ messaggi, web: true, riservata: false, modello: 'gemini-lite' })); expect(url.some((u) => /tavily|googleapis/.test(u))).toBe(false); expect(JSON.stringify(richieste[0].messages)).toContain('MURI 4'); expect(richieste[0].tools).toBeUndefined();
   });
   it('l’immagine va solo a chi la vede, e una sbagliata si rifiuta', async () => {
-    const immagine = `data:image/jpeg;base64,${'A'.repeat(400)}`; await chiedi(f('immagine', 'Cosa c’è in questa foto?'), { immagine }); expect(richieste[0].model).toMatch(/qwen|gemma/); expect(richieste[0].messages.at(-1).content[1]).toEqual({ type: 'image_url', image_url: { url: immagine } });
+    const immagine = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')).pulita; await chiedi(f('immagine', 'Cosa c’è in questa foto?'), { immagine }); expect(richieste[0].model).toMatch(/qwen|gemma/); expect(richieste[0].messages.at(-1).content[1]).toEqual({ type: 'image_url', image_url: { url: immagine } });
     richieste = []; await chiedi('Ciao, tutto bene?', { immagine }); expect(JSON.stringify(richieste)).not.toContain('image_url'); expect((await chat(post({ messaggi: [{ ruolo: 'user', testo: 'x' }], immagine: 'https://x.it/a.jpg' }))).status).toBe(400);
   });
   it('un ritocco sbagliato torna a un’altra AI con il motivo', async () => { ai = [() => 'Fatto.\n<<<RITOCCO x\nelimina\n<<<FINE', () => 'Fatto.\n<<<RITOCCO x\nseleziona layer=MURI\nelimina\n<<<FINE']; const r = await chiedi(f('disegno', 'Elimina i muri')); expect(r.testo).toContain('seleziona layer=MURI'); expect(richieste[1].messages[0].content).toContain('serve «seleziona»'); expect(r.giudizio).toBeUndefined(); expect(esterne).toBeLessThanOrEqual(10); });
@@ -110,7 +118,7 @@ describe('disegni e allegati', () => {
     for (const t of [casa, piastra, foto]) expect(operaGuasta(t.slice(t.indexOf('<<<DISEGNO'), t.indexOf('<<<FINE') + 8), 'disegno', 'immagine') ?? '').toMatch(t === casa ? /alloggio inventa/ : /^$/);
   });
   it('se nessuna AI ridisegna bene l’immagine resta il ricalco', async () => {
-    const cattiva = '<<<DISEGNO Pianta\nalloggio Sala=20 Bagno=5\n<<<FINE'; ai = [() => cattiva, () => cattiva, () => cattiva]; const r = await chiedi(f('immagine', 'Ridisegna questa pianta in DWG pulita')); expect(r.testo).toMatch(/ricalca larghezza=200 modo=linee/); expect(r.testo).toMatch(/Non sono riuscito/);
+    const cattiva = '<<<DISEGNO Pianta\nalloggio Sala=20 Bagno=5\n<<<FINE'; ai = [() => cattiva, () => cattiva, () => cattiva]; const r = await chiedi(f('immagine', 'Ridisegna questa pianta in DWG pulita'), { immagine: JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')).pulita }); expect(r.testo).toMatch(/ricalca larghezza=200 modo=linee/); expect(r.testo).toMatch(/Non sono riuscito/);
   });
   it('blocco scritto male ma leggibile', () => { expect(leggiOpere(sistemaOpera('Ecco\n```\nDISEGNO bilocale\nalloggio Sala=20 Bagno=5\n<<<FINE\n```', 'disegno')).opere[0].corpo).toBe('alloggio Sala=20 Bagno=5'); expect(leggiOpere('<<<DISEGNO titolo breve\nsalva\n<<<FINE').opere[0].titolo).toBe('Disegno'); });
   it('il modello usa l’allegato giusto', () => { expect(operaGuasta('<<<SOLIDO a\nmodello_allegato();\n<<<FINE', 'solido', 'immagine')).toMatch(/STL/); expect(operaGuasta('<<<SOLIDO a\nimmagine_profondita();\n<<<FINE', 'solido', 'immagine')).toBeNull(); expect(istruzioniCapacita('solido', false, 'x', 'immagine')).toContain('immagine_profondita'); expect(istruzioniCapacita('ritocco', false)).not.toContain('@@'); });

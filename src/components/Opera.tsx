@@ -1,7 +1,10 @@
 import { Asset } from 'expo-asset';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { ErroreRete } from '@/lib/api';
+import { IMMAGINI_DA_CHIEDERE } from '@/lib/consenso';
 import { consegna } from '@/lib/file';
+import { useStato } from '@/lib/stato';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
 import { ritrovaAllegato } from '@/lib/allegati';
 import { nomeFile, type Allegato, type Base, type Opera as DatiOpera } from '@/lib/opere';
@@ -12,6 +15,7 @@ import { Avviso, Bottone, Testo } from './Base';
 import { Compila, PaginaLetta } from './Compila';
 import { Icona } from './Icona';
 import { Markdown } from './Markdown';
+import { Scultura } from './Scultura';
 import { Sfera } from './Sfera';
 import { Vista2D } from './Vista2D';
 import { Vista3D } from './Vista3D';
@@ -25,7 +29,7 @@ const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
 type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
-export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
+export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
   const [attesa, setAttesa] = useState(''), [errore, setErrore] = useState('');
@@ -143,8 +147,10 @@ export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato
 
 const RAPPORTO = { quadrata: 1, orizzontale: 1344 / 768, verticale: 768 / 1344 };
 function Disegno({ opera: o, fresca }: Props) {
+  const { permetti } = useStato(), [chiede, setChiede] = useState(false);
   const [img, setImg] = useState<Immagine | null>(null), [fase, setFase] = useState<'cerca' | 'disegna' | 'ferma'>('cerca'), { attesa, errore, setErrore, salva } = useSalva();
-  const crea = async () => { setFase('disegna'); setErrore(''); try { setImg(await disegna(o)); } catch (e) { setErrore(messaggio(e, 'Immagine non riuscita. Riprova.')); } setFase('ferma'); };
+  const crea = async () => { setFase('disegna'); setErrore(''); try { setImg(await disegna(o)); } catch (e) { if (e instanceof ErroreRete && e.codice === 'consenso_immagini') setChiede(true); else setErrore(messaggio(e, 'Immagine non riuscita. Riprova.')); } setFase('ferma'); };
+  const consenti = async () => { setErrore(''); try { await permetti(['immagini']); } catch (e) { setErrore(messaggio(e, 'Scelta non salvata. Riprova.')); return; } setChiede(false); await crea(); };
   useEffect(() => { ritrova(o).then((v) => { if (v) { setImg(v); setFase('ferma'); } else if (fresca) crea(); else setFase('ferma'); }); /* Una volta sola: l'opera di una risposta non cambia. */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (img) return (
@@ -156,6 +162,7 @@ function Disegno({ opera: o, fresca }: Props) {
     </>
   );
   if (fase !== 'ferma') return <View role="status" aria-label="Disegno l’immagine" style={{ alignItems: 'center', padding: 24 }}><Sfera dimensione={64} fase="pensa" /></View>;
+  if (chiede) return <>{errore ? <Avviso>{errore}</Avviso> : null}<Testo>{IMMAGINI_DA_CHIEDERE}</Testo><Bottone testo="Va bene, disegna" variante="linea" onPress={consenti} /></>;
   return <>{errore ? <Avviso>{errore}</Avviso> : <Testo tipo="nota">Questa immagine non è più sul dispositivo.</Testo>}<Bottone testo={errore ? 'Riprova' : 'Disegnala di nuovo'} variante="linea" onPress={crea} /></>;
 }
 

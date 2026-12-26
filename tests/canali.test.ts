@@ -1,3 +1,4 @@
+import { TUTTI } from './aiuti/consenso';
 import { describe, expect, it, vi } from 'vitest';
 import { TEMI, conVoci, interroga, paroleTema, passatoDi, sfoglia, temaDi } from '@/server/canali';
 import { rispondi, type Quote } from '@/server/orchestratore';
@@ -51,13 +52,20 @@ describe('nel percorso della chat', () => {
   const vai = async (testo: string, mappa: [RegExp, unknown][]) => {
     const f = finto([...mappa, [/groq.*chat/, { choices: [{ message: { content: 'Ecco cosa ho trovato.' } }] }]]); let rpc = 0;
     const quote: Quote = { prenota: async (c) => { rpc++; return c[0]?.id ?? null; }, pausa: async () => {} };
-    const ricerca = { prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
+    const ricerca = { ambito: 'u', prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consensoDati: false, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
+    const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consenso: TUTTI, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
     expect(rpc + f.mock.calls.length).toBeLessThanOrEqual(6);
     expect(JSON.stringify(f.mock.calls)).not.toContain('via Segreta');
     return { r, f, ricerca };
   };
+  it('con dati riservati gli archivi seguono la restrizione dell’amministratore e il permesso', async () => {
+    for (const [consenso, extra, chiede] of [[['groq', 'web'], { DESTINATARI_RISERVATI: 'groq' }, false], [['groq'], {}, true]] as const) {
+      const f = finto([[/./, { choices: [{ message: { content: 'Ecco.' } }] }]]), quote: Quote = { prenota: async (c) => c[0]?.id ?? null, pausa: async () => {} };
+      const r = await rispondi([{ ruolo: 'user', testo: 'Trova un audiolibro di Pinocchio' }], quote, { proprietario: true, consenso, env: { ...env, ...extra }, fetch: f, ricerca: { ambito: 'u', prenota: async (c: any[]) => ({ id: c[0]?.id }), salva: async () => {}, riusa: true } as any, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'x' } as any] });
+      expect(Boolean(r.chiediWeb)).toBe(chiede); expect(f.mock.calls.every(([u]: any) => String(u).includes('api.groq.com'))).toBe(true); if (chiede) expect(f.mock.calls).toHaveLength(0);
+    }
+  });
   it('banca dati: nessun credito dei motori, collegamenti diretti', async () => {
     const { r, ricerca } = await vai('Trova un audiolibro di Pinocchio', [[/archive\.org/, { response: { docs: [{ identifier: 'pin', title: 'Pinocchio' }] } }]]);
     expect(ricerca.prenota).not.toHaveBeenCalled(); expect(r.web).toBe(true); expect(r.testo).toBe('Ecco cosa ho trovato.\n\n- [Pinocchio](https://archive.org/details/pin)');

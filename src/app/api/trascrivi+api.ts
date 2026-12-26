@@ -1,5 +1,7 @@
 import { AUDIO_MAX } from '@/lib/limiti';
-import { ErroreApi, autentica, correggiUso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, correggiUso, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { puoRispondere, puoTrascrivere } from '@/server/destinatari';
+import { redigi } from '@/server/invio';
 import { rilevaCosto } from '@/server/costi';
 import { FORNITORI, TRASCRIZIONI, fornitoreAttivo } from '@/server/modelli';
 import { attesaDa, type Pause } from '@/server/orchestratore';
@@ -11,20 +13,23 @@ const TIPI: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/m4a': 'm4a', '
 /**
  * Riceve l'audio come corpo binario e restituisce il testo.
  * La registrazione completa viene inviata a Groq; Gian AI non la conserva (docs/PRIVACY.md).
- * Con la memoria accesa Groq riceve anche i nomi propri presenti nei ricordi, per scriverli giusti.
- * Richieste esterne nel caso peggiore: accesso, ricordi, uso, due prenotazioni, due trascrizioni, un blocco, correzione = 9 su 10.
+ * Serve il permesso «voce», controllato prima di leggere l'audio. I nomi propri dei ricordi partono solo se la memoria è accesa e Groq può
+ * ricevere dati riservati: sono due permessi diversi. Senza il secondo si trascrive lo stesso, senza nomi.
+ * Richieste esterne nel caso peggiore: accesso, permessi, ricordi, uso, due prenotazioni, due trascrizioni, un blocco, correzione = 10 su 10.
  */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req);
   const estensione = TIPI[(req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()];
   if (!estensione) throw new ErroreApi(415, 'formato', 'Formato audio non supportato.');
   if (!fornitoreAttivo('groq')) throw new ErroreApi(503, 'esaurito', 'La trascrizione vocale non è attiva.');
+  const consenso = await leggiConsenso(utente.id);
+  if (!puoTrascrivere(consenso)) throw new ErroreApi(403, 'consenso_voce', 'Per dettare serve il tuo permesso. La registrazione non è stata mandata a nessuno.');
   const audio = await leggiCorpo(req, AUDIO_MAX);
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');
 
-  const conMemoria = new URL(req.url).searchParams.get('memoria') === '1';
+  const conMemoria = new URL(req.url).searchParams.get('memoria') === '1' && puoRispondere('groq', { proprietario: utente.proprietario, consenso, chiuso: true });
   const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA)]);
-  const spunto = suggerimento(nomiDaRicordi(ricordi ?? []));
+  const spunto = redigi(suggerimento(nomiDaRicordi(ricordi ?? [])));
   let addebito = 0;
   const pause: Pause = {};
   try {

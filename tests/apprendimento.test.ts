@@ -71,9 +71,9 @@ describe('controlli', () => {
     for (const t of ['', 'ottima', '{"voto": 55}', '{"voto": -1}']) expect(leggiGiudizio(t), t).toBeNull();
   });
   it('il contrassegno vale solo per quella risposta e per poco', async () => {
-    const x = { ia: 'GPT-OSS 20B', argomento: 'codice' as const, domanda: 'è?', risposta: 'sì' }, s = await contrassegna('k', x);
-    expect(await verifica('k', s, x.domanda, x.risposta)).toMatchObject({ ia: x.ia, argomento: 'codice' });
-    for (const [k, d, r, t] of [['altro', 'è?', 'sì', 0], ['k', 'è?', 'no', 0], ['k', 'altra', 'sì', 0], ['k', 'è?', 'sì', 700_000]] as const) expect(await verifica(k, s, d, r, Date.now() + t)).toBeNull();
-    expect(await verifica('k', 'a.b.c', 'è?', 'sì')).toBeNull(); expect(await verifica('k', '', '', '')).toBeNull();
+    const x = { utente: 'u', ia: 'GPT-OSS 20B', argomento: 'codice' as const, domanda: 'è?', risposta: 'sì' }, s = await contrassegna('k', x);
+    expect(await verifica('k', s, 'u', x.domanda, x.risposta)).toMatchObject({ ia: x.ia, argomento: 'codice' });
+    for (const [k, d, r, t] of [['altro', 'è?', 'sì', 0], ['k', 'è?', 'no', 0], ['k', 'altra', 'sì', 0], ['k', 'è?', 'sì', 700_000]] as const) expect(await verifica(k, s, 'u', d, r, Date.now() + t)).toBeNull();
+    expect(await verifica('k', 'a.b.c', 'u', 'è?', 'sì')).toBeNull(); expect(await verifica('k', '', 'u', '', '')).toBeNull();
   });
 });

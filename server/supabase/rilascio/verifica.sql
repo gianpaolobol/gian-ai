@@ -1,0 +1,8 @@
+-- Sola lettura, dopo 0007-0009. Tutte le righe devono dire «true».
+select 'righe intatte' as controllo, (select count(*) from public.messaggi) >= (select count(*) from riserva.messaggi) and (select count(*) from public.ricordi) >= (select count(*) from riserva.ricordi) as esito
+union all select 'colonna prova', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'messaggi' and column_name = 'prova')
+union all select 'protezione su ogni tabella', not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'riserva') and c.relkind = 'r' and not c.relrowsecurity)
+union all select 'nessuno ha già detto sì per i dati riservati', not exists (select 1 from public.consensi where permessi && array['groq', 'cloudflare', 'openrouter', 'web', 'voce', 'foto', 'immagini'])
+union all select 'Gemini solo al proprietario', not exists (select 1 from public.consensi c join auth.users u on u.id = c.utente where 'gemini' = any (c.permessi) and not exists (select 1 from public.inviti i where i.email = lower(u.email) and i.proprietario))
+union all select 'funzioni riservate al server', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('leggi_consenso', 'cambia_consenso', 'inizia_chat', 'prenota_scultura', 'segna_scultura', 'scadi_sculture', 'prenota_uso', 'correggi_uso') and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))
+union all select 'nessun lavoro 3D', not exists (select 1 from public.sculture);

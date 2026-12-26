@@ -21,6 +21,8 @@ export type EsitoPrenotazione = { id?: string; risposta?: Salvata; limite?: bool
 export type Ricerca = {
   prenota(motori: Candidato[], pause: Pause, impronta: string | null, prima: boolean): Promise<EsitoPrenotazione>;
   salva(impronta: string, r: Salvata): Promise<void>;
+  /** Le ricerche uguali si riusano solo per la stessa persona. */
+  ambito: string;
   /** Falso quando l'utente rifà la risposta: ne vuole una nuova. */
   riusa: boolean;
 };
@@ -60,6 +62,22 @@ export function linkIn(testo: string): string | null {
   return null;
 }
 
+/** L'utente ha chiesto proprio di cercare, o ha incollato lui un link: vale come consenso per quella domanda. */
+export const cercaChiesta = (testo: string) => !/\b(non cercare|senza cercare)\b/i.test(testo) && testo.length < 600 && (ORDINE.test(testo) || Boolean(linkIn(testo)));
+const CHIAVE = (k: string) => /^(x-(amz|goog)-.*|.*(token|secret|signature|password|passwd|apikey|api_key|access_key|sessionid|session_id)|key|sig|auth|code|pwd|jwt|share|invite|usp|resourcekey|accesskey|st|se|sp)$/i.test(k);
+/** Una sequenza lunga e casuale nel percorso o dopo il cancelletto: di solito è un indirizzo segreto di condivisione. */
+const CASUALE = (s: string) => /[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(s) || s.split(/[^A-Za-z0-9]/).some((p) => p.length >= 20 && /\d/.test(p) && /[a-z]/i.test(p));
+const nascosto = (u: URL) => Boolean(u.username || u.password) || [...u.searchParams.keys()].some(CHIAVE) || (!/^(www\.)?(github|gitlab)\.com$/.test(u.hostname) && CASUALE(u.pathname)) || CASUALE(u.hash.slice(1)) || CASUALE(u.search.slice(1));
+/** Anche senza «https://» davanti, come si copia da certe app. */
+const LINK = /(?:https?:\/\/|\b(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,20}\/)[^\s<>"'«»]+/gi, apri = (g: string) => { try { return new URL((/^https?:/i.test(g) ? g : `https://${g}`).replace(/[).,;:!?»”’'\]]+$/, '')); } catch { return null; } };
+/**
+ * Un link che contiene una chiave, una firma o un codice casuale apre qualcosa di privato: non si manda a nessuno.
+ * Nel dubbio si trattiene. Non può riconoscerli tutti: un indirizzo privato fatto di parole normali sembra pubblico.
+ */
+export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && nascosto(u)); });
+/** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
+export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
+
 /** Regole della struttura, uguali per ogni AI. Ciò che sfugge può chiederlo l'AI con `<<<WEB`. */
 export function vaCercato(testo: string): boolean {
   if (/\b(non cercare|senza cercare)\b/i.test(testo)) return false;
@@ -80,10 +98,10 @@ export function chiedeRicerca(testo: string): string | null {
   return m ? paroleDa(m[1].replace(/>+\s*$/, '')) || null : null;
 }
 
-/** Stessa domanda, stesso giorno. Si conserva solo questa impronta, mai il testo. */
-export async function improntaDi(testo: string, giorno: string): Promise<string> {
+/** Stessa persona, stessa domanda, stesso giorno. Si conserva solo questa impronta, mai il testo. */
+export async function improntaDi(ambito: string, testo: string, giorno: string): Promise<string> {
   const piano = testo.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim();
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${giorno}|${piano}`));
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ambito}|${giorno}|${piano}`));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 

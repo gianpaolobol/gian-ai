@@ -1,3 +1,4 @@
+import { TUTTI } from '../aiuti/consenso';
 /**
  * Prova con i fornitori veri: una domanda inventata a ogni modello, attraverso la stessa barriera dei costi dell'app.
  * Si avvia solo a mano da expo.dev (.eas/workflows/prova-fornitori.yml). Usa una o due richieste gratuite per modello.
@@ -36,7 +37,7 @@ describe('fornitori veri', () => {
         const inizio = Date.now();
         try {
           const r = await rispondi([{ ruolo: 'user', testo: 'Quanti metri sono un chilometro? Rispondi con una frase breve.' }], quota(m.id),
-            { proprietario: true, consensoDati: true, env, fetch: spia, soltanto: m.id, attesaMs: 40_000 });
+            { proprietario: true, consenso: TUTTI, env, fetch: spia, soltanto: m.id, attesaMs: 40_000 });
           righe.push(`FUNZIONA   ${m.id} ${Date.now() - inizio}ms ${dettaglio} risposta="${pulisci(r.testo)}"`);
           expect(r.testo).toMatch(/1[.,\s]?000|mille/i);
           return;

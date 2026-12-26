@@ -1,3 +1,4 @@
+import { TUTTI } from '../aiuti/consenso';
 /** Creazioni con le AI e i generatori veri. Solo a mano (.eas/workflows/creazioni.yml): circa 16 richieste gratuite alle AI e 3 immagini. */
 import { readFileSync } from 'node:fs';
 import Modulo from 'manifold-3d';
@@ -27,7 +28,7 @@ it('creazioni', async () => {
   const K = await Modulo(); K.setup(); const b = readFileSync('node_modules/@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf'), scritta = scrittaDa(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), esce: string[] = [];
   for (const scelto of [undefined, 'cloudflare-gemma']) for (const q of DOMANDE) {
     try {
-      const t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: q }], libera, { proprietario: true, consensoDati: true, env: process.env, scelto, totaleMs: 90_000, attesaMs: 45_000 }), o = leggiOpere(r.testo).opere[0];
+      const t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: q }], libera, { proprietario: true, consenso: TUTTI, env: process.env, scelto, totaleMs: 90_000, attesaMs: 45_000 }), o = leggiOpere(r.testo).opere[0];
       let esito = o ? `${o.tipo} «${o.titolo}»${o.incompleta ? ' INCOMPLETO' : ''} ${o.corpo.length} caratteri` : 'NESSUN BLOCCO';
       if (o?.tipo === 'solido') try { const m = finisci(costruisci(o.corpo, K, scritta)).misure; esito += ` | ok ${m.x.toFixed(1)}x${m.y.toFixed(1)}x${m.z.toFixed(1)} pezzi ${m.pezzi} sbalzi ${m.sbalzi} ${m.grammi.toFixed(1)} g`; } catch (e) { esito += ` | ERRORE ${(e as Error).message}`; }
       if (o?.tipo === 'foglio') { excel(o.corpo, o.titolo); esito += ` | ${leggiFogli(o.corpo).map((f) => `${f.nome} ${f.righe.length} righe ${f.righe.flat().filter((c) => c?.f).length} formule`).join('; ')}`; }
