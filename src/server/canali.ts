@@ -17,7 +17,7 @@ const voce = (titolo: unknown, url: unknown, ...testo: unknown[]): Voce | null =
 const righe = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 
 const archivio = (id: string, filtro: string): Fonte => ({
-  id, url: (q) => `https://archive.org/advancedsearch.php?q=${e(`(${q}) AND ${filtro}`)}${['identifier', 'title', 'creator', 'year', 'language', 'description'].map((c) => `&fl[]=${c}`).join('')}&rows=4&output=json`,
+  id, url: (q) => `https://archive.org/advancedsearch.php?q=${e(`(title:(${q}) OR creator:(${q}) OR subject:(${q})) AND ${filtro}`)}${['identifier', 'title', 'creator', 'year', 'language', 'description'].map((c) => `&fl[]=${c}`).join('')}&rows=4&output=json`,
   leggi: (c) => righe(c?.response?.docs).map((d) => voce(d.title, `https://archive.org/details/${d.identifier}`, d.creator, d.year, d.language, pulisci(d.description, 250))),
 });
 const ckan = (id: string, base: string, pagina: (d: any) => string, se?: RegExp): Fonte => ({
@@ -107,7 +107,7 @@ export const TEMI: Tema[] = [
   {
     id: 'reti-aperte', quando: /\b(bluesky|mastodon)\b/i, togli: /\b(bluesky|mastodon|post|pubblicat[oi]|scritt[oi]|dicono|parla(no)?)\b/gi,
     fonti: [
-      { id: 'bluesky', se: /bluesky/i, url: (q) => `https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${e(q)}&limit=5`, leggi: (c) => righe(c?.posts).map((d) => voce(`${d.author?.displayName || d.author?.handle} su Bluesky`, `https://bsky.app/profile/${d.author?.handle}/post/${uno(d.uri).split('/').at(-1)}`, uno(d.record?.createdAt).slice(0, 10), d.record?.text)) },
+      { id: 'bluesky', se: /bluesky/i, url: (q) => `https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${e(q)}&lang=it&limit=5`, leggi: (c) => righe(c?.posts).map((d) => voce(`${d.author?.displayName || d.author?.handle} su Bluesky`, `https://bsky.app/profile/${d.author?.handle}/post/${uno(d.uri).split('/').at(-1)}`, uno(d.record?.createdAt).slice(0, 10), d.record?.text)) },
       { id: 'mastodon', se: /mastodon/i, url: (q) => `https://mastodon.social/api/v1/timelines/tag/${e(q.replace(/[^\p{L}\p{N}]/gu, ''))}?limit=5`, leggi: (c) => righe(c).map((d) => voce(`${d.account?.display_name || d.account?.acct} su Mastodon`, d.url, uno(d.created_at).slice(0, 10), d.content)) },
     ],
   },
@@ -183,7 +183,7 @@ export async function interroga(tema: Tema, testo: string, chiama: typeof fetch,
 }
 
 /** Wayback Machine: prima l'elenco delle copie, una per anno, poi il testo della più vicina all'anno chiesto. */
-export async function sfoglia({ sito, anno }: { sito: string; anno: string | null }, chiama: typeof fetch, ms = 12_000): Promise<{ voci: Voce[]; usate: number }> {
+export async function sfoglia({ sito, anno }: { sito: string; anno: string | null }, chiama: typeof fetch, ms = 12_000): Promise<{ voci: Voce[]; usate: number; muta?: string }> {
   const elenco = json(await prendi(chiama, 'wayback', `https://web.archive.org/cdx/search/cdx?url=${e(sito)}&output=json&fl=timestamp,original&filter=statuscode:200&filter=mimetype:text/html&collapse=timestamp:4&limit=40`, ms));
   const copie = righe(elenco).slice(1).filter((c) => /^\d{14}$/.test(c?.[0]) && /^https?:\/\/[^\s"<>]+$/.test(c?.[1])) as [string, string][];
   if (!copie.length) return { voci: [], usate: 1 };
@@ -191,10 +191,12 @@ export async function sfoglia({ sito, anno }: { sito: string; anno: string | nul
   const scelta = anno ? copie.reduce((a, b) => (Math.abs(+b[0].slice(0, 4) - +anno) < Math.abs(+a[0].slice(0, 4) - +anno) ? b : a)) : copie[0];
   const testo = pulisci(await prendi(chiama, 'wayback-copia', indirizzo(scelta, 'id_'), ms), 4_000);
   const data = (t: string) => `${t.slice(6, 8)}/${t.slice(4, 6)}/${t.slice(0, 4)}`;
+  /** La Wayback Machine limita spesso la lettura (429): in quel caso si danno i collegamenti, senza far immaginare il contenuto a un'AI. */
+  const muta = testo ? undefined : `Ho trovato ${copie.length === 1 ? 'una copia' : `copie di ${copie.length} anni diversi`} di ${sito}, ma ora non riesco a leggerne il testo. Puoi aprirle da qui:`;
   return {
-    usate: 2,
+    muta, usate: 2,
     voci: [
-      { titolo: `${sito}, copia del ${data(scelta[0])}`, url: indirizzo(scelta), testo: testo || 'Il testo di questa copia non è leggibile, ma si può aprire dal link.' },
+      { titolo: `${sito}, copia del ${data(scelta[0])}`, url: indirizzo(scelta), testo },
       { titolo: `Tutte le copie di ${sito}`, url: `https://web.archive.org/web/*/${sito}`, testo: `Copie disponibili, la prima di ogni anno: ${copie.map((c) => data(c[0])).join(', ')}` },
     ],
   };

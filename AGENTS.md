@@ -143,3 +143,14 @@ Decisione di Gian: nessuna fonte pubblica del web esclusa per scelta nostra, soc
 - Se non si trova nulla risponde la struttura, senza passare la domanda a un'AI. Una risposta di Groq senza fonti si scarta.
 - Solo contenuti pubblici: mai credenziali, accessi simulati o servizi per aggirare i blocchi di un sito. Su persone private niente indirizzi, recapiti, abitudini o spostamenti.
 - Un link è una lettura Tavily e conta come una ricerca: stessi tetti, stesse 10 richieste esterne.
+
+## [Claude] Banche dati pubbliche — 2026-12-26
+
+Richiesta di Gian: ogni canale informativo gratuito possibile, con l'archivio giusto già noto per ogni argomento.
+
+- I temi e le fonti stanno solo in `TEMI` di `src/server/canali.ts`. Una fonte entra solo dopo una risposta vera dal vivo (ramo `prova/fonti`) e se è gratuita, pubblica e senza aggiramenti. I siti che bloccano i programmi si mettono solo nei `domini`, che Tavily preferisce.
+- Le banche dati si provano prima dei motori e non consumano crediti. Al massimo 2 richieste, dentro le 10 della rotta.
+- Alle fonti vanno solo parole (`paroleTema`), mai ricordi, email o frasi intere.
+- La Wayback Machine è la prima fonte per il web del passato. Se la copia non si legge si danno i collegamenti: mai far immaginare il contenuto a un'AI.
+- YouTube si accende con `YOUTUBE_KEY`, inviata solo nell'intestazione. I termini chiedono attribuzione e i collegamenti presenti in `src/app/dati.tsx`.
+- Esclusi, con motivo: X (a pagamento), Reddit (API chiuse, niente aggiramenti), TikTok (solo enti di ricerca), Telegram (i termini vietano l'uso con le AI), Google News RSS (solo uso personale), RSSHub e SearXNG (AGPL e server acceso). Instagram Business Discovery è possibile solo con l'account di Gian: non realizzato.

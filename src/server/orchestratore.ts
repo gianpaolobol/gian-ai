@@ -175,8 +175,9 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
     const tema = social && !['youtube', 'reti-aperte'].includes(trovato?.id ?? '') ? null : trovato;
     if ((passato || tema?.fonti.length) && esterne >= 4) {
-      const r = passato ? await sfoglia(passato, chiama) : await interroga(tema!, ultima, chiama, env);
+      const r: Awaited<ReturnType<typeof sfoglia>> = passato ? await sfoglia(passato, chiama) : await interroga(tema!, ultima, chiama, env);
       esterne -= r.usate;
+      if (r.muta) return { ...nulla(o.vocale ? r.muta.replace(' Puoi aprirle da qui:', ' Apri la chat per i collegamenti.') : conVoci(r.muta, r.voci)), web: true };
       if (r.voci.length) { voci = r.voci; trovati = r.voci; avviso = ''; return null; }
       if (passato) return nulla(`La Wayback Machine non ha copie leggibili di ${passato.sito} o in questo momento non risponde. Puoi controllare qui: https://web.archive.org/web/*/${passato.sito}`);
     }

@@ -66,6 +66,10 @@ describe('nel percorso della chat', () => {
     const { r, f } = await vai('libri di Palladio', [[/tavily/, { results: [{ title: 'L', url: 'https://liberliber.it/p', content: 'Palladio' }] }]]);
     const corpo = JSON.parse(f.mock.calls.find((c: any) => /tavily/.test(c[0]))[1].body); expect(corpo).toMatchObject({ include_domains_mode: 'prefer' }); expect(corpo.include_domains).toContain('liberliber.it'); expect(r.testo).toContain('liberliber.it');
   });
+  it('copie trovate ma non leggibili: dà i collegamenti senza chiamare un’AI', async () => {
+    const { r, f } = await vai('Com’era esempio.it nel 2005?', [[/cdx/, [['timestamp', 'original'], ['20050101000000', 'http://esempio.it/']]]]);
+    expect(r.testo).toContain('(https://web.archive.org/web/20050101000000/http://esempio.it/)'); expect(r.web).toBe(true); expect(f.mock.calls).toHaveLength(2);
+  });
   it('senza copie del passato lo dice, non descrive il sito di oggi', async () => {
     const { r, f } = await vai('Com’era https://esempio.it nel 2005?', []); expect(r.testo).toMatch(/^La Wayback Machine non ha copie/); expect(f.mock.calls.every((c: any) => /archive\.org/.test(c[0]))).toBe(true);
   });
