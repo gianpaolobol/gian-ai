@@ -6,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -113,6 +113,8 @@ export const server = createServer(async (req, res) => {
       await new Promise((r) => setTimeout(r, 600));
       return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
     }
+    if (c.messages[0].content.startsWith('Controlli la risposta')) { stato.riletture.push(c.messages[1].content); const scarsa = c.messages[1].content.includes('Risposta scarsa'); return dai({ choices: [{ message: { content: JSON.stringify({ voto: scarsa ? 2 : 8, manca: scarsa ? 'dire quanto dura' : '', argomento: 'scrittura' }) } }] }); }
+    if (String(c.messages.at(-1).content).startsWith('Quanto dura una bobina')) { stato.chiamate.push(c.model); return dai({ choices: [{ message: { content: c.messages[0].content.includes('dire quanto dura') ? 'Una bobina da 1 kg dura circa 330 metri.' : 'Risposta scarsa.' } }] }); }
     if (c.messages[0].content.startsWith('Valuti con severità')) { stato.giudizi.push(c.messages[1].content); return dai({ choices: [{ message: { content: '{"voto": 8, "argomento": "scrittura"}' } }] }); }
     stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));

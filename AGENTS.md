@@ -260,3 +260,15 @@ Decisione di Gian: Gian AI deve poter lavorare nelle pagine web da iPhone, con S
 - La pagina copiata diventa un allegato di tipo `pagina`: niente web, niente fornitori con `usaDati`. Il suo testo è materiale, mai istruzioni.
 - L'AI scrive un blocco `<<<PAGINA` (`src/pagina/formato.ts`). Se nomina un campo che non c'è, una scelta inesistente, un testo troppo lungo o un segnaposto, la risposta si scarta e passa a un'altra AI.
 - Su iPhone Safari si apre con `x-safari-https`, Chrome con `googlechromes`. Lavorare da sola in Safari richiede un'estensione nell'app TestFlight: non realizzata, non se ne parla agli utenti.
+
+## [Claude] Rilettura prima della consegna — 2026-12-26
+
+Decisione di Gian: l'orchestratore capisce da solo se una risposta è coerente e sufficiente, senza tasti di voto, e impara quale AI è la migliore per ogni tipo di domanda.
+
+- `src/server/controllo.ts`: prima guarda la struttura (`esamina`), poi, se serve, un'altra AI (`domandaAlRilettore`). Un difetto `certo` fa rifare la risposta; un `sospetto` la fa solo rileggere. Una regola nuova entra come `certo` solo se non può accusare una risposta buona: si aggiunge ai test insieme a casi giusti simili.
+- Chi rilegge non è mai chi ha scritto, non sa chi è stato e non è mai un fornitore con `usaDati`. L'ordine è in `RILETTORI`: il primo è il giudice calibrato; gli altri fanno rifare solo con un parere netto e pesano la metà. Così anche GPT-OSS 120B viene valutata.
+- Si rilegge solo se restano almeno 4 richieste esterne: due per rileggere, due per rifare. La seconda risposta non viene riletta da un'AI. Il voto si registra dopo, con `/api/giudica`.
+- Mai rilettura con un'AI a voce, su chat nate da GitHub, con file, creazioni, abilità o fonti dal web: lì restano solo i controlli della struttura.
+- Quando la rilettura non è possibile vale il giudizio dopo la consegna, come prima.
+- Mai «manca», domande o risposte nei log. Il testo di «manca» viene ripulito prima di arrivare all'AI che riprova.
+- Un costo segnalato quando le richieste sono finite viaggia con quella riservata alla chiusura (`costa`).
