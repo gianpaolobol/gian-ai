@@ -10,7 +10,7 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoSicuro, redigi } from './invio';
@@ -49,6 +49,8 @@ export type Opzioni = {
   ricerca?: Ricerca;
   /** Nella chat c'è, o potrebbe esserci, altro materiale riservato oltre ai ricordi: si cerca solo se l'utente lo chiede in modo esplicito. */
   soloSeChiesta?: boolean;
+  /** Nella chat ci sono dati di un'altra app o di un file: al motore va solo l'ultima domanda. */
+  soloUltima?: boolean;
   /** Presente = l'ordine delle AI lo decide l'esperienza raccolta. Assente = attitudini scritte a mano. */
   impara?: Contesto & { registra(esiti: Esito[]): Promise<void>; /** Vero = prima di consegnarla un'altra AI può rileggere la risposta. Mai per le chat nate da GitHub. */ rileggi?: boolean; /** L'utente ha chiesto di rifarla: si rilegge sempre. */ rifatta?: boolean };
   env?: Record<string, string | undefined>;
@@ -277,7 +279,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const domandaUtente = messaggi.at(-1)?.testo ?? '', dove: Perimetro = { ...perimetroDi(o), chiuso: privata };
   /** Dove può andare questa domanda: si decide destinazione per destinazione. */
   const archivi = puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
-  const trattenuta = Boolean(o.ricerca && ((o.soloSeChiesta || app) && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
+  const trattenuta = Boolean(o.ricerca && (o.soloSeChiesta && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
   const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriSi : [];
   let trovati: Fonte[] = [];
@@ -289,8 +291,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
   const cerca = async (chieste: string): Promise<Risposta | null> => {
     cercato = true;
-    // Un'AI che ha davanti ricordi o una chat riservata potrebbe metterli nelle parole da cercare: si usano solo quelle dell'utente.
-    const parole = privata ? paroleDa(ultima) : chieste;
+    // Un'AI che ha davanti i ricordi potrebbe metterli nelle parole da cercare: le sue si usano solo se non ne contengono nessuno.
+    const stretta = privata && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user').map((x) => paroleDa(x.testo));
+    const parole = !privata || (!stretta && o.ricordi && !portaRicordi(chieste, o.ricordi, sue)) ? chieste : paroleDa(ultima);
+    /** Al motore vanno solo parole dell'utente: le ultime domande servono a capire «e domani?» o «controlla». */
+    const daCercare = stretta || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
     const link = linkIn(ultima);
     const social = link ? null : socialIn(`${ultima}\n${parole}`);
@@ -342,7 +347,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
             // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
-            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(privata ? [{ ruolo: 'user' as const, testo: parole }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
+            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(privata ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
             : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
@@ -390,7 +395,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
   const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
   // Servirebbe il web, ma la persona non l'ha permesso per le chat riservate: si chiede, senza mandare nulla. A voce si risponde con ciò che si sa.
-  if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !((o.soloSeChiesta || app) && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
+  if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !(o.soloSeChiesta && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
     return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };
   if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));

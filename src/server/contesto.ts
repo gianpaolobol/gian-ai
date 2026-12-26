@@ -1,5 +1,5 @@
 import type { AbilitaScelta, Voce } from './abilita';
-import { NESSUNO, PERMESSI, VERSIONE, type Consenso } from '@/lib/consenso';
+import { DI_PARTENZA, NESSUNO, PERMESSI, VERSIONE, type Consenso } from '@/lib/consenso';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -101,13 +101,23 @@ export async function iniziaChat(utente: string, secondi: number, argomento: Arg
   accetta(v?.esito ?? '');
   return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
 }
-/** Un sì dato a un testo diverso da quello di oggi non vale: per nessuno, Gemini compreso. */
+/**
+ * `{}` = la persona non ha mai scelto: vale ciò che è acceso di partenza. Una scelta scritta con questa versione vale alla lettera.
+ * Con una versione precedente si riparte dall'inizio, tenendo solo il sì a Gemini. Risposta mancante o illeggibile = nessun permesso.
+ */
 function capisciConsenso(v: any): Consenso {
-  return v?.versione === VERSIONE && Array.isArray(v.permessi) ? PERMESSI.filter((x) => v.permessi.includes(x)) : NESSUNO;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return NESSUNO;
+  if (!Object.keys(v).length) return DI_PARTENZA;
+  if (!Array.isArray(v.permessi) || !Number.isInteger(v.versione) || v.versione > VERSIONE) return NESSUNO;
+  const scelti = PERMESSI.filter((x) => v.permessi.includes(x));
+  return v.versione === VERSIONE ? scelti : PERMESSI.filter((x) => DI_PARTENZA.includes(x) || (v.versione === 2 && scelti.includes(x)));
 }
 export const leggiConsenso = async (utente: string) => capisciConsenso(await rpc('leggi_consenso', { p_utente: utente }));
-/** Aggiunge e toglie nella stessa transazione: due tasti premuti insieme non si annullano a vicenda. Restituisce ciò che vale adesso. */
-export const cambiaConsenso = async (utente: string, concedi: string[], togli: string[]) => capisciConsenso(await rpc('cambia_consenso', { p_utente: utente, p_concedi: concedi, p_togli: togli, p_versione: VERSIONE }));
+/** Aggiunge e toglie nella stessa transazione. La prima scelta scrive anche tutto ciò che era acceso di partenza: togliere una voce non spegne le altre. */
+export const cambiaConsenso = async (utente: string, concedi: string[], togli: string[]) => {
+  const v = await rpc<any>('leggi_consenso', { p_utente: utente }), base = v?.versione === VERSIONE ? [] : capisciConsenso(v);
+  return capisciConsenso(await rpc('cambia_consenso', { p_utente: utente, p_concedi: [...new Set([...base, ...concedi])], p_togli: togli, p_versione: VERSIONE }));
+};
 export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
 export const prossimaAbilita = (utente: string, elenco: { id: string; manifesto: string }[], forza: string | null) =>
   rpc<{ id?: string; vista: string; voci: number; restano: number }>('prossima_abilita', { p_utente: utente, p_elenco: elenco, p_forza: forza });

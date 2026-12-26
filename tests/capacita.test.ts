@@ -67,7 +67,7 @@ describe('nell’orchestratore', () => {
 });
 describe('immagini', () => {
   it('senza permesso, o con Cloudflare escluso, la descrizione non parte', async () => {
-    for (const p of [{}, { permessi: ['cloudflare', 'groq'], versione: SI.versione }, { ...SI, versione: 1 }]) { permessi = p; const r = await d(); expect(r.status).toBe(403); expect((await r.json()).codice).toBe('consenso_immagini'); }
+    for (const p of [{ permessi: [], versione: SI.versione }, { permessi: ['cloudflare', 'groq'], versione: SI.versione }]) { permessi = p; const r = await d(); expect(r.status).toBe(403); expect((await r.json()).codice).toBe('consenso_immagini'); }
     permessi = SI; vi.stubEnv('DESTINATARI_RISERVATI', 'groq'); expect((await d()).status).toBe(403); expect(richieste).toEqual([]); expect(uso).toBe(0); vi.stubEnv('DESTINATARI_RISERVATI', '');
     await d({ descrizione: `A door, password: Porta2024x and ghp_${'A1'.repeat(15)}` }); const f = JSON.stringify([...(richieste[0][1] as any).entries()]); expect(f).not.toMatch(/Porta2024x|A1A1A1/); expect(f).toContain('A door');
   });

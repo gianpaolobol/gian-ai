@@ -32,7 +32,7 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 |---|---|
 | Oggetti 3D interi da foto | `MOTORE_3D` diversa da `acceso`: 503 prima di qualunque richiesta a Hugging Face, anche con le chiavi presenti |
 | Rilettura delle chat riservate con un'AI | `RILETTURA_RISERVATA` vuota |
-| Dati riservati, web nelle chat riservate, voce, foto, immagini | spenti per ogni persona finché non dice di sì |
+| Gemini, che addestra sulle chat | spento per tutti tranne il proprietario, che l'ha scelto. Gli altri permessi sono accesi di partenza e si spengono in Impostazioni |
 
 ## Funzioni del proprietario che restano accese
 - **GitHub**: legge, propone e, solo dopo «Approva», apre una pull request su un ramo nuovo. Mai sul ramo principale. I permessi reali delle chiavi si controllano su GitHub prima di pubblicare: il codice non li può vedere tutti.

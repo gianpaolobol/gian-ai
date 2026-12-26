@@ -368,3 +368,13 @@ Dalla revisione di ChatGPT `eff7d469` su GIA-112, consegnata da Gian. Prevale su
 - **Foto.** Senza tasto o permesso `foto` si chiede sempre. Un divieto scritto (`fotoVietata`) vince su tasto, permesso firmato e permesso generale, anche nello stesso messaggio: si riparte solo allegando di nuovo la foto. Il permesso firmato nomina i fornitori. Il server non può sapere se un dito ha premuto.
 - **Motore 3D.** Serve `MOTORE_3D=acceso` oltre alle chiavi. Fino alla qualifica di gennaio non si imposta.
 - **Rilascio.** Passi, prove e ritorno in `docs/RILASCIO.md`.
+
+## [Claude] Rettifica: niente richieste, ricerca come prima — 2026-12-26
+
+Decisione di Gian dopo l'uso reale: la PR 31 aveva peggiorato l'app. Prevale sulle sezioni precedenti.
+
+- **Permessi.** Accesi di partenza per tutti (`DI_PARTENZA` in `src/lib/consenso.ts`), senza richieste durante l'uso; si spengono in Impostazioni, Permessi, e lo dice `dati.tsx`. Mai `gemini`. Chi spegne una voce ritrova la richiesta con il tasto solo per quella. Permessi illeggibili = nessun permesso.
+- **Ricerca.** Nelle chat con ricordi, con dati di altre app o aperte prima delle firme si cerca come in ogni altra. Solo dopo un file serve «cerca sul web». GitHub: mai.
+- **Cosa parte.** Con contenuti riservati al motore vanno solo domande dell'utente: le ultime quattro, oppure una sola se ci sono dati di altre app o file. Le parole scelte da un'AI si usano solo se non contengono ricordi che l'utente non ha scritto (`portaRicordi`).
+- **`riservata` dell'app** conta solo quando le firme non dicono nulla: altrimenti ogni chat con ricordi diventava sconosciuta al secondo messaggio.
+- Chi tocca riservatezza o ricerca prova anche il **secondo** messaggio di una chat con la memoria accesa.

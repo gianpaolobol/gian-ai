@@ -1,12 +1,12 @@
 # Dati e confini [Claude] — 2026-12-24
 
-Ogni invio di dati riservati, voce, foto, descrizioni di immagini e ogni ricerca nata da una chat riservata richiede un permesso della persona, uno per voce, revocabile in Impostazioni, Permessi (`src/lib/consenso.ts`, migrazione 0009). Un permesso dato a un testo vecchio non vale. Tutto ciò che esce verso AI e motori passa da `src/server/invio.ts`, che toglie chiavi, password e link privati riconoscibili.
+Ogni invio di dati riservati, voce, foto, descrizioni di immagini e ogni ricerca nata da una chat riservata ha un permesso della persona, uno per voce, acceso di partenza (decisione di Gian del 26/12/2026) e revocabile in Impostazioni, Permessi (`src/lib/consenso.ts`, migrazione 0009). Solo Gemini, che addestra, nasce spento. Tutto ciò che esce verso AI e motori passa da `src/server/invio.ts`, che toglie chiavi, password e link privati riconoscibili.
 
 La conversazione vocale **non è locale**: solo la sintesi della voce personale avviene sul computer di Gian.
 
 | Dato | Dove va | Cosa resta |
 |---|---|---|
-| Registrazione di una domanda | Server EAS, poi Groq per la trascrizione, solo con il permesso «voce». I nomi propri dei ricordi partono solo se la memoria è accesa e Groq ha anche il permesso per i dati riservati | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
+| Registrazione di una domanda | Server EAS, poi Groq per la trascrizione, se il permesso «voce» è acceso. I nomi propri dei ricordi partono solo se la memoria è accesa e Groq ha anche il permesso per i dati riservati | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
 | Testo di domande e risposte | Il fornitore del modello che risponde | Le chat, scritte e a voce, restano su Supabase come testo, visibili solo all'utente |
 | Risposta da leggere con la voce personale | Computer di Gian, dal tunnel protetto | File temporaneo, cancellato subito |
 | Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |

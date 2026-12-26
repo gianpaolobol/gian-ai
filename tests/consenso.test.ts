@@ -6,7 +6,7 @@ import { GET, POST } from '@/app/api/consenso+api';
 import { GET as ACCOUNT } from '@/app/api/account+api';
 import { POST as DIAGNOSI } from '@/app/api/diagnosi+api';
 import { POST as TRASCRIVI } from '@/app/api/trascrivi+api';
-import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, DATI, PERMESSI, VERSIONE, WEB_DA_CHIEDERE } from '@/lib/consenso';
+import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, DATI, DI_PARTENZA, PERMESSI, VERSIONE, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { improntaFoto } from '@/lib/impronta';
 import { conAllegato, type Allegato } from '@/lib/opere';
 import { FOTO_DA_CHIEDERE, FOTO_VIETATA, domandeSullaFoto } from '@/lib/scultura-comando';
@@ -51,25 +51,44 @@ const a1: Allegato = { id: 'd1', tipo: 'disegno', nome: 'CASA-RISERVATA.dwg', sc
 const audio = (memoria = 1) => TRASCRIVI(new Request(`http://app/api/trascrivi?memoria=${memoria}`, { method: 'POST', body: new Uint8Array(2_000), headers: { authorization: 'Bearer t', 'content-type': 'audio/webm' } }));
 
 describe('dati riservati', () => {
-  it('finché la persona non preme non parte nulla, nemmeno per il proprietario, e l’uso torna indietro', async () => {
-    for (const p of [{}, si('web', 'voce', 'foto', 'immagini', 'gemini')]) for (const c of [() => chat(['Spiegami come pianto la salvia']), () => chat(['Che film ci sono stasera in TV?']), () => chat([conAllegato('Sposta la porta', a1)], { memoria: false }), () => chat(['ciao', 'e poi?'], { memoria: false })]) {
+  it('chi ha spento i dati riservati: non parte nulla, nemmeno per il proprietario, e l’uso torna indietro', async () => {
+    for (const p of [si(), si('web', 'voce', 'foto', 'immagini', 'gemini')]) for (const c of [() => chat(['Spiegami come pianto la salvia']), () => chat(['Che film ci sono stasera in TV?']), () => chat([conAllegato('Sposta la porta', a1)], { memoria: false }), () => chat(['ciao', 'e poi?'], { memoria: false })]) {
       db = p; const r = await c(); expect(r).toMatchObject({ testo: CONSENSO_DA_CHIEDERE, chiediConsenso: 'dati' }); expect(fuori).toEqual([]); expect(uso).toBe(0);
     }
     expect((await chat(['Spiegami come pianto la salvia'], { vocale: true })).testo).toBe(CONSENSO_A_VOCE); expect(fuori).toEqual([]);
   });
-  it('senza la migrazione 0009, o con un sì a un testo vecchio, è come non averlo dato', async () => {
-    senza0009 = true; expect((await chat(['Spiegami la fotosintesi'])).chiediConsenso).toBe('dati'); senza0009 = false;
-    for (const x of [{ permessi: [...PERMESSI], versione: VERSIONE - 1 }, { permessi: [...PERMESSI] }, { permessi: 'groq', versione: VERSIONE }, { destinatari: ['groq'], versione: VERSIONE }, null]) {
-      db = x; expect((await chat(['Spiegami la fotosintesi'])).chiediConsenso, JSON.stringify(x)).toBe('dati'); expect(fuori).toEqual([]);
-      expect((await (await GET(req())).json()).permessi).toEqual([]); expect((await audio()).status).toBe(403); expect(fuori).toEqual([]);
+  it('chi non ha mai scelto usa l’app senza nessuna richiesta: ricordi, web, voce', async () => {
+    for (const p of [{}, { permessi: ['gemini'], versione: 2 }, { permessi: [], versione: 1 }]) {
+      db = p; expect((await (await GET(req())).json()).permessi.filter((x: string) => x !== 'gemini')).toEqual([...DI_PARTENZA]);
+      expect((await chat(['Spiegami la fotosintesi'])).testo).toBe('Ecco la risposta.'); expect(fuori[0].corpo).toContain('via Segreta');
+      const r = await chat(['Che film ci sono stasera in TV?']); expect(r.chiediConsenso).toBeUndefined(); expect(fuori.some((f) => /tavily|browser_search/.test(f.url + f.corpo))).toBe(true); expect((await audio()).status).toBe(200);
     }
   });
-  it('un sì vecchio non trascina gli altri: rinnovandone uno resta solo quello', async () => { db = { permessi: [...PERMESSI], versione: VERSIONE - 1 }; expect((await (await cambia({ concedi: ['voce'] })).json()).permessi).toEqual(['voce']); });
+  it('al secondo messaggio di una chat con ricordi si cerca ancora, e la chat resta «memoria», non «sconosciuta»', async () => {
+    db = {}; const u1 = { ruolo: 'user', testo: 'Spiegami la fotosintesi' }, r1 = await chat([u1.testo]); expect(r1.prova).toMatch(/^m\./);
+    for (const [d, o] of [['Controlla cosa c’è stasera in tv.', {}], ['Controlla cosa c’è stasera in tv.', { vocale: true }]] as const) {
+      const r = await chat([], { messaggi: [u1, { ruolo: 'assistant', testo: r1.testo, prova: r1.prova }, { ruolo: 'user', testo: d }], riservata: true, ...o });
+      expect(r.prova).toMatch(/^m\./); expect(fuori.some((f) => /tavily|browser_search/.test(f.url + f.corpo))).toBe(true); expect(JSON.stringify(fuori.filter((f) => /tavily|browser_search/.test(f.url + f.corpo)))).not.toContain('Segreta');
+    }
+    expect((await chat(['Ciao, tutto bene?'], { riservata: true, memoria: false })).prova).toMatch(/^\?/);
+  });
+  it('Gemini, che addestra, non è mai acceso di partenza; la scelta di prima resta', async () => {
+    expect(DI_PARTENZA).not.toContain('gemini'); db = {}; expect((await (await GET(req())).json()).permessi).not.toContain('gemini'); db = { permessi: ['gemini'], versione: 2 }; expect((await (await GET(req())).json()).permessi).toContain('gemini');
+  });
+  it('se i permessi non si leggono non parte nulla di riservato', async () => {
+    senza0009 = true; expect((await chat(['Spiegami la fotosintesi'])).chiediConsenso).toBe('dati'); expect(fuori).toEqual([]); senza0009 = false;
+    for (const x of [{ permessi: [...PERMESSI] }, { permessi: 'groq', versione: VERSIONE }, { destinatari: ['groq'], versione: VERSIONE }, { permessi: [...PERMESSI], versione: VERSIONE + 1 }, null, []]) {
+      db = x; expect((await chat(['Spiegami la fotosintesi'])).chiediConsenso, JSON.stringify(x)).toBe('dati'); expect((await audio()).status).toBe(403); expect(fuori).toEqual([]);
+    }
+  });
+  it('la prima scelta non spegne il resto', async () => {
+    for (const p of [{}, { permessi: ['gemini'], versione: 2 }]) { db = p; const prima = (await (await GET(req())).json()).permessi; expect((await (await cambia({ togli: ['voce'] })).json()).permessi.sort()).toEqual(prima.filter((x: string) => x !== 'voce').sort()); expect((await audio()).status).toBe(403); expect((await chat(['Spiegami la fotosintesi'])).testo).toBe('Ecco la risposta.'); }
+  });
   it('una chat senza dati riservati risponde senza chiedere', async () => {
     ricordi = []; const r = await chat(['Spiegami la fotosintesi']); expect(r.testo).toBe('Ecco la risposta.'); expect(r.chiediConsenso).toBeUndefined();
   });
   it('un tasto, poi risponde; tolto, smette subito', async () => {
-    expect((await (await cambia({ concedi: DATI })).json()).permessi).toEqual([...DATI]);
+    db = si(); expect((await (await cambia({ concedi: DATI })).json()).permessi).toEqual([...DATI]);
     expect((await chat(['Spiegami la fotosintesi'])).testo).toBe('Ecco la risposta.'); expect(fuori[0].corpo).toContain('via Segreta'); expect(fuori.some((f) => f.url.includes('google'))).toBe(false);
     await cambia({ togli: DATI }); expect((await (await GET(req())).json()).permessi).toEqual([]); expect((await chat(['Spiegami la fotosintesi'])).chiediConsenso).toBe('dati'); expect(fuori).toEqual([]);
   });
@@ -90,7 +109,7 @@ describe('dati riservati', () => {
 
 describe('ricerca nelle chat riservate', () => {
   const D = 'Che film ci sono stasera in TV?';
-  it('senza il sì al web non parte nulla e si chiede; con il sì parte solo l’ultima domanda', async () => {
+  it('senza il sì al web non parte nulla e si chiede; con il sì partono solo le domande, mai i ricordi', async () => {
     db = si(...DATI); expect(await chat([D])).toMatchObject({ testo: WEB_DA_CHIEDERE, chiediConsenso: 'web' }); expect(fuori).toEqual([]); expect(uso).toBe(0);
     db = si(...DATI, 'web'); await chat([D]); const m = fuori.filter((x) => /tavily|groq/.test(x.url)); expect(m.length).toBeGreaterThan(0); expect(m[0].corpo).toContain('film'); expect(m[0].corpo).not.toContain('Segreta');
   });
@@ -106,7 +125,7 @@ describe('ricerca nelle chat riservate', () => {
 
 describe('voce', () => {
   it('senza il suo sì la registrazione non parte e i ricordi non si leggono', async () => {
-    for (const p of [{}, si(...DATI, 'web', 'gemini'), { permessi: ['voce', 'groq'], versione: VERSIONE - 1 }]) { db = p; lette = []; const r = await audio(); expect(r.status).toBe(403); expect((await r.json()).codice).toBe('consenso_voce'); expect(fuori).toEqual([]); expect(lette.some((u) => u.includes('ricordi'))).toBe(false); }
+    for (const p of [si(), si(...DATI, 'web', 'gemini')]) { db = p; lette = []; const r = await audio(); expect(r.status).toBe(403); expect((await r.json()).codice).toBe('consenso_voce'); expect(fuori).toEqual([]); expect(lette.some((u) => u.includes('ricordi'))).toBe(false); }
     expect(uso).toBe(0); await cambia({ concedi: ['voce'] }); expect((await audio()).status).toBe(200); await cambia({ togli: ['voce'] }); fuori = []; expect((await audio()).status).toBe(403); expect(fuori).toEqual([]);
   });
   it('i nomi dei ricordi partono solo se Groq può avere i dati riservati', async () => {
@@ -184,7 +203,7 @@ describe('foto', () => {
     const N = conAllegato('Che cos’è?', a); expect((await chat([N], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE); expect(fuori).toEqual([]);
     db = si(...DATI, 'foto'); expect((await chat([N], { immagine: FOTO })).testo).toBe('Ecco la risposta.'); expect(fuori[0].corpo).toContain('image_url'); expect((await chat([D], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE);
     db = si('foto'); expect((await chat([N], { immagine: FOTO })).chiediConsenso).toBe('dati'); expect(fuori).toEqual([]);
-    db = { ...si(...DATI, 'foto'), versione: VERSIONE - 1 }; expect((await chat([N], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE); expect(fuori).toEqual([]);
+    db = {}; expect((await chat([N], { immagine: FOTO })).testo).toBe('Ecco la risposta.'); expect((await chat([D], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE); expect(fuori).toEqual([]);
   });
   it('la foto va solo a chi è scritto nel permesso e ha anche il sì ai dati riservati', async () => {
     const i = await improntaFoto(FOTO), N = [conAllegato('Che cos’è?', a)], p = await firmaPermesso('s', 'u', 'f1', i, domandeSullaFoto(N)!.domande, ['cloudflare']);

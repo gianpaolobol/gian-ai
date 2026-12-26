@@ -27,7 +27,7 @@ export type Ricerca = {
   riusa: boolean;
 };
 
-const ORDINE = /\b(cerca(mi)?|cerchi|googla|su internet|(su|nel|sul) web|su google|online)\b/i;
+const ORDINE = /\b(cerca(mi)?|cerchi|controlla (su|in|online)|(trov|cerc)\w* .{0,25}(informazion[ei]|notizi[ae])|googla|su internet|(su|nel|sul) web|su google|online)\b/i;
 const TEMA = /\b(meteo|che tempo (fa|far[aà])|previsioni|notizie?|news|(in|alla|sulla|programm\w+) tv|netflix|prime video|disney ?(\+|plus)|al cinema|nei cinema|orari|prezz[oi]|quanto costa(no)?|quotazion[ei]|classific[ah]e?|risultat[oi] d|partit[ae] d|scioper[oi]|traffico|in uscita)/i;
 const ADESSO = /\b(stasera|stanotte|stamattina|oggi|domani|dopodomani|ieri|adesso|in questo momento|questa settimana|questo (mese|weekend|fine settimana)|quest'anno|attual(e|i|mente)|ultim[aeio]|recent[ei]|aggiornat[aeio])/i;
 const DOMANDA = /\?|^\s*(chi|cosa|che|quali?|quando|quanto|quanti|dove|come|dimmi|vorrei|voglio|mi dici|sai|c'[eè]|ci sono|fammi)\b/i;
@@ -90,6 +90,12 @@ export function vaCercato(testo: string): boolean {
 }
 
 /** Parole da mandare al motore quando non le ha scelte un'AI: solo l'ultima domanda, senza recapiti né numeri lunghi. */
+const pezzi = (t: string) => (t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{4,}/g) ?? []);
+/** Le parole scelte da un'AI ne contengono una che sta nei ricordi e che l'utente in questa chat non ha scritto? */
+export function portaRicordi(chieste: string, ricordi: { testo: string }[], scritte: string[]): boolean {
+  const dette = new Set(pezzi(scritte.join(' '))), note = new Set(ricordi.flatMap((r) => pezzi(r.testo)));
+  return pezzi(chieste).some((p) => note.has(p) && !dette.has(p));
+}
 export const paroleDa = (testo: string) => testo.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 
 /** Se l'AI chiede una ricerca restituisce le parole. */
