@@ -291,3 +291,8 @@ Dal piano di ChatGPT su GIA-112 (GA29-01…05), consegnato da Gian. Prevale sull
 - `pulisciFoto` toglie posizione, telefono e commenti anche sul server. Non si rifiutano le foto con EXIF: Safari ne aggiunge uno suo a ogni copia.
 - Il codice del lavoro si salva prima di spedire la foto. Se la risposta si perde resta «sospeso»: riprovando si usa lo stesso codice, e il motore non lo rifà.
 - ZeroGPU gratuita non è garantita: su dati mancanti o incoerenti ci si ferma, mai si passa ad altro hardware.
+
+## [Claude] Contratto con il motore 3D — 2026-12-26
+
+- `tests/dati/contratto-scultura.json` è la copia identica di quello del motore: codici, foto, limiti, stati, file, scadenza. Si cambiano insieme, con i test dei due lati.
+- `tests/motore.test.ts` prova app e rotta contro il motore avviato davvero con la scheda video finta: `MOTORE_PROVA=http://127.0.0.1:porta npx vitest run tests/motore.test.ts`. Senza quella variabile controlla solo il contratto. Chi tocca `scultura.ts` lo esegue.
