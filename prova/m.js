@@ -79,8 +79,27 @@ var M = (() => {
   // src/mappe/luoghi.ts
   var RAGGIO = 6e4;
   var SOGLIA = 0.6;
-  var piatto = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’']/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
-  var GENERICHE = new Set("via viale vicolo strada piazza piazzale piazzetta largo corso localita loc borgo frazione chiesa parrocchia santuario di del della dello dei delle degli da a al alla in e il la lo le i gli l d san santa sant santo s calle plaza avenida playa street road square church the of rue place de las los el y les".split(" "));
+  var NUMERI = new Map([
+    ["primo", "i"],
+    ["due", "ii"],
+    ["tre", "iii"],
+    ["quattro", "iv"],
+    ["cinque", "v"],
+    ["sei", "vi"],
+    ["otto", "viii"],
+    ["dieci", "x"],
+    ["undici", "xi"],
+    ["quindici", "xv"],
+    ["venti", "xx"],
+    ["ventuno", "xxi"],
+    ["ventiquattro", "xxiv"],
+    ["venticinque", "xxv"]
+  ].flatMap(([parola, romano], i) => {
+    const n = String([1, 2, 3, 4, 5, 6, 8, 10, 11, 15, 20, 21, 24, 25][i]);
+    return [[parola, n], ...romano.length > 1 ? [[romano, n]] : []];
+  }));
+  var piatto = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’'°]/g, " ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").map((p) => NUMERI.get(p) ?? p).join(" ");
+  var GENERICHE = new Set("via viale vicolo strada piazza piazzale piazzetta largo corso parco giardini localita loc borgo frazione chiesa parrocchia santuario monte cima passo lago rifugio stazione di del della dello dei delle degli da a al alla in e il la lo le i gli l d san santa sant santo s calle plaza avenida playa street road square church the of rue place de las los el y les".split(" "));
   function simili(a, b) {
     if (a === b) return true;
     if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
@@ -94,7 +113,7 @@ var M = (() => {
     const tutte = piatto(cercato).split(" ").filter(Boolean);
     const proprie = tutte.filter((p) => !GENERICHE.has(p));
     const conta = proprie.length ? proprie : tutte;
-    if (!conta.length) return 0;
+    if (!conta.length || !conta[0]) return 0;
     return conta.filter((p) => presenti.some((q) => simili(p, q))).length / conta.length;
   }
   var GENERI = [
@@ -108,31 +127,40 @@ var M = (() => {
     const [lon, lat] = f?.geometry?.coordinates ?? [], p = f?.properties ?? {};
     if (typeof lat !== "number" || typeof lon !== "number") return [];
     const nome = p.name || [p.street, p.housenumber].filter(Boolean).join(" ");
-    return [{ punto: [lat, lon], nome: [nome, p.district, p.city].filter((x, i, a) => x && a.indexOf(x) === i).join(", "), testo: [p.name, p.street, p.housenumber, p.locality, p.district, p.city, p.county].join(" "), genere: `${p.osm_key} ${p.osm_value}` }];
+    return [{ punto: [lat, lon], nome: [nome, p.district, p.city].filter((x, i, a) => x && a.indexOf(x) === i).join(", "), proprio: [p.name, p.street].filter(Boolean).join(" "), testo: [p.name, p.street, p.housenumber, p.locality, p.district, p.city, p.county].join(" "), genere: `${p.osm_key} ${p.osm_value}` }];
   });
   var daNominatim = (corpo) => (Array.isArray(corpo) ? corpo : []).flatMap((x) => {
     const punto = [Number(x?.lat), Number(x?.lon)];
-    return punto.every(Number.isFinite) ? [{ punto, nome: String(x.display_name ?? "").split(", ").slice(0, 3).join(", "), testo: String(x.display_name ?? ""), genere: `${x.category} ${x.type}` }] : [];
+    return punto.every(Number.isFinite) ? [{ punto, nome: String(x.display_name ?? "").split(", ").slice(0, 3).join(", "), proprio: String(x.display_name ?? "").split(", ").slice(0, 2).join(" "), testo: String(x.display_name ?? ""), genere: `${x.category} ${x.type}` }] : [];
   });
-  function scegli(cercato, candidati, centro, vicino) {
-    const da = vicino ?? centro;
-    const buoni = candidati.map((c) => ({ c, voto: somiglianza(cercato, c.testo) + (stessoGenere(cercato, c.genere) ? 0.25 : 0), metri: da ? distanza(da, c.punto) : 0 })).filter((x) => somiglianza(cercato, x.c.testo) >= SOGLIA && (!centro || distanza(centro, x.c.punto) <= RAGGIO));
+  function voto(cercato, c) {
+    const [nome, ...dove] = cercato.split(",");
+    const dritto = somiglianza(nome, c.proprio), nomeTrovato = c.nome.split(", ")[0];
+    if (dritto < SOGLIA) return 0;
+    const resto = dove.join(" ").trim() ? 0.3 * somiglianza(dove.join(" "), c.testo) : 0;
+    return dritto + 0.6 * somiglianza(nomeTrovato, nome) + (stessoGenere(cercato, c.genere) ? 0.3 : 0) + (/^(place|natural|boundary|tourism)/.test(c.genere) ? 0.15 : 0) + resto;
+  }
+  function scegli(cercato, candidati, zona, vicino) {
+    const da = vicino ?? zona?.punto ?? null;
+    const buoni = candidati.map((c) => ({ c, v: voto(cercato, c), metri: da ? distanza(da, c.punto) : 0 })).filter((x) => x.v > 0 && (!zona || distanza(zona.punto, x.c.punto) <= zona.raggio));
     if (!buoni.length) return null;
-    buoni.sort((a, b) => b.voto - a.voto || a.metri - b.metri);
-    return { punto: buoni[0].c.punto, nome: buoni[0].c.nome };
+    buoni.sort((a, b) => Math.abs(b.v - a.v) > 0.05 ? b.v - a.v : a.metri - b.metri);
+    return { t: { punto: buoni[0].c.punto, nome: buoni[0].c.nome }, sicuro: buoni[0].v >= 1.5 };
   }
   var memoria = /* @__PURE__ */ new Map();
+  var zone = /* @__PURE__ */ new Map();
   async function centroDi(zona) {
     if (!zona) return null;
-    const gia = memoria.get(`zona|${zona}`);
-    if (gia) return gia.punto;
+    const gia = zone.get(zona);
+    if (gia) return gia;
     const parti = zona.split(",").map((x) => x.trim()).filter(Boolean);
     for (let i = 0; i < Math.min(2, parti.length); i++) {
-      const t = daPhoton(await chiedi(`${PHOTON}?q=${parole(parti.slice(i).join(", "))}&limit=3`)).find((c) => somiglianza(parti[i], c.testo) >= SOGLIA);
-      if (t) {
-        memoria.set(`zona|${zona}`, t);
-        return t.punto;
-      }
+      const r = await chiedi(`${NOMINATIM}?q=${parole(parti.slice(i).join(", "))}&format=jsonv2&limit=1&accept-language=it`), x = Array.isArray(r) ? r[0] : null;
+      const [sud, nord, ovest, est] = Array.isArray(x?.boundingbox) ? x.boundingbox.map(Number) : [], punto = [Number(x?.lat), Number(x?.lon)];
+      if (!x || !punto.every(Number.isFinite)) continue;
+      const z = { punto, raggio: Math.max(RAGGIO, Number.isFinite(sud + nord + ovest + est) ? distanza([sud, ovest], [nord, est]) * 0.6 : 0) };
+      zone.set(zona, z);
+      return z;
     }
     return null;
   }
@@ -141,17 +169,17 @@ var M = (() => {
     if (punto) return { punto, nome: luogo };
     const chiave = `${piatto(luogo)}|${piatto(zona)}`;
     if (memoria.has(chiave)) return memoria.get(chiave);
-    const riquadro = centro ? `&bbox=${[centro[1] - 0.3, centro[0] - 0.22, centro[1] + 0.3, centro[0] + 0.22].map((x) => x.toFixed(4)).join(",")}&lat=${centro[0].toFixed(4)}&lon=${centro[1].toFixed(4)}` : "";
-    const primo = await chiedi(`${PHOTON}?q=${parole(luogo)}${riquadro}&limit=8`);
-    let esito = scegli(luogo, daPhoton(primo), centro, vicino);
-    let secondo = null;
-    if (!esito) {
-      secondo = await chiedi(`${NOMINATIM}?q=${parole(zona && !piatto(luogo).includes(piatto(zona)) ? `${luogo}, ${zona}` : luogo)}&format=jsonv2&limit=5&accept-language=it`);
-      esito = scegli(luogo, daNominatim(secondo), centro, vicino);
+    const c = centro?.punto, stretta = c && centro.raggio <= RAGGIO;
+    const attorno = c ? `&lat=${c[0].toFixed(4)}&lon=${c[1].toFixed(4)}${stretta ? `&bbox=${[c[1] - 0.6, c[0] - 0.45, c[1] + 0.6, c[0] + 0.45].map((x) => x.toFixed(4)).join(",")}` : ""}` : "";
+    const primo = await chiedi(`${PHOTON}?q=${parole(luogo)}${attorno}&lang=default&limit=10`), da = daPhoton(primo);
+    let esito = scegli(luogo, da, centro, vicino), secondo = null;
+    if (!esito?.sicuro) {
+      secondo = await chiedi(`${NOMINATIM}?q=${parole(zona && !luogo.includes(",") ? `${luogo}, ${zona}` : luogo)}&format=jsonv2&limit=5&accept-language=it`);
+      esito = scegli(luogo, [...da, ...daNominatim(secondo)], centro, vicino);
     }
     if (primo === null && secondo === null) throw new ErroreMappa("La ricerca dei luoghi ora non risponde. Riprova fra poco.");
-    memoria.set(chiave, esito);
-    return esito;
+    memoria.set(chiave, esito?.t ?? null);
+    return esito?.t ?? null;
   }
 
   // src/mappe/percorso.ts

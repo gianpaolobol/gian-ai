@@ -1,9 +1,12 @@
 {
  "n": "bologna",
- "c": [
-  44.4938203,
-  11.3426327
- ],
+ "c": {
+  "punto": [
+   44.4938203,
+   11.3426327
+  ],
+  "raggio": 60000
+ },
  "l": [
   [
    "Piazza Maggiore",
@@ -31,7 +34,7 @@
   ],
   [
    "Santuario di San Luca",
-   "Sanctuary of the Madonna of San Luca, Porto-Saragozza, Bologna",
+   "Santuario della Madonna di San Luca, Porto-Saragozza, Bologna",
    [
     44.4790955,
     11.2981698
@@ -39,10 +42,10 @@
   ],
   [
    "Parco Talon, Casalecchio di Reno",
-   "Parco Jacopo della Quercia, Croce di Casalecchio, Casalecchio di Reno",
+   "Villa Sampieri-Talon, Casalecchio di Reno",
    [
-    44.4849465,
-    11.2961505
+    44.4748103,
+    11.28523
    ]
   ],
   [
@@ -55,43 +58,43 @@
   ]
  ],
  "e": "",
- "secondi": 19,
+ "secondi": 13,
  "v": {
-  "metri": 13744.4,
-  "secondi": 11000.1,
+  "metri": 13515.7,
+  "secondi": 10674.8,
   "tratti": [
    1192.5,
    1763.6,
    1990.9,
-   3864.9,
-   4932.5
+   2123.2,
+   6445.5
   ],
-  "salita": 273,
-  "discesa": 273,
-  "punti": 844
+  "salita": 247,
+  "discesa": 248,
+  "punti": 887
  }
 }
 {
  "n": "appennino",
- "c": [
-  44.1618295,
-  10.8940436
- ],
+ "c": {
+  "punto": [
+   44.1618295,
+   10.8940436
+  ],
+  "raggio": 60000
+ },
  "l": [
   [
    "Chiesa di Lizzano in Belvedere",
-   "Chiesa di San Mamante, Pozzo, Lizzano in Belvedere",
-   [
-    44.1639997,
-    10.8927948
-   ]
+   "NON TROVATO",
+   null
   ],
   [
    "Vidiciatico",
-   "Farmacia Comunale Vidiciatico, Pozzo, Vidiciatico",
+   "Vidiciatico, Lizzano in Belvedere",
    [
-    44.1702556,
-    10.8747112
+    44.1705692,
+    10.8738828
    ]
   ],
   [
@@ -112,47 +115,52 @@
   ],
   [
    "Corno alle Scale",
-   "primo socorso piste corno alle scale, Lizzano in Belvedere",
+   "Corno alle Scale, Lizzano in Belvedere",
    [
-    44.128376,
-    10.8141
+    44.1195401,
+    10.8301904
    ]
   ]
  ],
  "e": "",
- "secondi": 13,
+ "secondi": 11,
  "v": {
-  "metri": 13644.3,
-  "secondi": 10203.6,
+  "metri": 12943.2,
+  "secondi": 9704.4,
   "tratti": [
-   2616.3,
-   2572.1,
+   2468.8,
    7244.4,
-   1211.5
+   3230
   ],
-  "salita": 958,
-  "discesa": 114,
-  "punti": 678
+  "salita": 1199,
+  "discesa": 83,
+  "punti": 689
  }
 }
 {
  "n": "savigno",
- "c": [
-  44.3919473,
-  11.0745599
- ],
+ "c": {
+  "punto": [
+   44.3919473,
+   11.0745599
+  ],
+  "raggio": 60000
+ },
  "l": [
   [
    "Piazza XV Agosto",
-   "NON TROVATO",
-   null
+   "Piazza Quindici Agosto, Savigno, Valsamoggia",
+   [
+    44.390891,
+    11.0744123
+   ]
   ],
   [
    "Via Marconi",
-   "Via Guglielmo Marconi, Savigno, Valsamoggia",
+   "Via Marconi, Savigno, Valsamoggia",
    [
-    44.3901149,
-    11.0739449
+    44.3901327,
+    11.0736892
    ]
   ],
   [
@@ -165,10 +173,10 @@
   ],
   [
    "Cereglio",
-   "Cereglio Villino Adele, Cereglio, Vergato",
+   "Cereglio, Vergato",
    [
-    44.30955,
-    11.068266
+    44.3075692,
+    11.0658248
    ]
   ],
   [
@@ -180,105 +188,203 @@
  "e": "",
  "secondi": 12,
  "v": {
-  "metri": 13193,
-  "secondi": 3231.2,
+  "metri": 13884.9,
+  "secondi": 3432.6,
   "tratti": [
-   9478.5,
-   3714.5
+   128.5,
+   9494.6,
+   4261.8
   ],
-  "salita": 577,
-  "discesa": 114,
-  "punti": 598
+  "salita": 574,
+  "discesa": 198,
+  "punti": 635
  }
 }
 {
  "n": "tenerife",
- "c": [
-  28.1394395,
-  -16.7394564
- ],
+ "c": {
+  "punto": [
+   28.1394395,
+   -16.7394564
+  ],
+  "raggio": 60000
+ },
  "l": [
   [
    "Playa Paraíso",
-   "TF 47 - Playa Paraiso, Los Menores, Adeje",
+   "Playa Paraíso, Adeje",
    [
-    28.1318938,
-    -16.7645292
+    28.1220218,
+    -16.7731504
    ]
   ],
   [
    "Puerto de la Cruz",
-   "Calle Puerto Rico, Las Lajitas, Guía de Isora",
+   "Puerto de la Cruz",
    [
-    28.1745726,
-    -16.7457901
+    28.4159024,
+    -16.5532956
    ]
   ],
   [
    "Teide",
-   "Teide Flor, Vilaflor de Chasna",
+   "Teide, La Orotava",
    [
-    28.1530957,
-    -16.639679
+    28.2726934,
+    -16.6422736
+   ]
+  ],
+  [
+   "Los Gigantes",
+   "Los Gigantes, Santiago del Teide",
+   [
+    28.245641,
+    -16.8401413
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 8,
+ "v": {
+  "metri": 157722.8,
+  "secondi": 10503.7,
+  "tratti": [
+   66578.7,
+   41163.3,
+   49980.8
+  ],
+  "salita": null,
+  "discesa": null,
+  "punti": 5387
+ }
+}
+{
+ "n": "firenze",
+ "c": {
+  "punto": [
+   43.7697955,
+   11.2556404
+  ],
+  "raggio": 60000
+ },
+ "l": [
+  [
+   "Ponte Vecchio",
+   "Ponte Vecchio, Quartiere 1, Firenze",
+   [
+    43.7684292,
+    11.2534494
+   ]
+  ],
+  [
+   "Piazzale Michelangelo",
+   "Piazzale Michelangelo, Quartiere 1, Firenze",
+   [
+    43.7631166,
+    11.2651225
+   ]
+  ],
+  [
+   "San Miniato al Monte",
+   "Via di San Miniato al Monte, Quartiere 3, Firenze",
+   [
+    43.7613531,
+    11.2686696
+   ]
+  ],
+  [
+   "Via XX Settembre",
+   "Via Venti Settembre, La Beccheria, Signa",
+   [
+    43.7828645,
+    11.0907099
+   ]
+  ]
+ ],
+ "e": "",
+ "secondi": 9,
+ "v": {
+  "metri": 19228.3,
+  "secondi": 15425.6,
+  "tratti": [
+   1469.4,
+   411.9,
+   17347
+  ],
+  "salita": 162,
+  "discesa": 122,
+  "punti": 991
+ }
+}
+{
+ "n": "italia",
+ "c": {
+  "punto": [
+   42.6384261,
+   12.674297
+  ],
+  "raggio": 993828.9996768418
+ },
+ "l": [
+  [
+   "Bologna",
+   "Bologna",
+   [
+    44.4333133,
+    11.394493
+   ]
+  ],
+  [
+   "Arezzo",
+   "Arezzo",
+   [
+    43.5171442,
+    11.7639282
+   ]
+  ],
+  [
+   "Roma",
+   "Roma",
+   [
+    41.8933203,
+    12.4829321
    ]
   ]
  ],
  "e": "",
  "secondi": 7,
  "v": {
-  "metri": 57732.7,
-  "secondi": 3375.5,
+  "metri": 404555.2,
+  "secondi": 18420,
   "tratti": [
-   14169.4,
-   43563.3
+   176079.7,
+   228475.5
   ],
   "salita": null,
   "discesa": null,
-  "punti": 3056
+  "punti": 6065
  }
-}
-firenze mappa ERRORE Lo sfondo della mappa ora non si carica. Riprova.
-firenze sentieri ERRORE Lo sfondo della mappa ora non si carica. Riprova.
-firenze satellite ERRORE Lo sfondo della mappa ora non si carica. Riprova.
-{
- "n": "firenze",
- "c": [
-  26.8066543,
-  -80.1340058
- ],
- "l": [
-  [
-   "Ponte Vecchio",
-   "NON TROVATO",
-   null
-  ],
-  [
-   "Piazzale Michelangelo",
-   "NON TROVATO",
-   null
-  ]
- ],
- "e": "",
- "secondi": 3,
- "v": null
 }
 {
  "n": "cusco",
- "c": [
-  -13.164341,
-  -72.5450094
- ],
+ "c": {
+  "punto": [
+   -13.164341,
+   -72.5450094
+  ],
+  "raggio": 60000
+ },
  "l": [
   [
    "Machu Picchu",
    "Machu Picchu, San Miguel, Machupicchu",
    [
-    -13.164341,
-    -72.5450094
+    -13.1627841,
+    -72.5453556
    ]
   ]
  ],
  "e": "",
- "secondi": 5,
+ "secondi": 4,
  "v": null
 }
