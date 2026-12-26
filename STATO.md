@@ -17,7 +17,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
-- GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. Resta da rigenerare `GITHUB_TOKEN_REPO` (Gian), poi ripubblicare; la scrittura non è ancora stata revisionata da un'altra AI.
+- GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
 
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
