@@ -241,3 +241,11 @@ Decisione di Gian: Gian AI legge e scrive su tutte le sue repo, anche future.
 - `GITHUB_REPO_AMMESSI=tutte` ammette ogni repo il cui proprietario è quello di `CENTRALE`, mai quelle di altri. Gli ID numerici restano validi per restringere.
 - Scrive solo `GITHUB_TOKEN_REPO`, con le regole di prima: ramo nuovo, pull request e tasto Approva. Mai sul ramo principale, mai unire o cancellare.
 - `GITHUB_TOKEN_ABILITA` vede tutte le repo ma resta in sola lettura: il codice delle abilità non scrive mai.
+
+## [Claude] Frasi per creare una repo — 2026-12-26
+
+Segnalato da Gian: chiesto con parole sue, il riquadro non compariva e un'AI prometteva un tasto in arrivo.
+
+- `comandoCantiere` riconosce la richiesta detta in modo naturale. Senza un nome sicuro lo lascia vuoto: si scrive nel riquadro. Una frase nuova si aggiunge prima ai test, insieme a una simile che non deve far partire nulla.
+- Quando si parla di repo ogni AI riceve `REPO` di `src/server/guida.ts`: non promette riquadri e dice la frase da scrivere.
+- Nulla cambia nell'approvazione: riconoscere la frase mostra solo il riquadro.

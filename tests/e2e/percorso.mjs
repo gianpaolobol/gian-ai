@@ -186,7 +186,7 @@ try {
   passo('repo riconosciuta dal nome, letta e passata all’AI');
 
   const aiPrima = stato.richiesteAi.length; stato.github.length = 0;
-  await p.getByLabel('Messaggio').fill('Crea una repo chiamata Orto Felice'); await p.getByRole('button', { name: 'Invia' }).click();
+  await p.getByLabel('Messaggio').fill('Ok, crea una nuova repo pubblica e chiamala Orto Felice.'); await p.getByRole('button', { name: 'Invia' }).click();
   await p.getByRole('button', { name: 'Crea privata' }).waitFor(); await p.waitForTimeout(400); await foto('14f-crea-repo');
   assert.equal(stato.github.length, 0, 'nessuna repo prima dell’approvazione');
   await p.getByRole('button', { name: 'Crea pubblica' }).click(); await p.getByText('Ho creato la repo').waitFor();

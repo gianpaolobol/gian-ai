@@ -15,4 +15,9 @@ describe('Gian AI sa come funziona', () => {
     expect(g).not.toMatch(/iPhone|TestFlight|Previsto|disponibile/);
     expect(g.length).toBeLessThan(4_600);
   });
+  it('parlando di repo nessuna AI promette un tasto', () => {
+    expect(guidaApp('aggiungi una cosa alla repo')).toMatch(/non prometterlo mai.*Crea una repo chiamata nome/s);
+    expect(guidaApp('Come funziona Gian AI con GitHub?')).toContain('non prometterlo mai');
+    expect(guidaApp('Che tempo fa?')).not.toContain('repository');
+  });
 });
