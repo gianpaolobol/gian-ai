@@ -1,4 +1,4 @@
-/** Disegni, ritocchi e immagini con le AI vere. Solo a mano (.eas/workflows/disegni.yml): circa 8 richieste gratuite. */
+/** Disegni, ritocchi e immagini con le AI vere. Solo a mano (.eas/workflows/disegni.yml): circa 5 richieste gratuite. */
 import { readFileSync } from 'node:fs';
 import * as A from '@node-projects/acad-ts';
 import Modulo from 'manifold-3d';
@@ -16,10 +16,11 @@ it('disegni', async () => {
   const K = await Modulo(); K.setup(); const m = { K: async () => K, ricalca: async () => ({ larghezza: 100, altezza: 50, forme: [{ p: [[0, 0], [100, 0], [100, 50]] as [number, number][], chiusa: true, colore: '#000000' }] }) }, esce: string[] = [];
   const casa = nuovo(A); await applica(A, casa, leggiDisegno(BASE), m); const file: Record<string, Allegato> = { casa: { id: 'c', tipo: 'disegno', nome: 'casa.dwg', scheda: scheda(casa, 'casa.dwg') }, logo: { id: 'l', tipo: 'immagine', nome: 'logo.jpg', scheda: 'Immagine 900 x 600 pixel.' }, pianta: { id: 'p', tipo: 'immagine', nome: 'pianta.jpg', scheda: 'Immagine 900 x 730 pixel.' } };
   const PROVE: [string, string?, string?][] = [
-    ['Disegna la pianta di un bilocale di 50 mq con soggiorno, cucina, camera, bagno e disimpegno, quotata'], ['Mi serve la pianta di un trilocale da 80 mq con due bagni in DWG', undefined, 'cloudflare-gemma'],
     ['Crea un DXF per taglio laser di una piastra 120x80 mm con angoli raccordati, 4 fori da 6 mm a 10 mm dai bordi e la scritta GIAN incisa al centro'],
-    ['Elimina gli arredi, specchia tutto e aggiungi una quota da 0,0 a 0,6', 'casa'], ['Ridisegna questa pianta in DWG pulita, con muri e ambienti', 'pianta'], ['Fammi un portachiavi in 3D con questo logo e un foro', 'logo'],
+    ['Ridisegna questa pianta in DWG pulita, con muri e ambienti', 'pianta'], ['Disegna in SVG una stella a cinque punte dentro un cerchio di 10 cm'],
   ];
+  // Anche le risposte scartate: servono a capire perché.
+  const vera = globalThis.fetch; globalThis.fetch = async (...a) => { const r = await vera(...a); r.clone().json().then((j: any) => esce.push(`   · ${j.model ?? ''}: ${String(j.choices?.[0]?.message?.content ?? '').replace(/\n/g, ' ⏎ ').slice(0, 900)}`), () => {}); return r; };
   for (const [q, f, scelto] of PROVE) {
     try {
       const a = f ? file[f] : null, t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: conAllegato(q, a) }], libera, { proprietario: true, consensoDati: true, env: process.env, scelto, immagine: a?.tipo === 'immagine' ? url(a.nome) : undefined, totaleMs: 60_000, attesaMs: 40_000 }), o = leggiOpere(r.testo).opere[0];

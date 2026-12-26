@@ -47,6 +47,16 @@ describe('alloggi e stanze', () => {
     nomi.slice(0, n).forEach((x, i) => { const a = Number(t[t.indexOf(x) + 1].replace(' mq', '').replace(',', '.')); expect(Math.abs(a / mq[i] - 1)).toBeLessThan(0.08); }); expect(enti(d, 'ARC').length).toBeGreaterThanOrEqual(n); expect(salva(A, d, 'dwg').persi).toBe(0);
   });
   it('stanze per misure: muri comuni una volta sola, sovrapposizioni rifiutate', async () => { const { d } = await fai('unita m\nstanza A 0,0 4 3\nstanza "B due" 4,0 3 3\nporta 4,1.5 0.8'); expect(enti(d, 'TEXT').map((x) => x.value)).toEqual(['A', '9,99 mq', 'B due', '7,29 mq'].map((x) => expect.stringMatching(/mq/.test(x) ? /^\d+,\d\d mq$/ : x))); expect(erroreDisegno('stanza A 0,0 4 3\nstanza B 3,0 4 3', false, false)).toMatch(/si sovrappongono/); });
+  it('fori per diametro, decimali all’italiana solo quando non sono ambigui', () => {
+    expect(leggiDisegno('foro 10,10 6')[0]).toMatchObject({ c: 'cerchio', r: 3 });
+    expect((leggiDisegno('linea 0,0 9,00,0 9,00,7,00 0,7,00 4,50,0.20')[0] as any).p).toEqual([[0, 0], [9, 0], [9, 7], [0, 7], [4.5, 0.2]]);
+    for (const t of ['linea 0,0 9,00,0', 'unita mm\nlinea 0,0 9,00,7,00', 'linea 0,0 9,00,7,00 4,50,12']) expect(erroreDisegno(t, false, false)).not.toBeNull();
+    expect((leggiDisegno('linea 0,0 9,00,7,00\ntesto 0,0 1 "a 1,20,3,40 b"')[1] as any).t).toBe('a 1,20,3,40 b');
+  });
+  it('una quota specchiata resta leggibile e dalla parte giusta', async () => {
+    const { d, e } = await fai('unita m\nlinea 0,0 8,0\nquota 0,0 8,0 -1'); const r = await applica(A, d, leggiDisegno('seleziona tutto\nspecchia 0,0 0,1'), { K: async () => K }); expect(r.avvisi).toEqual([]); expect(r.aggiunti).toBe(0); void e;
+    const q = enti(d, 'DIMENSION'); expect(q).toHaveLength(1); expect([q[0].firstPoint.x, q[0].secondPoint.x, q[0].definitionPoint.y].map(Math.round)).toEqual([0, -8, -1]); expect(ingombro(segni(d))!.flat()[0]).toBeGreaterThan(-9); expect(salva(A, d, 'dwg').persi).toBe(0);
+  });
   it('angoli raccordati come archi veri', async () => { const { d } = await fai('rettangolo 0,0 100 50 raggio=5'); expect(enti(d, 'LWPOLYLINE')[0].vertices.filter((v: any) => v.bulge > 0.4)).toHaveLength(4); expect(ingombro(segni(d))!.flat().map(Math.round)).toEqual([0, 0, 100, 50]); });
 });
 

@@ -88,11 +88,11 @@ function punti(t: string): string[] | null {
   const e = ['']; let f = 0; for (const c of n) { if (c === '(') f++; if (c === ')') f--; if (c === ',' && !f) e.push(''); else e[e.length - 1] += c; }
   return e.length === 2 && e.every((x) => x.trim()) ? e : null;
 }
-const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', appartamento: 'alloggio', casa: 'alloggio', locale: 'stanza', vano: 'stanza', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
-const COMANDI = 'unita layer linea poligono rettangolo cerchio arco ellisse curva testo quota campitura alloggio stanza muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
+const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', fori: 'foro', hole: 'foro', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', appartamento: 'alloggio', casa: 'alloggio', locale: 'stanza', vano: 'stanza', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
+const COMANDI = 'unita layer linea poligono rettangolo cerchio foro arco ellisse curva testo quota campitura alloggio stanza muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
 
 export function leggiDisegno(sorgente: string): Passo[] {
-  const righe = sorgente.replace(/\r/g, '').replace(/[“”«»]/g, '"').split('\n');
+  const righe = decimali(sorgente.replace(/\r/g, '').replace(/[“”«»]/g, '"')).split('\n');
   const v = new Map<string, number>(), esce: Passo[] = [], stanze: { riga: number; s: Stanza; muro: number }[] = [];
   const metti = (p: Passo) => { if (esce.push(p) > MASSIMO) throw new ErroreDisegno('il disegno ha troppi elementi'); };
   const esegui = (da: number, a: number, ox: number, oy: number, fondo: number) => {
@@ -108,7 +108,7 @@ export function leggiDisegno(sorgente: string): Passo[] {
       const n = (t: string | undefined, cosa: string): number => { if (t === undefined) throw new ErroreDisegno(`${c}: manca ${cosa}`, riga); return calcola(t.replace(/^(\p{L}+)=/u, ''), v, riga); };
       const pos = (t: string | undefined, cosa: string, libero = false): Punto => { const q = t === undefined ? null : punti(t.replace(/^\p{L}+=(?=.*,)/u, '')); if (!q) throw new ErroreDisegno(`${c}: ${cosa} si scrive x,y`, riga); return [calcola(q[0], v, riga) + (libero ? 0 : ox), calcola(q[1], v, riga) + (libero ? 0 : oy)]; };
       const positivo = (t: string | undefined, cosa: string) => { const x = n(t, cosa); if (!(x > 0)) throw new ErroreDisegno(`${c}: ${cosa} deve essere maggiore di zero`, riga); return x; };
-      const tanti = (t: string[], minimo: number) => { const p = t.filter((x) => punti(x)).map((x) => pos(x, 'ogni punto')); if (p.length < minimo) throw new ErroreDisegno(`${c}: servono almeno ${minimo} punti x,y`, riga); return p; };
+      const tanti = (t: string[], minimo: number) => { const male = t.find((x) => /^[-+(]?[\d.]/.test(x) && x.includes(',') && !punti(x)); if (male) throw new ErroreDisegno(`${c}: «${male}» non è un punto x,y: i decimali si scrivono con il punto`, riga); const p = t.filter((x) => punti(x)).map((x) => pos(x, 'ogni punto')); if (p.length < minimo) throw new ErroreDisegno(`${c}: servono almeno ${minimo} punti x,y`, riga); return p; };
       const voce = (k: string) => { const t = resto.find((x) => x.toLowerCase().startsWith(`${k}=`)); return t === undefined ? undefined : senza(t.slice(k.length + 1)); };
       const nudi = resto.filter((x) => !/^\p{L}+=/u.test(x));
       const parola = (t: string | undefined, cosa: string) => { const x = t === undefined ? '' : senza(t).trim(); if (!x) throw new ErroreDisegno(`${c}: manca ${cosa}`, riga); return x; };
@@ -130,6 +130,8 @@ export function leggiDisegno(sorgente: string): Passo[] {
           metti({ riga, c: 'linea', chiusa: true, p: [[x0 + r, y0], [x1 - r, y0], [x1, y0 + r], [x1, y1 - r], [x1 - r, y1], [x0 + r, y1], [x0, y1 - r], [x0, y0 + r]], curve: [0, k, 0, k, 0, k, 0, k] }); break;
         }
         case 'cerchio': { const d = voce('diametro') ?? voce('d'); metti({ riga, c, o: pos(nudi[0], 'il centro'), r: d === undefined ? positivo(voce('raggio') ?? voce('r') ?? nudi[1], 'il raggio') : positivo(d, 'il diametro') / 2 }); break; }
+        // Di un foro si dà sempre il diametro: nella prova reale un'AI ha scritto il diametro al posto del raggio e i fori erano doppi.
+        case 'foro': metti({ riga, c: 'cerchio', o: pos(nudi[0], 'il centro'), r: voce('raggio') !== undefined ? positivo(voce('raggio'), 'il raggio') : positivo(voce('diametro') ?? voce('d') ?? nudi[1], 'il diametro') / 2 }); break;
         case 'arco': metti({ riga, c, o: pos(nudi[0], 'il centro'), r: positivo(nudi[1], 'il raggio'), da: n(nudi[2], 'l’angolo iniziale'), a: n(nudi[3], 'l’angolo finale') }); break;
         case 'ellisse': metti({ riga, c, o: pos(nudi[0], 'il centro'), rx: positivo(nudi[1], 'il raggio orizzontale'), ry: positivo(nudi[2], 'il raggio verticale'), ang: nudi[3] === undefined ? 0 : n(nudi[3], 'l’angolo') }); break;
         case 'curva': metti({ riga, c, p: tanti(resto, 3) }); break;
@@ -207,6 +209,14 @@ export function leggiDisegno(sorgente: string): Passo[] {
   return esce;
 }
 const DISEGNA = new Set(['linea', 'curva', 'cerchio', 'arco', 'ellisse', 'testo', 'quota', 'campitura', 'muro', 'ambiente', 'ricalca']);
+/**
+ * «9,00,7,00» vuol dire 9.00,7.00: alcune AI scrivono i decimali all'italiana. Si corregge solo se nel testo c'è almeno un punto
+ * di quattro parti, che non si può leggere in altro modo, e il file non è in millimetri o centimetri; un punto di tre parti ambiguo resta un errore.
+ */
+export function decimali(t: string): string {
+  if (/^\s*unita\s+(mm|cm)/im.test(t) || !/(^|\s)-?\d+,\d\d,-?\d+,\d\d(?=\s|$)/m.test(t)) return t;
+  return t.split(/("[^"]*")/).map((x, i) => (i % 2 ? x : x.replace(/(^|\s)(-?\d+),(\d\d),(-?\d+),(\d\d)(?=\s|$)/gm, '$1$2.$3,$4.$5').replace(/(^|\s)(-?\d+),(\d\d),(-?\d+\.\d+|-?\d)(?=\s|$)/gm, '$1$2.$3,$4').replace(/(^|\s)(-?\d+\.\d+|-?\d),(-?\d+),(\d\d)(?=\s|$)/gm, '$1$2,$3.$4'))).join('');
+}
 /** Prova sul server, senza costruire nulla. Null = va bene. */
 export function erroreDisegno(sorgente: string, ritocco: boolean, conImmagine: boolean): string | null {
   try {

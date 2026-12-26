@@ -212,7 +212,7 @@ export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scri
       }
       case 'immagine_rilievo': case 'immagine_profondita': {
         const p = s.nome === 'immagine_profondita', a = p ? risorse.profondita : risorse.luce; if (!a) throw new ErroreSolido(`${s.nome}: serve un’immagine allegata`, riga);
-        return tre(rilievo(K, a, { larghezza: positivo(o.larghezza ?? 100, 'la larghezza'), base: positivo(o.base ?? (p ? 2 : 0.8), 'la base'), rilievo: positivo(o.rilievo ?? (p ? 25 : 2.4), 'il rilievo'), inverti: o.inverti === true, sfondo: o.sfondo !== false }));
+        return tre(rilievo(K, a, { larghezza: positivo(o.larghezza ?? 100, 'la larghezza'), base: o.base === 0 ? 0.2 : positivo(o.base ?? (p ? 2 : 0.8), 'la base'), rilievo: positivo(o.rilievo ?? (p ? 25 : 2.4), 'il rilievo'), inverti: o.inverti === true, sfondo: o.sfondo !== false }));
       }
       case 'modello_allegato': { if (!risorse.modello) throw new ErroreSolido('modello_allegato: serve un STL o un 3MF allegato', riga); return tre(solidoDa(K, risorse.modello)); }
     }

@@ -195,7 +195,7 @@ export async function applica(A: Cad, d: Disegno, passi: Passo[], mezzi: Mezzi =
   const poli = (p: Punto[], chiusa: boolean, curve?: number[]) => { const e = new A.LwPolyline(); e.vertices = p.map((q, i) => { const x = new A.LwPolylineVertex(new A.XY(q[0], q[1])); x.bulge = curve?.[i] ?? 0; return x; }); e.isClosed = chiusa; return e; };
   const scritta = (o: Punto, h: number, t: string, ax: 0 | 1 | 2, ang = 0, mezzo = false) => { const e = new A.TextEntity(t); e.insertPoint = z(o); e.height = h; e.rotation = ang; if (ax || mezzo) { e.horizontalAlignment = ax as Acad.TextHorizontalAlignment; e.verticalAlignment = (mezzo ? 2 : 0) as Acad.TextVerticalAlignmentType; e.alignmentPoint = z(o); } return e; };
   const riempi = (p: Punto[], buchi: Punto[][] = []) => { const h = new A.Hatch(); h.pattern = A.HatchPattern.solid; h.isSolid = true; h.paths = [p, ...buchi].map((c) => { const b = new A.HatchBoundaryPathPolyline(); b.isClosed = true; b.vertices = c.map((q) => new A.XYZ(q[0], q[1], 0)); return new A.HatchBoundaryPath([b]); }); return h; };
-  const quote: Extract<Passo, { c: 'quota' }>[] = [];
+  const quote: Quota[] = [];
   let scelti: Ente[] | null = null, vuota = false;
   const testi = (e: Ente): any[] => { const t = nomeDi(e); return t === 'TEXT' || t === 'MTEXT' || t === 'ATTRIB' || t === 'ATTDEF' ? [e] : t === 'INSERT' ? [...((e as any).attributes ?? [])] : []; };
   const presi = (riga: number): Ente[] => { if (!scelti) throw new ErroreDisegno('prima serve «seleziona»', riga); return scelti; };
@@ -238,7 +238,7 @@ export async function applica(A: Cad, d: Disegno, passi: Passo[], mezzi: Mezzi =
     case 'copia': for (let i = 1; i <= p.n; i++) for (const e of presi(p.riga)) { const k = clona(A, e); if (!k.length && !esito.avvisi.includes(NON_COPIATI)) esito.avvisi.push(NON_COPIATI); for (const c of k) { const l = c === k[0] ? e.layer : c.layer; c.applyTranslation(z([p.d[0] * i, p.d[1] * i])); metti(c, l); } } break;
     case 'ruota': case 'scala': case 'specchia': {
       const s = presi(p.riga); if (!s.length) break;
-      if (p.c === 'specchia') { s.forEach((e) => specchia(A, e, p.a, p.b, esito)); esito.cambiati += s.length; break; }
+      if (p.c === 'specchia') { s.forEach((e) => { const q = quotaSpecchiata(e, p); if (q) { quote.push(q); casa.entities.remove(e); scelti = scelti!.filter((x) => x !== e); } else specchia(A, e, p.a, p.b, esito); }); esito.cambiati += s.length; break; }
       const o = p.o ?? centro(d, s);
       for (const e of s) { e.applyTranslation(z([-o[0], -o[1]])); if (p.c === 'ruota') e.applyRotation(new A.XYZ(0, 0, 1), p.ang * RAD); else e.applyScaling(new A.XYZ(p.f, p.f, p.f)); e.applyTranslation(z(o)); }
       esito.cambiati += s.length; break;
@@ -304,6 +304,15 @@ function clona(A: Cad, e: Ente): Ente[] {
   if (t === 'POLYLINE') { const a = e as Acad.Polyline, v = [...a.vertices].filter((x: any) => x.location) as any[]; if (v.length < 2 || v.some((x) => Math.abs(x.location.z - v[0].location.z) > 1e-9)) return []; const c = veste(new A.LwPolyline(), a); c.vertices = v.map((x) => { const q = new A.LwPolylineVertex(new A.XY(x.location.x, x.location.y)); q.bulge = x.bulge || 0; return q; }); c.isClosed = a.isClosed; c.normal = a.normal; return [c]; }
   return ['LINE', 'LWPOLYLINE', 'CIRCLE', 'ARC', 'ELLIPSE', 'SPLINE', 'TEXT', 'MTEXT', 'HATCH', 'SOLID', 'POINT', 'DIMENSION', '3DFACE', 'LEADER', 'MLINE'].includes(t) ? [e.clone() as Ente] : [];
 }
+/** `su`: una quota che c'era già e si ridisegna altrove, sul suo layer. */
+type Quota = Extract<Passo, { c: 'quota' }> & { su?: Acad.Layer };
+/** Una quota specchiata si ridisegna: il suo blocco contiene scritte che altrimenti si leggerebbero al contrario. Null se non è allineata ai suoi punti o ha un testo scritto a mano. */
+function quotaSpecchiata(e0: Ente, p: { riga: number; a: Punto; b: Punto }): Quota | null {
+  const e = e0 as Acad.DimensionLinear; if (nomeDi(e0) !== 'DIMENSION' || !e.firstPoint || !e.secondPoint || (e.text && e.text !== '<>')) return null;
+  const [a, b, f] = [e.firstPoint, e.secondPoint, e.definitionPoint], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); if (l < 1e-9 || (typeof e.rotation === 'number' && Math.abs(Math.sin(e.rotation - Math.atan2(dy, dx))) > 1e-6)) return null;
+  const g = 2 * Math.atan2(p.b[1] - p.a[1], p.b[0] - p.a[0]), c = Math.cos(g), s = Math.sin(g), v = (q: Acad.XYZ): Punto => [p.a[0] + (q.x - p.a[0]) * c + (q.y - p.a[1]) * s, p.a[1] + (q.x - p.a[0]) * s - (q.y - p.a[1]) * c];
+  return { riga: p.riga, c: 'quota', a: v(a), b: v(b), d: -(dx * (f.y - a.y) - dy * (f.x - a.x)) / l, su: e.layer };
+}
 /** Specchia rispetto a un asse. Le scritte cambiano posto ma restano leggibili. */
 function specchia(A: Cad, e0: Ente, a: Punto, b: Punto, esito: Esito) {
   const g = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(2 * g), s = Math.sin(2 * g), v = (p: Acad.XYZ | Acad.XY): Punto => [a[0] + (p.x - a[0]) * c + (p.y - a[1]) * s, a[1] + (p.x - a[0]) * s - (p.y - a[1]) * c], e = e0 as any, z = (p: Acad.XYZ) => { const q = v(p); return new A.XYZ(q[0], q[1], p.z); };
@@ -332,7 +341,7 @@ function tratteggio(p: Punto[], gradi: number): [Punto, Punto][] {
 }
 
 /** Quote vere, che AutoCAD riconosce e aggiorna, con il loro disegno già pronto per chi non le sa ricalcolare. */
-function quota(A: Cad, d: Disegno, quote: Extract<Passo, { c: 'quota' }>[], fisso: Acad.Layer | null, passi: Passo[], strato: (n: string, c?: string, s?: number) => Acad.Layer, esito: Esito, casa: Acad.BlockRecord) {
+function quota(A: Cad, d: Disegno, quote: Quota[], fisso: Acad.Layer | null, passi: Passo[], strato: (n: string, c?: string, s?: number) => Acad.Layer, esito: Esito, casa: Acad.BlockRecord) {
   const { doc } = d; if (!doc.layers!.tryGetValue('Defpoints')) { const l = new A.Layer('Defpoints'); l.plotFlag = false; doc.layers!.add(l); }
   const s = segni(d), b = ingombro(s), alte = s.flatMap((x) => (x.t === 'testo' ? [x.h] : [])).sort((x, y) => x - y), diag = b ? Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]) : Math.max(...quote.map((q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1])));
   const h = Number(Math.min(alte[Math.floor(alte.length / 2)] ?? Infinity, diag / 60).toPrecision(2)) || 1, metri = Number(doc.header!.insUnits) === 6, dec = metri ? 2 : quote.every((q) => { const l = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]); return Math.abs(l - Math.round(l)) < 1e-6; }) ? 0 : 1, nome = `GIAN ${h}`.replace('.', '_');
@@ -344,8 +353,8 @@ function quota(A: Cad, d: Disegno, quote: Extract<Passo, { c: 'quota' }>[], fiss
     let g = Math.atan2(u[1], u[0]); const capo = g > Math.PI / 2 + 1e-9 || g <= -Math.PI / 2 + 1e-9; if (capo) g += g > 0 ? -Math.PI : Math.PI;
     const p1 = va(q.a, q.d), p2 = va(q.b, q.d), mezzo: Punto = va([(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], h * 0.95 * (capo ? -1 : 1)), e = new A.DimensionAligned(z(q.a), z(q.b)), lato = Math.sign(q.d) || 1;
     e.definitionPoint = z(p2); e.textMiddlePoint = z(mezzo); e.attachmentPoint = 5 as Acad.AttachmentPointType;
-    const mio = fisso ?? (() => { const x = passi.slice(0, passi.indexOf(q)).findLast((y) => y.c === 'layer') as Extract<Passo, { c: 'layer' }> | undefined; return x ? strato(x.nome) : strato('QUOTE'); })();
-    e.layer = mio; casa.entities.add(e); esito.aggiunti++; e.style = stile; e.updateBlock();
+    const mio = q.su ?? fisso ?? (() => { const x = passi.slice(0, passi.indexOf(q)).findLast((y) => y.c === 'layer') as Extract<Passo, { c: 'layer' }> | undefined; return x ? strato(x.nome) : strato('QUOTE'); })();
+    e.layer = mio; casa.entities.add(e); if (!q.su) esito.aggiunti++; e.style = stile; e.updateBlock();
     const k = e.block!.entities; k.clear(); const seg = (a: Punto, c: Punto) => { const x = new A.Line(z(a), z(c)); x.layer = mio; k.add(x); };
     seg(p1, p2); if (Math.abs(q.d) > h * 0.6) for (const [a, c] of [[q.a, p1], [q.b, p2]] as [Punto, Punto][]) seg(va(a, h * 0.5 * lato), va(c, h * 0.5 * lato));
     for (const c of [p1, p2]) { const t = h * 0.45; seg([c[0] - (u[0] + nn[0]) * t * 0.7, c[1] - (u[1] + nn[1]) * t * 0.7], [c[0] + (u[0] + nn[0]) * t * 0.7, c[1] + (u[1] + nn[1]) * t * 0.7]); }
