@@ -41,7 +41,9 @@ export const POST = rotta(async (req) => {
   if (immagine) { const p = pulisciFoto(immagine, { minimo: 1, massimo: 4_096 }); if (!p) throw new ErroreApi(400, 'immagine', 'Questa immagine non si può inviare. Prova con un’altra.'); immagine = p; }
   // Decide il server, con le prove firmate delle risposte precedenti. L'app può solo chiudere di più, mai aprire.
   const storia = await provenienza(segretoServer(), utente.id, corpo.messaggi, corpo.seme), prima = storia.origini;
-  if (corpo.riservata !== false) prima.add('?');
+  // Il segno dell'app serve solo quando le firme non dicono nulla. Con una fonte già dimostrata la chat è chiusa da sola: segnarla anche come
+  // sconosciuta spegneva la ricerca dal secondo messaggio in poi (segnalato da Gian il 26/12/2026).
+  if (corpo.riservata !== false && !prima.size) prima.add('?');
   if (fonti) prima.add('g');
   // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
   const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
@@ -104,7 +106,8 @@ export const POST = rotta(async (req) => {
       riservata: chiusa(prima),
       vocale: corpo.vocale === true,
       // Senza un sì esplicito dell'app la ricerca resta spenta: vale per le chat nate da GitHub.
-      soloSeChiesta: prima.has('a') || prima.has('f') || prima.has('?'),
+      soloSeChiesta: prima.has('f'),
+      soloUltima: prima.has('a') || prima.has('f'),
       ricerca: corpo.web === true && !prima.has('g') && !allegato ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
     if (r.chiediWeb) { await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null); return locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []); }

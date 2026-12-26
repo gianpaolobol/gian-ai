@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, paginaTavily, paroleDa, socialIn, vaCercato } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -140,10 +140,19 @@ describe('percorso', () => {
     pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte vicino a via Segreta');
     await vai('Il ponte è già aperto?'); expect(JSON.stringify(chiamate.filter((c) => /tavily/.test(c.url)))).not.toContain('Segreta'); expect(chiamate[1].corpo.query).toBe('Il ponte è già aperto?');
   });
-  it('in una chat riservata si cerca solo se lo chiede l’utente, e solo con la sua ultima domanda', async () => {
-    const storia = (testo: string) => [{ ruolo: 'user', testo: 'Dove abito?' }, { ruolo: 'assistant', testo: 'Abiti in via Segreta.' }, { ruolo: 'user', testo }], web = () => chiamate.filter((c) => c.corpo.tools || /tavily|wikipedia|archive/.test(c.url));
-    chiamate = []; expect((await vai(TV, { messaggi: storia(TV) })).web).toBeFalsy(); expect(web()).toEqual([]); expect(JSON.stringify(chiamate)).toContain('cerca sul web');
-    esterne = 0; chiamate = []; const chiesta = `Cerca sul web: ${TV} La mia email è io@segreta.it`; const r = await vai(chiesta, { messaggi: storia(chiesta) }); expect(r.web).toBe(true); expect(web().length).toBeGreaterThan(0); expect(JSON.stringify(web())).not.toMatch(/Segreta|segreta/); expect(rpc.some((x) => x.nome === 'salva_ricerca')).toBe(false);
+  it('in una chat con ricordi, o aperta prima delle firme, si cerca come sempre; ai motori vanno solo le domande dell’utente', async () => {
+    const storia = (testo: string, prima = 'Dove abito?') => [{ ruolo: 'user', testo: prima }, { ruolo: 'assistant', testo: 'Abiti in via Segreta.' }, { ruolo: 'user', testo }], web = () => chiamate.filter((c) => c.corpo.tools || /tavily|wikipedia|archive/.test(c.url));
+    // Le due domande che Gian ha mandato il 26/12/2026 e a cui l'app rispondeva «non ho accesso a internet».
+    for (const d of [TV, 'Controlla cosa c’è stasera in tv.']) { esterne = 0; chiamate = []; const r = await vai(d, { messaggi: storia(d) }); expect(r.web, d).toBe(true); expect(web().length).toBeGreaterThan(0); expect(JSON.stringify(web())).not.toMatch(/Segreta/); expect(JSON.stringify(web())).toContain('Dove abito?'); }
+    esterne = 0; chiamate = []; const chiesta = `Cerca sul web: ${TV} La mia email è io@segreta.it`; await vai(chiesta, { messaggi: storia(chiesta) }); expect(JSON.stringify(web())).not.toMatch(/Segreta|segreta/); expect(rpc.some((x) => x.nome === 'salva_ricerca')).toBe(false);
+  });
+  it('chiedere informazioni è chiedere una ricerca; chiedere un testo no', () => {
+    for (const t of ['Trova tutte le informazioni su una persona che lavora in Alstom', 'Trovami notizie su Modena', 'Controlla su internet']) expect(vaCercato(t), t).toBe(true);
+    for (const t of ['Controlla questa frase', 'Trova un titolo per il mio libro']) expect(vaCercato(t), t).toBe(false);
+  });
+  it('le parole scelte da un’AI si usano solo se non contengono ricordi che l’utente non ha scritto', () => {
+    const ricordi = [{ testo: 'La sorella Marta Verdi lavora in Fantasia Srl' }];
+    expect(portaRicordi('orari farmacie Modena', ricordi, ['e domani?'])).toBe(false); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca mia sorella'])).toBe(true); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca Marta Verdi'])).toBe(false); expect(portaRicordi('FANTASÌA srl', ricordi, ['x'])).toBe(true);
   });
   it('la stessa ricerca non passa da una persona all’altra e un link con una chiave non parte', async () => {
     expect(await improntaDi('u', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));

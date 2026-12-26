@@ -19,7 +19,7 @@ const PERMESSI_VISTI: [Permesso, string, string][] = [
   ['groq', 'Dati riservati a Groq', 'Ricordi, file, GitHub, altre app e le chat che li contengono.'],
   ['cloudflare', 'Dati riservati a Cloudflare', 'Gli stessi dati, presso Cloudflare.'],
   ['openrouter', 'Dati riservati a OpenRouter', 'Gli stessi dati, presso OpenRouter.'],
-  ['web', 'Cerca sul web nelle chat riservate', 'Parte solo l’ultima domanda, verso Groq, Tavily o archivi pubblici.'],
+  ['web', 'Cerca sul web nelle chat riservate', 'Partono solo le tue ultime domande, verso Groq, Tavily o archivi pubblici.'],
   ['voce', 'Trascrivi la mia voce', 'La registrazione va a Groq. Spento: niente dettatura né conversazione a voce.'],
   ['foto', 'Leggi le foto senza chiedere', 'Spento: chiede ogni volta. Se scrivi di non mandarla non parte mai.'],
   ['immagini', 'Crea immagini', 'La descrizione va a Cloudflare.'],
@@ -119,7 +119,7 @@ export default function Impostazioni() {
         <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
       </Sezione>
       <Sezione titolo="Permessi">
-        <Testo tipo="nota">Togliere un permesso vale dalla domanda dopo. Ciò che è già partito non si può richiamare.</Testo>
+        <Testo tipo="nota">Sono accesi di partenza: spegni ciò che non vuoi. Vale dalla domanda dopo. Ciò che è già partito non si può richiamare.</Testo>
         {permessi === null ? <Testo tipo="nota">Non riesco a leggere i permessi. Ricarica la pagina.</Testo>
           : PERMESSI_VISTI.filter(([id]) => id !== 'gemini' || account?.proprietario).map(([id, titolo, nota]) => (
             <Interruttore key={id} titolo={titolo} nota={nota} valore={permessi.includes(id)} onChange={(v) => { void cambia(id, v); }} />

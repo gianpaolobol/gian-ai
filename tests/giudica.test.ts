@@ -47,7 +47,7 @@ describe('giudizio', () => {
     expect(giudizi).toEqual([]);
     const aperto = await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }); vi.stubEnv('RILETTURA_RISERVATA', 'stesso-fornitore');
     // Permesso tolto dopo la risposta: il giudizio non parte più.
-    for (const c of [{}, { ...SI, permessi: ['cloudflare'] }, { ...SI, versione: 1 }]) { consenso = c; expect(await valuta(aperto)).toEqual({ ok: false }); } consenso = SI; expect(giudizi).toEqual([]);
+    for (const c of [{ ...SI, permessi: [] }, { ...SI, permessi: ['cloudflare'] }]) { consenso = c; expect(await valuta(aperto)).toEqual({ ok: false }); } consenso = SI; expect(giudizi).toEqual([]);
     expect(await valuta(aperto)).toEqual({ ok: true }); vi.stubEnv('RILETTURA_RISERVATA', '');
   });
   it('dalla risposta al voto registrato, una volta sola, con l’argomento letto dal giudice', async () => {
