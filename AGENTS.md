@@ -193,3 +193,8 @@ Decisione di Gian: anche queste sono capacità dell'orchestratore, uguali per og
 - Le immagini vanno solo ai modelli con `vede: true`.
 - Da una foto: contorno, litofania, bassorilievo con profondità (MoGe-2, MIT, sul dispositivo). File pesanti nel ramo `motori`, presi per commit e verificati con SHA-256: il ramo non si unisce e non si riscrive. Oggetti completi da una foto: nessuna API gratuita, restano a officina-3d.
 - `src/vettori/` non dipende dal resto dell'app, tranne `nucleo.web.ts`: è pensato per essere riusato in piantalibera e catasto-italia.
+
+## [Claude] Workflow di Expo a pagamento — 2026-12-26
+
+- L'account Expo è sul piano Starter: i minuti dei workflow oltre quelli compresi si pagano. Prima di avviarne uno si guarda Billing e si chiede a Gian, dicendo il costo stimato. Vale anche per `Pubblica web` e per tutte le prove reali.
+- Tutto ciò che si può provare con servizi finti si prova in locale o su GitHub Actions, gratuito per le repo pubbliche.
