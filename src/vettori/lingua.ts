@@ -2,13 +2,15 @@
  * Lingua dei disegni: una riga, un comando, coordinate nell'unità del disegno. La scrive qualunque AI, la esegue la struttura.
  * Serve sia a creare un disegno nuovo sia a ritoccare un DWG, DXF o SVG aperto: chi non viene nominato non cambia.
  */
+import { componiAlloggio, muriDi, type Stanza } from './alloggio';
 export type Punto = [number, number];
 export type Unita = 'mm' | 'cm' | 'm';
 export type Scelta = { tutto?: boolean; layer?: string[]; tipo?: string[]; colore?: string[]; testo?: string; id?: string[]; zona?: [Punto, Punto] };
 export type Passo = { riga: number } & (
   | { c: 'unita'; u: Unita }
   | { c: 'layer'; nome: string; colore?: string; spessore?: number }
-  | { c: 'linea'; p: Punto[]; chiusa: boolean }
+  /** `curve`: bombatura di ogni lato, come in AutoCAD. Serve agli angoli raccordati, che restano archi veri. */
+  | { c: 'linea'; p: Punto[]; chiusa: boolean; curve?: number[] }
   | { c: 'curva'; p: Punto[] }
   | { c: 'cerchio'; o: Punto; r: number }
   | { c: 'arco'; o: Punto; r: number; da: number; a: number }
@@ -86,12 +88,12 @@ function punti(t: string): string[] | null {
   const e = ['']; let f = 0; for (const c of n) { if (c === '(') f++; if (c === ')') f--; if (c === ',' && !f) e.push(''); else e[e.length - 1] += c; }
   return e.length === 2 && e.every((x) => x.trim()) ? e : null;
 }
-const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', stanza: 'ambiente', locale: 'ambiente', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
-const COMANDI = 'unita layer linea poligono rettangolo cerchio arco ellisse curva testo quota campitura muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
+const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', appartamento: 'alloggio', casa: 'alloggio', locale: 'stanza', vano: 'stanza', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
+const COMANDI = 'unita layer linea poligono rettangolo cerchio arco ellisse curva testo quota campitura alloggio stanza muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
 
 export function leggiDisegno(sorgente: string): Passo[] {
   const righe = sorgente.replace(/\r/g, '').replace(/[“”«»]/g, '"').split('\n');
-  const v = new Map<string, number>(), esce: Passo[] = [];
+  const v = new Map<string, number>(), esce: Passo[] = [], stanze: { riga: number; s: Stanza; muro: number }[] = [];
   const metti = (p: Passo) => { if (esce.push(p) > MASSIMO) throw new ErroreDisegno('il disegno ha troppi elementi'); };
   const esegui = (da: number, a: number, ox: number, oy: number, fondo: number) => {
     for (let i = da; i < a; i++) {
@@ -122,7 +124,10 @@ export function leggiDisegno(sorgente: string): Passo[] {
         case 'poligono': metti({ riga, c: 'linea', p: tanti(resto, 3), chiusa: true }); break;
         case 'rettangolo': {
           const o = pos(nudi[0], 'l’angolo'), q = nudi[1] !== undefined && punti(nudi[1]) ? pos(nudi[1], 'l’angolo opposto') : null, l = q ? q[0] - o[0] : positivo(voce('larghezza') ?? nudi[1], 'la larghezza'), h = q ? q[1] - o[1] : positivo(voce('altezza') ?? nudi[2], 'l’altezza');
-          metti({ riga, c: 'linea', chiusa: true, p: [o, [o[0] + l, o[1]], [o[0] + l, o[1] + h], [o[0], o[1] + h]] }); break;
+          const tondo = voce('raggio') ?? voce('r') ?? (q ? nudi[2] : nudi[3]), smusso = voce('smusso'), t = tondo ?? smusso, r = t === undefined ? 0 : Math.min(positivo(t, 'il raggio'), Math.abs(l) / 2, Math.abs(h) / 2);
+          if (!r) { metti({ riga, c: 'linea', chiusa: true, p: [o, [o[0] + l, o[1]], [o[0] + l, o[1] + h], [o[0], o[1] + h]] }); break; }
+          const [x0, y0, x1, y1] = [Math.min(o[0], o[0] + l), Math.min(o[1], o[1] + h), Math.max(o[0], o[0] + l), Math.max(o[1], o[1] + h)], k = tondo === undefined ? 0 : Math.tan(Math.PI / 8);
+          metti({ riga, c: 'linea', chiusa: true, p: [[x0 + r, y0], [x1 - r, y0], [x1, y0 + r], [x1, y1 - r], [x1 - r, y1], [x0 + r, y1], [x0, y1 - r], [x0, y0 + r]], curve: [0, k, 0, k, 0, k, 0, k] }); break;
         }
         case 'cerchio': { const d = voce('diametro') ?? voce('d'); metti({ riga, c, o: pos(nudi[0], 'il centro'), r: d === undefined ? positivo(voce('raggio') ?? voce('r') ?? nudi[1], 'il raggio') : positivo(d, 'il diametro') / 2 }); break; }
         case 'arco': metti({ riga, c, o: pos(nudi[0], 'il centro'), r: positivo(nudi[1], 'il raggio'), da: n(nudi[2], 'l’angolo iniziale'), a: n(nudi[3], 'l’angolo finale') }); break;
@@ -135,6 +140,23 @@ export function leggiDisegno(sorgente: string): Passo[] {
         }
         case 'quota': metti({ riga, c, a: pos(nudi[0], 'il primo punto'), b: pos(nudi[1], 'il secondo punto'), d: n(voce('distanza') ?? nudi[2] ?? '0', 'la distanza') }); break;
         case 'campitura': { const s = resto.find((x) => /^\p{L}+$/u.test(x))?.toLowerCase(); metti({ riga, c, stile: s === 'righe' || s === 'incrocio' ? s : 'pieno', p: tanti(resto, 3) }); break; }
+        case 'alloggio': {
+          const f = { mm: 1000, cm: 100, m: 1 }[(esce.findLast((x) => x.c === 'unita') as { u: Unita } | undefined)?.u ?? 'm']; if (!esce.some((x) => x.c === 'unita')) metti({ riga, c: 'unita', u: 'm' });
+          const voci = [...r.matchAll(/("[^"]+"|[\p{L}][\p{L}\p{N}_]*)\s*=\s*([\d.]+)/gu)].map((x) => ({ nome: senza(x[1]).replace(/_/g, ' ').replace(/^./, (y) => y.toUpperCase()), mq: Number(x[2]) }));
+          if (!voci.length || voci.some((x) => !(x.mq >= 1 && x.mq <= 400)) || voci.length > 14) throw new ErroreDisegno('alloggio: si scrive Soggiorno=20 Cucina=8 Camera=14 Bagno=5, con le superfici in metri quadri', riga);
+          const a = componiAlloggio(voci), P = (q: Punto): Punto => [q[0] * f + ox, q[1] * f + oy];
+          for (const m of muriDi(a.stanze, 0.3, 0.1)) metti({ riga, c: 'muro', p: [P(m.a), P(m.b)], s: m.s * f });
+          for (const x of a.porte) metti({ riga, c: 'porta', o: P(x.o), l: x.l * f, verso: P(x.verso), cardine: 'sinistra' }); for (const x of a.finestre) metti({ riga, c: 'finestra', o: P(x.o), l: x.l * f });
+          for (const x of a.stanze) metti({ riga, c: 'ambiente', nome: x.nome, o: P([x.o[0] + x.l / 2, x.o[1] + x.h / 2]) });
+          metti({ riga, c: 'quota', a: P([0, 0]), b: P([a.L, 0]), d: -0.8 * f }); metti({ riga, c: 'quota', a: P([a.L, 0]), b: P([a.L, a.H]), d: -0.8 * f }); break;
+        }
+        case 'stanza': {
+          const p = nudi.filter((x) => punti(x)), o = pos(p[0], 'l’angolo in basso a sinistra'), num = nudi.filter((x) => !punti(x) && !/^"/.test(x) && /^[\d.(+-]/.test(x)), q = p[1] ? pos(p[1], 'le misure', true) : [positivo(voce('larghezza') ?? num[0], 'la larghezza'), positivo(voce('altezza') ?? voce('profondita') ?? num[1], 'la profondità')];
+          if (!(q[0] > 0 && q[1] > 0)) throw new ErroreDisegno('stanza: larghezza e profondità devono essere maggiori di zero', riga);
+          const nome = parola(nudi.filter((x) => !punti(x) && !num.includes(x)).join(' '), 'il nome').replace(/"/g, ''), s: Stanza = { nome, o, l: q[0], h: q[1] };
+          const sopra = stanze.find((x) => Math.min(x.s.o[0] + x.s.l, o[0] + s.l) - Math.max(x.s.o[0], o[0]) > 1e-6 * s.l && Math.min(x.s.o[1] + x.s.h, o[1] + s.h) - Math.max(x.s.o[1], o[1]) > 1e-6 * s.h); if (sopra) throw new ErroreDisegno(`le stanze «${nome}» e «${sopra.s.nome}» si sovrappongono`, riga);
+          stanze.push({ riga, s, muro: 0 }); metti({ riga, c: 'ambiente', nome, o: [o[0] + s.l / 2, o[1] + s.h / 2] }); break;
+        }
         case 'muro': { const s = nudi.find((x) => !punti(x)); metti({ riga, c, p: tanti(resto, 2), s: positivo(voce('spessore') ?? s, 'lo spessore') }); break; }
         case 'porta': { const p = nudi.filter((x) => punti(x)), l = nudi.find((x) => !punti(x) && !/^(sinistra|destra|verso)$/i.test(x)), verso = voce('verso') ?? p[1]; metti({ riga, c, o: pos(p[0], 'il punto sul muro'), l: positivo(voce('larghezza') ?? l, 'la larghezza'), verso: verso === undefined ? undefined : pos(verso, 'il verso'), cardine: resto.some((x) => /^destra$/i.test(x)) ? 'destra' : 'sinistra' }); break; }
         case 'finestra': { const l = nudi.find((x) => !punti(x)); metti({ riga, c, o: pos(nudi.find((x) => punti(x)), 'il punto sul muro'), l: positivo(voce('larghezza') ?? l, 'la larghezza') }); break; }
@@ -180,6 +202,7 @@ export function leggiDisegno(sorgente: string): Passo[] {
     }
   };
   esegui(0, righe.length, 0, 0, 0);
+  if (stanze.length) { const f = { mm: 1000, cm: 100, m: 1 }[(esce.findLast((x) => x.c === 'unita') as { u: Unita } | undefined)?.u ?? 'mm'], k = Math.max(...stanze.map((x) => x.s.l)) < 100 && f === 1000 ? 1 : f; if (k !== f) esce.unshift({ riga: 1, c: 'unita', u: 'm' }); for (const m of muriDi(stanze.map((x) => x.s), 0.3 * k, 0.1 * k)) metti({ riga: stanze[0].riga, c: 'muro', p: [m.a, m.b], s: m.s }); }
   if (!esce.length) throw new ErroreDisegno('il disegno è vuoto');
   return esce;
 }

@@ -192,7 +192,7 @@ export async function applica(A: Cad, d: Disegno, passi: Passo[], mezzi: Mezzi =
   };
   let attuale: Acad.Layer = doc.layers!.tryGetValue('0')!, voluto = false;
   const metti = <T extends Ente>(e: T, l = attuale): T => { e.layer = l; casa.entities.add(e); esito.aggiunti++; return e; };
-  const poli = (p: Punto[], chiusa: boolean) => { const e = new A.LwPolyline(); e.vertices = p.map((q) => new A.LwPolylineVertex(new A.XY(q[0], q[1]))); e.isClosed = chiusa; return e; };
+  const poli = (p: Punto[], chiusa: boolean, curve?: number[]) => { const e = new A.LwPolyline(); e.vertices = p.map((q, i) => { const x = new A.LwPolylineVertex(new A.XY(q[0], q[1])); x.bulge = curve?.[i] ?? 0; return x; }); e.isClosed = chiusa; return e; };
   const scritta = (o: Punto, h: number, t: string, ax: 0 | 1 | 2, ang = 0, mezzo = false) => { const e = new A.TextEntity(t); e.insertPoint = z(o); e.height = h; e.rotation = ang; if (ax || mezzo) { e.horizontalAlignment = ax as Acad.TextHorizontalAlignment; e.verticalAlignment = (mezzo ? 2 : 0) as Acad.TextVerticalAlignmentType; e.alignmentPoint = z(o); } return e; };
   const riempi = (p: Punto[], buchi: Punto[][] = []) => { const h = new A.Hatch(); h.pattern = A.HatchPattern.solid; h.isSolid = true; h.paths = [p, ...buchi].map((c) => { const b = new A.HatchBoundaryPathPolyline(); b.isClosed = true; b.vertices = c.map((q) => new A.XYZ(q[0], q[1], 0)); return new A.HatchBoundaryPath([b]); }); return h; };
   const quote: Extract<Passo, { c: 'quota' }>[] = [];
@@ -215,7 +215,7 @@ export async function applica(A: Cad, d: Disegno, passi: Passo[], mezzi: Mezzi =
   for (const p of passi) switch (p.c) {
     case 'unita': case 'muro': case 'porta': case 'finestra': case 'salva': break;
     case 'layer': attuale = strato(p.nome, p.colore, p.spessore); voluto = true; break;
-    case 'linea': metti(p.p.length === 2 && !p.chiusa ? new A.Line(z(p.p[0]), z(p.p[1])) : poli(p.p, p.chiusa)); break;
+    case 'linea': metti(p.p.length === 2 && !p.chiusa ? new A.Line(z(p.p[0]), z(p.p[1])) : poli(p.p, p.chiusa, p.curve)); break;
     case 'curva': metti(poli(morbida(p.p), false)); break;
     case 'cerchio': { const e = new A.Circle(); e.center = z(p.o); e.radius = p.r; metti(e); break; }
     case 'arco': metti(new A.Arc(z(p.o), p.r, p.da * RAD, p.a * RAD)); break;

@@ -140,6 +140,8 @@ export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scri
   const corpoDi = (s?: Istruzione): Istruzione[] => (!s ? [] : s.t === 'blocco' ? s.corpo : [s]);
 
   const chiama = (s: Extract<Istruzione, { t: 'chiama' }>, a: Ambito): Forma | null => {
+    // Qualche AI traduce il nome in inglese: è lo stesso pezzo.
+    if (/^image_(contorno|rilievo|profondita)$/.test(s.nome)) s = { ...s, nome: s.nome.replace('image', 'immagine') };
     const riga = s.riga, mio = cerca(a, 'm', s.nome);
     if (mio) {
       if (++fondo > PROFONDITA) throw new ErroreSolido(`«${s.nome}» richiama sé stesso senza fermarsi`, riga);

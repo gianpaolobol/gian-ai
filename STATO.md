@@ -20,8 +20,8 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 - GitHub: prima di collegare altre repo, rigenerare `GITHUB_TOKEN_REPO` (Gian) e far revisionare la scrittura da un'altra AI.
 
 ## Componenti condivisi
-- Usa da altri repository: nessuno. `MAPPA_COLLEGAMENTI.md` non è pubblica, quindi il controllo sul riuso resta da fare.
-- Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`).
+- Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
+- Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`).
 
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).

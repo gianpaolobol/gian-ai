@@ -4,7 +4,7 @@ import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './can
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
 import { leggiAllegato } from '@/lib/opere';
-import { allegatoDi, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, sistemaOpera } from './capacita';
+import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, sistemaOpera } from './capacita';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -160,6 +160,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const messaggi = ricevuti.map((m) => { const a = m.ruolo === 'user' ? leggiAllegato(m.testo) : null; return a?.allegato ? { ruolo: m.ruolo, testo: `${a.testo || 'Guarda questo file.'}\n[file allegato: ${a.allegato.nome}]` } : m; });
   // I file sono di chi li allega: niente ricerche sul web e nessun fornitore che addestra sui messaggi.
   const o: Opzioni = allegato ? { ...o0, ricerca: undefined, riservata: true } : o0;
+  const diretta = !o.vocale && !o.fonti && !o.soltanto && !o.scelto ? rispostaDiretta(ricevuti.at(-1)?.testo ?? '', allegato) : null;
+  if (diretta) return { testo: diretta, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
   const vedenti = Boolean(o.immagine && allegato?.tipo === 'immagine');
   const env = o.env ?? process.env;
   const chiama = o.fetch ?? fetch;
@@ -179,7 +181,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const opera = o.fonti || o.soltanto ? null : capacitaDi(chieste, messaggi.findLast((m) => m.ruolo === 'assistant')?.testo, tipoAllegato);
   const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - (allegato ? allegato.scheda.length : 0) - (vedenti ? 5_500 : 0) - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   const imp = o.impara;
-  const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
+  const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   let restanti = metti(imp);
   // Con un'immagine rispondono prima le AI che la vedono; le altre solo se c'è comunque da creare qualcosa.
   if (vedenti) restanti = [...restanti.filter((m) => m.vede), ...(opera ? restanti.filter((m) => !m.vede) : [])];

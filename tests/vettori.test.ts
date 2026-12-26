@@ -40,6 +40,16 @@ describe('piante', () => {
   it('porta fuori muro o troppo larga', async () => { await expect(fai('unita m\nmuro 0,0 1,0 0.1\nporta 0.5,0 2')).rejects.toThrow(/più larga/); expect((await fai('unita m\nmuro 0,0 5,0 0.1\nporta 2,3 0.8')).e.avvisi[0]).toMatch(/lontana/); });
 });
 
+describe('alloggi e stanze', () => {
+  const nomi = ['Soggiorno', 'Cucina', 'Camera', 'Camera singola', 'Bagno', 'Studio', 'Bagno servizio', 'Ripostiglio'], mq = [22, 8, 14, 10, 5, 9, 4, 5];
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('%s ambienti: nessuna sovrapposizione, superfici rispettate, una porta ciascuno', async (n) => {
+    const { d, e } = await fai(`alloggio ${nomi.slice(0, n).map((x, i) => `"${x}"=${mq[i]}`).join(' ')}`), t = enti(d, 'TEXT').map((x) => x.value); expect(e.avvisi).toEqual([]);
+    nomi.slice(0, n).forEach((x, i) => { const a = Number(t[t.indexOf(x) + 1].replace(' mq', '').replace(',', '.')); expect(Math.abs(a / mq[i] - 1)).toBeLessThan(0.08); }); expect(enti(d, 'ARC').length).toBeGreaterThanOrEqual(n); expect(salva(A, d, 'dwg').persi).toBe(0);
+  });
+  it('stanze per misure: muri comuni una volta sola, sovrapposizioni rifiutate', async () => { const { d } = await fai('unita m\nstanza A 0,0 4 3\nstanza "B due" 4,0 3 3\nporta 4,1.5 0.8'); expect(enti(d, 'TEXT').map((x) => x.value)).toEqual(['A', '9,99 mq', 'B due', '7,29 mq'].map((x) => expect.stringMatching(/mq/.test(x) ? /^\d+,\d\d mq$/ : x))); expect(erroreDisegno('stanza A 0,0 4 3\nstanza B 3,0 4 3', false, false)).toMatch(/si sovrappongono/); });
+  it('angoli raccordati come archi veri', async () => { const { d } = await fai('rettangolo 0,0 100 50 raggio=5'); expect(enti(d, 'LWPOLYLINE')[0].vertices.filter((v: any) => v.bulge > 0.4)).toHaveLength(4); expect(ingombro(segni(d))!.flat().map(Math.round)).toEqual([0, 0, 100, 50]); });
+});
+
 describe('DWG e DXF', () => {
   it.each(['dwg', 'dxf'] as const)('%s: scritto, riaperto, uguale', async (f) => {
     const { d } = await fai(`${CASA}\nlayer ARREDI verde\ncerchio 7,2 0.5\narco 7,2 0.7 0 180\nellisse 8,2 0.3 0.6 30\ncampitura 3,4 3.5,4 3.5,4.5\ntesto 1,1 0.2 "Città è più"`), r = salva(A, d, f), x = apri(A, `x.${f}`, r.byte);

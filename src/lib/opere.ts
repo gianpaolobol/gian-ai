@@ -14,7 +14,7 @@ export function leggiOpere(testo: string): { testo: string; opere: Opera[] } {
     // Alcune AI chiudono il contenuto fra tre apici: non fanno parte del file.
     const pulito = corpo.trim().replace(/^```\w*[ \t]*\n([\s\S]*?)\n?```$/, '$1').trim();
     if (!pulito) return '';
-    opere.push({ tipo, titolo: (f ? testa.slice(f[0].length) : testa).replace(/[*`#"«»]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || NOMI[tipo], corpo: pulito, forma: (f?.[1].toLowerCase() as Forma) ?? 'quadrata', incompleta: !/<<<FINE\b/.test(tutto) });
+    opere.push({ tipo, titolo: (f ? testa.slice(f[0].length) : testa).replace(/^titolo breve\b:?/i, '').replace(/[*`#"«»]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || NOMI[tipo], corpo: pulito, forma: (f?.[1].toLowerCase() as Forma) ?? 'quadrata', incompleta: !/<<<FINE\b/.test(tutto) });
     return '\n';
   });
   return { testo: resto.replace(/\n{3,}/g, '\n\n').trim(), opere };

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as immagine } from '@/app/api/immagine+api';
 import { conAllegato, leggiOpere, nomeFile } from '@/lib/opere';
-import { capacitaDi, istruzioniCapacita, operaGuasta } from '@/server/capacita';
+import { allegatoDi, capacitaDi, istruzioniCapacita, operaGuasta, rispostaDiretta, sistemaOpera } from '@/server/capacita';
 
 describe('riconosce cosa creare', () => {
   it.each([
@@ -97,5 +97,11 @@ describe('disegni e allegati', () => {
     richieste = []; await chiedi('Ciao, tutto bene?', { immagine }); expect(JSON.stringify(richieste)).not.toContain('image_url'); expect((await chat(post({ messaggi: [{ ruolo: 'user', testo: 'x' }], immagine: 'https://x.it/a.jpg' }))).status).toBe(400);
   });
   it('un ritocco sbagliato torna a un’altra AI con il motivo', async () => { ai = [() => 'Fatto.\n<<<RITOCCO x\nelimina\n<<<FINE', () => 'Fatto.\n<<<RITOCCO x\nseleziona layer=MURI\nelimina\n<<<FINE']; const r = await chiedi(f('disegno', 'Elimina i muri')); expect(r.testo).toContain('seleziona layer=MURI'); expect(richieste[1].messages[0].content).toContain('serve «seleziona»'); expect(r.giudizio).toBeUndefined(); expect(esterne).toBeLessThanOrEqual(10); });
+  it('ricalco, litofania e logo li fa la struttura, senza AI', async () => {
+    const r = await chiedi(f('immagine', 'Vettorializza questo logo per il taglio, largo 20 cm')); expect(richieste).toEqual([]); expect(leggiOpere(r.testo).opere[0]).toMatchObject({ tipo: 'disegno', corpo: expect.stringContaining('ricalca larghezza=200 modo=contorni') }); expect(operaGuasta(r.testo, 'disegno', 'immagine')).toBeNull();
+    for (const [t, c] of [['Fammi un STL di questo logo in rilievo su una targa', 'hull() immagine_contorno(larghezza=100)'], ['Fai una litofania larga 12 cm', 'immagine_rilievo(larghezza=120'], ['Dalla foto fammi un bassorilievo da stampare in 3D', 'immagine_profondita(larghezza=100'], ['Ricalca questa pianta in DXF', 'modo=linee'], ['Vettorializza a 3 colori', 'colori=3']]) { const x = rispostaDiretta(t, allegatoDi([f('immagine', t)]))!; expect(x).toContain(c); expect(operaGuasta(x, null, 'immagine')).toBeNull(); }
+    for (const t of ['Ridisegna questa pianta in DWG pulita', 'Fammi un portachiavi 3D con questo logo e un foro', 'Cosa vedi?', 'Come si vettorializza un logo?']) expect(rispostaDiretta(t, allegatoDi([f('immagine', t)]))).toBeNull();
+  });
+  it('blocco scritto male ma leggibile', () => { expect(leggiOpere(sistemaOpera('Ecco\n```\nDISEGNO bilocale\nalloggio Sala=20 Bagno=5\n<<<FINE\n```', 'disegno')).opere[0].corpo).toBe('alloggio Sala=20 Bagno=5'); expect(leggiOpere('<<<DISEGNO titolo breve\nsalva\n<<<FINE').opere[0].titolo).toBe('Disegno'); });
   it('il modello usa l’allegato giusto', () => { expect(operaGuasta('<<<SOLIDO a\nmodello_allegato();\n<<<FINE', 'solido', 'immagine')).toMatch(/STL/); expect(operaGuasta('<<<SOLIDO a\nimmagine_profondita();\n<<<FINE', 'solido', 'immagine')).toBeNull(); expect(istruzioniCapacita('solido', false, 'x', 'immagine')).toContain('immagine_profondita'); expect(istruzioniCapacita('ritocco', false)).not.toContain('@@'); });
 });

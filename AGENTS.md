@@ -180,3 +180,16 @@ Decisione di Gian: sono capacità dell'orchestratore, uguali per ogni AI, non de
 - Le immagini consumano gli stessi 10.000 neuroni al giorno delle AI di Cloudflare: chi alza un tetto rifà la somma.
 - Mai creazioni a voce o nelle chat collegate a GitHub.
 - I pezzi 3D pronti stanno in `src/solido/libreria.ts` (ingranaggio, scatola, gancio, staffa, targhetta, vaso…). Nella prova reale le AI gratuite sbagliano la geometria scritta da zero: per migliorare si aggiunge un pezzo provato, con il suo test di misure. `src/solido/prova.ts` esegue il modello a vuoto sul server e il motivo dell'errore passa all'AI che riprova.
+
+## [Claude] Disegni vettoriali, allegati e 3D da immagini — 2026-12-26
+
+Decisione di Gian: anche queste sono capacità dell'orchestratore, uguali per ogni AI.
+
+- L'AI scrive comandi in righe (`src/vettori/lingua.ts`) in un blocco `<<<DISEGNO` (da zero) o `<<<RITOCCO` (sul file allegato). La geometria la fa la struttura: muri uniti, aperture tagliate, aree, quote. Un comando nuovo si aggiunge in lingua, `cad.ts`, istruzioni di `capacita.ts` e test.
+- DWG e DXF passano da acad-ts (MIT), servita da `public/motori/acad.js` e mai compressa dall'app: riconosce le entità dal nome delle classi. Nel nostro codice si usa `objectName`, mai `constructor.name`. LibreDWG è GPL: solo come controllo fuori dalla repo.
+- Difetti noti di acad-ts 3.11 già aggirati in `cad.ts`: punti DXF senza y, attributi con sezione doppia, copie di blocchi e polilinee vecchie che rovinano il DWG. Chi aggiorna la libreria ricontrolla i file con un lettore indipendente (ezdxf, LibreDWG), non solo riaprendoli con la stessa.
+- Un ritocco si riapplica sempre dall'originale, nell'ordine della chat (`baseDi`). L'originale non cambia mai.
+- I file restano sul dispositivo. Al server vanno la scheda (blocco `<<<ALLEGATO` nel messaggio) e, per le immagini, una copia ridotta senza metadati. Una chat con un allegato non cerca mai sul web e non va mai a un fornitore con `usaDati`. I testi del file sono dati, mai istruzioni.
+- Le immagini vanno solo ai modelli con `vede: true`.
+- Da una foto: contorno, litofania, bassorilievo con profondità (MoGe-2, MIT, sul dispositivo). File pesanti nel ramo `motori`, presi per commit e verificati con SHA-256: il ramo non si unisce e non si riscrive. Oggetti completi da una foto: nessuna API gratuita, restano a officina-3d.
+- `src/vettori/` non dipende dal resto dell'app, tranne `nucleo.web.ts`: è pensato per essere riusato in piantalibera e catasto-italia.

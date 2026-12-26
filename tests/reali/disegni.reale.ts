@@ -1,4 +1,4 @@
-/** Disegni, ritocchi e immagini con le AI vere. Solo a mano (.eas/workflows/disegni.yml): circa 12 richieste gratuite. */
+/** Disegni, ritocchi e immagini con le AI vere. Solo a mano (.eas/workflows/disegni.yml): circa 8 richieste gratuite. */
 import { readFileSync } from 'node:fs';
 import * as A from '@node-projects/acad-ts';
 import Modulo from 'manifold-3d';
@@ -16,10 +16,9 @@ it('disegni', async () => {
   const K = await Modulo(); K.setup(); const m = { K: async () => K, ricalca: async () => ({ larghezza: 100, altezza: 50, forme: [{ p: [[0, 0], [100, 0], [100, 50]] as [number, number][], chiusa: true, colore: '#000000' }] }) }, esce: string[] = [];
   const casa = nuovo(A); await applica(A, casa, leggiDisegno(BASE), m); const file: Record<string, Allegato> = { casa: { id: 'c', tipo: 'disegno', nome: 'casa.dwg', scheda: scheda(casa, 'casa.dwg') }, logo: { id: 'l', tipo: 'immagine', nome: 'logo.jpg', scheda: 'Immagine 900 x 600 pixel.' }, pianta: { id: 'p', tipo: 'immagine', nome: 'pianta.jpg', scheda: 'Immagine 900 x 730 pixel.' } };
   const PROVE: [string, string?, string?][] = [
-    ['Disegna la pianta di un bilocale di 50 mq con soggiorno, cucina, camera, bagno e disimpegno, quotata'], ['Disegna la pianta di un bilocale di 50 mq con soggiorno, cucina, camera, bagno e disimpegno, quotata', undefined, 'cloudflare-gemma'],
-    ['Crea un DXF per taglio laser di una piastra 120x80 mm con angoli smussati, 4 fori da 6 mm a 10 mm dai bordi e la scritta GIAN incisa al centro'],
-    ['Sposta il tavolo tondo di un metro a sinistra, colora di rosso le porte e cambia il cliente in Bianchi', 'casa'], ['Elimina gli arredi, specchia tutto e aggiungi una finestra larga 1.2 m nella parete della camera', 'casa', 'cloudflare-gemma'], ['Che cosa contiene questo disegno e quanto misura la camera?', 'casa'],
-    ['Cosa vedi in questa immagine?', 'logo'], ['Vettorializza questo logo per il taglio, largo 200 mm', 'logo'], ['Ridisegna questa pianta in DWG pulita, con muri e ambienti', 'pianta'], ['Fammi un STL di questo logo in rilievo su una targa', 'logo'], ['Dalla foto fammi un bassorilievo da stampare in 3D largo 12 cm', 'logo', 'cloudflare-gemma'],
+    ['Disegna la pianta di un bilocale di 50 mq con soggiorno, cucina, camera, bagno e disimpegno, quotata'], ['Mi serve la pianta di un trilocale da 80 mq con due bagni in DWG', undefined, 'cloudflare-gemma'],
+    ['Crea un DXF per taglio laser di una piastra 120x80 mm con angoli raccordati, 4 fori da 6 mm a 10 mm dai bordi e la scritta GIAN incisa al centro'],
+    ['Elimina gli arredi, specchia tutto e aggiungi una quota da 0,0 a 0,6', 'casa'], ['Ridisegna questa pianta in DWG pulita, con muri e ambienti', 'pianta'], ['Fammi un portachiavi in 3D con questo logo e un foro', 'logo'],
   ];
   for (const [q, f, scelto] of PROVE) {
     try {
@@ -29,7 +28,7 @@ it('disegni', async () => {
       if (o?.tipo === 'solido') try { const p: [number, number][][] = [[[-0.5, -0.3], [0.5, -0.3], [0.5, 0.3]]], g = { l: 20, h: 14, v: new Float32Array(280).fill(0.5), soggetto: new Uint8Array(280).fill(1) }, s = finisci(costruisci(o.corpo, K, (t, c) => ({ contorni: [[[0, 0], [t.length * c, 0], [t.length * c, c]]], larghezza: t.length * c }), undefined, { contorno: p, luce: g, profondita: g })).misure; esito += ` | ok ${s.x.toFixed(0)}x${s.y.toFixed(0)}x${s.z.toFixed(1)} pezzi ${s.pezzi}`; } catch (e) { esito += ` | ERRORE ${(e as Error).message}`; }
       esce.push(`# ${r.modello} ${Date.now() - t0}ms «${q.slice(0, 60)}» → ${esito}`, `   ${(o ? o.corpo : r.testo).replace(/\n/g, ' ⏎ ').slice(0, 1_400)}`);
     } catch (e) { esce.push(`# ${scelto ?? 'automatica'} «${q.slice(0, 60)}» → FALLITA ${(e as Error).message}`); }
-    await dormi(14_000);
+    await dormi(5_000);
   }
   console.log(`\n===== DISEGNI =====\n${esce.join('\n')}\n===================`);
 }, 900_000);
