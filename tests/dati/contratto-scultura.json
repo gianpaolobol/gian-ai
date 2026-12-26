@@ -1,0 +1,12 @@
+{
+  "versione": 1,
+  "nota": "Contratto fra l'app e il motore 3D. Copia identica nei due progetti: si cambiano insieme.",
+  "codice": "^[A-Za-z0-9_-]{24,64}$",
+  "foto": { "tipi": ["image/jpeg", "image/png"], "caratteri_massimi": 8000000, "lato_minimo_px": 64, "lato_massimo_px": 4096 },
+  "opzioni": { "altezza_mm": [5, 1000], "dettaglio": ["bozza", "normale", "fine"], "seme": [0, 2147483646], "base_piatta": true },
+  "chiamate": { "avvia": ["codice", "foto", "opzioni"], "esito": ["codice"], "file": ["codice"] },
+  "stati": ["lavoro", "pronto", "quota", "occupato", "errore", "sconosciuto"],
+  "rapporto": { "dimensioni": "tre numeri in mm, z verticale", "volume": "mm³ oppure null", "triangoli": "intero", "pezzi": "intero", "chiuso": "vero o falso", "guscio_sottile": "facoltativo", "tempi_s": { "scheda_video": "secondi" } },
+  "file": { "nome": "<codice>.maglia", "formato": "O3D1", "byte_massimi": 25000000, "unita": "mm" },
+  "scadenza_s": 3600
+}

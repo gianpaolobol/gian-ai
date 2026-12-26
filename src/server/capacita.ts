@@ -26,7 +26,7 @@ const SU_PAGINA = /\b(compil|riemp|modific|cambi|aggiorn|corregg|inseri|scriv|ri
 const NON = /\b(cerca\w*|trova\w*|scarica\w*|dove (posso|trovo)|come si (fa|crea|stampa|disegna|compila|modifica|cambia|aggiorna)|come (faccio|posso)|descriv\w+|spieg\w+|legg(i|ere|imi)|analizz\w+|cos['’]è|che cos)\b/i;
 
 /** Chiesta con queste parole, non dedotta dal seguito di un discorso. */
-export function richiestaDi(domande: string[], allegato: TipoAllegato | null = null): TipoOpera | null {
+export function richiestaDi(domande: string[], allegato: TipoAllegato | null = null): Exclude<TipoOpera, 'scultura'> | null {
   const t = leggiAllegato(domande.at(-1) ?? '').testo.slice(0, 3_000);
   if (!NON.test(t.slice(0, 200))) {
     if (allegato && TRE_D.test(t)) return 'solido';
@@ -43,14 +43,16 @@ export function richiestaDi(domande: string[], allegato: TipoAllegato | null = n
   }
   return null;
 }
+const continuabile = (t?: TipoOpera) => (t && t !== 'scultura' ? t : null);
 /** «Fallo più alto», «aggiungi una colonna»: si continua l'opera appena consegnata. */
-export function capacitaDi(domande: string[], ultimaRisposta = '', allegato: TipoAllegato | null = null): TipoOpera | null {
+export function capacitaDi(domande: string[], ultimaRisposta = '', allegato: TipoAllegato | null = null): Exclude<TipoOpera, 'scultura'> | null {
   // Un file appena allegato cambia discorso: non si continua l'opera di prima.
-  return richiestaDi(domande, allegato) ?? (!leggiAllegato(domande.at(-1) ?? '').allegato && (domande.at(-1) ?? '').length < 800 ? (leggiOpere(ultimaRisposta).opere.at(-1)?.tipo ?? null) : null);
+  return richiestaDi(domande, allegato) ?? (!leggiAllegato(domande.at(-1) ?? '').allegato && (domande.at(-1) ?? '').length < 800 ? continuabile(leggiOpere(ultimaRisposta).opere.at(-1)?.tipo) : null);
 }
 
 const COMUNE = 'Puoi creare davvero questo file: lo costruisce l’app dal blocco qui sotto. Non dire che non puoi e non spiegare come farlo altrove. Prima del blocco scrivi una o due frasi; non ripetere il contenuto fuori dal blocco e non citare il formato. Se l’utente chiede altro, rispondi normalmente senza blocco. Se chiede una correzione, riscrivi il blocco intero.';
-const ISTRUZIONI: Record<TipoOpera, string> = {
+/** `scultura` manca apposta: quel lavoro lo prepara la struttura e nessuna AI lo può chiedere. */
+const ISTRUZIONI: Record<Exclude<TipoOpera, 'scultura'>, string> = {
   documento: `${COMUNE}
 <<<DOCUMENTO titolo breve
 contenuto completo in markdown: # titolo, ## sezioni, elenchi, tabelle, **grassetto**
@@ -120,7 +122,7 @@ const DA_ALLEGATO: Partial<Record<`${TipoAllegato} ${TipoOpera}`, string>> = {
   'disegno solido': 'L’utente ha allegato un disegno vettoriale. disegno_allegato() è la forma piana delle sue linee chiuse, in millimetri e centrata; disegno_allegato(larghezza=80) la ridimensiona. Va estrusa con linear_extrude.',
   'solido solido': 'L’utente ha allegato un modello 3D. modello_allegato() è quel modello, centrato in x e y e appoggiato su z=0, con le misure scritte nella scheda. Si può scalare, ruotare, forare, tagliare e unire ad altre forme: usalo sempre, non ridisegnarlo.',
 };
-export const istruzioniCapacita = (t: TipoOpera, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
+export const istruzioniCapacita = (t: Exclude<TipoOpera, 'scultura'>, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
   const aggiunta = !vocale && allegato ? DA_ALLEGATO[`${allegato} ${t}`] : undefined; if (aggiunta) return `${istruzioniBase(t, vocale, domanda, allegato)}\n${aggiunta}`;
   const testo = istruzioniBase(t, vocale, domanda, allegato), pezzo = t === 'solido' && !vocale ? pezzoPronto(domanda) : null;
   return pezzo ? `${testo}\nPer questa richiesta parti dal pezzo pronto ${pezzo}(…): richiamalo con le misure chieste. Scrivi forme tue solo per ciò che il pezzo non copre.` : testo;
@@ -128,7 +130,7 @@ export const istruzioniCapacita = (t: TipoOpera, vocale: boolean, domanda = '', 
 const EDIFICIO = /\b(piant[ae]|planimetri\w+|cas[ae]|appartament\w+|\w*local[ei]|stanz[ae]|camer[ae]|bagn[oi]|cucin[ae]|soggiorn\w+|uffic\w+|negozi\w*|vill\w+|garage|allogg\w+|edific\w+|laborator\w+|mq|m²|metri quadr\w+)\b/i;
 const ESEMPIO_CASA = 'alloggio Soggiorno=22 Cucina=8 "Camera matrimoniale"=14 Bagno=5 Disimpegno=4', ESEMPIO_PEZZO = 'unita mm\nlayer TAGLIO rosso\nrettangolo 0,0 90 60 raggio=6\nforo 12,30 8\nlayer INCISIONE blu\ntesto 45,30 9 "ESEMPIO" centro', ESEMPIO_STANZE = 'unita m\nstanza "Camera" 0,0 4.5 3.3\nstanza "Soggiorno" 4.5,0 4.5 3.3\nporta 4.5,1.2 0.8 verso 5.5,1.2\nfinestra 2,0 1.2';
 /** L'esempio pesa più delle regole: nella prova reale una piastra è uscita con un «alloggio» davanti. Si mostra solo quello del caso giusto. */
-const istruzioniBase = (t: TipoOpera, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
+const istruzioniBase = (t: Exclude<TipoOpera, 'scultura'>, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
   if (vocale) return 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.'; const testo = ISTRUZIONI[t]; if (t !== 'disegno') return testo;
   if (allegato === 'immagine') return testo.replace(ESEMPIO_CASA, ESEMPIO_STANZE).replace(/alloggio Nome=mq Nome=mq …; /, '').replace(/^Piante di edifici:.*\n/m, '');
   return EDIFICIO.test(domanda) ? testo : testo.replace(ESEMPIO_CASA, ESEMPIO_PEZZO).replace(/alloggio Nome=mq Nome=mq …;.*?(?=ripeti)/, '').replace(/^Piante di edifici:.*\n/m, '');
@@ -187,6 +189,7 @@ export function operaGuasta(testo: string, attesa: TipoOpera | null = null, alle
   // Una domanda breve per avere le misure va bene, e un'immagine si può rifiutare. Il resto si doveva consegnare.
   if (!opere.length && attesa && attesa !== 'immagine' && !(testo.length < 600 && /\?\s*$/.test(testo))) return 'opera mancante';
   for (const o of opere) {
+    if (o.tipo === 'scultura') return 'il blocco SCULTURA lo scrive solo l’app';
     if (o.incompleta && o.tipo !== 'documento') return 'opera incompleta';
     if (o.tipo === 'solido') {
       const doppio = [...o.corpo.matchAll(/^\s*module\s+(\w+)/gm)].find((m) => new RegExp(`^${m[1]}\\(`, 'm').test(ELENCO));

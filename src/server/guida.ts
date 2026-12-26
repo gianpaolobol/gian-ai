@@ -34,8 +34,13 @@ export const parlaDiSe = (domande: string) => TEMA.test(domande.replace(/’/g, 
 /** Senza questo le AI promettono un tasto che non possono mostrare: è successo a Gian il 26/12/2026. */
 const REPO = 'Tu non puoi creare repository né metterli online, e non puoi far comparire il riquadro per farlo: non prometterlo mai e non dire che sta per arrivare. Lo mostra l’app, solo a chi gestisce Gian AI, quando il messaggio è «Crea una repo chiamata nome» oppure «Pubblica la repo nome». Se te lo chiede, di’ di scrivere quella frase, con il nome che ha scelto.';
 
-export function guidaApp(domande: string): string {
+/** Solo per chi ce l'ha collegata: agli altri si dice ciò che vedono davvero. */
+const FOTO_PIATTA = 'Da una sola foto non nasce un oggetto completo a tutto tondo: il retro non si vede.';
+const FOTO_INTERA = 'Da una foto allegata crea anche un oggetto 3D intero da stampare: basta scrivere «Fai il modello 3D di questa foto, alto 10 cm». Compare un riquadro con altezza, dettaglio e il tasto Crea il modello; la foto va al motore del proprietario su Hugging Face solo dopo quel tocco. Il retro è immaginato. Serve qualche minuto, si può uscire e ritrovarlo nella chat, e i modelli possibili ogni giorno sono pochi.';
+if (!OGGI.some((r) => r.includes(FOTO_PIATTA))) throw new Error('guida: riga sulle foto cambiata');
+
+export function guidaApp(domande: string, scultura = false): string {
   const repo = /\b(repo|repository|github)\b/i.test(domande) ? `\n\n${REPO}` : '';
   if (!parlaDiSe(domande)) return 'Se ti chiede come funziona Gian AI e non lo sai con certezza, dillo: non indovinare.' + repo;
-  return `Come funziona Gian AI, l’app in cui rispondi. Usa queste righe solo se la domanda riguarda l’app; ciò che non c’è scritto dillo come non noto, senza indovinare e senza parlare di funzioni future.\n- ${OGGI.join('\n- ')}${repo}`;
+  return `Come funziona Gian AI, l’app in cui rispondi. Usa queste righe solo se la domanda riguarda l’app; ciò che non c’è scritto dillo come non noto, senza indovinare e senza parlare di funzioni future.\n- ${OGGI.map((r) => (scultura ? r.replace(FOTO_PIATTA, FOTO_INTERA) : r)).join('\n- ')}${repo}`;
 }
