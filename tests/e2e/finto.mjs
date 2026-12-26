@@ -6,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], viste: [], schede: [], disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], viste: [], schede: [], disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -55,7 +55,8 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
-    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza }); }
+    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
+    if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);
     if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
     if (p.endsWith('leggi_classifica')) return dai(esperienza);
     if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
@@ -87,7 +88,11 @@ export const server = createServer(async (req, res) => {
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
   if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
-  if (p === '/user/repos') return dai([{ id: 900000007, full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
+  if (p === '/user/repos' && req.method === 'POST') { const r = j(); stato.github.push(['POST', p, r]); stato.create.push({ id: 900000020, full_name: `gianpaolobol/${r.name}`, private: r.private, description: r.description, owner: { login: 'gianpaolobol' }, default_branch: 'main', pushed_at: '2026-12-26T00:00:00Z' }); return dai({ full_name: `gianpaolobol/${r.name}`, html_url: `https://github.com/gianpaolobol/${r.name}` }, 201); }
+  if (p.endsWith('/dispatches')) { stato.github.push(['POST', p, j()]); return dai(null, 204); }
+  if (p.endsWith('/workflows/pubblica-app.yml/runs')) return dai({ workflow_runs: stato.github.filter(([, v]) => v.endsWith('/dispatches')).map(([, , c]) => ({ display_title: `Pubblica ${c.inputs.repo} · ${c.inputs.segno}`, status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' })) });
+  { const mia = stato.create.find((r) => p === `/repos/${r.full_name}`); if (mia) return dai(mia); }
+  if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
   if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/prova/penna-viva/pull/12' } : {}, 201); }
   if (p === '/repos/prova/penna-viva') return dai({ id: 900000007, private: true, default_branch: 'main' });
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });

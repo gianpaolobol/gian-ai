@@ -113,6 +113,7 @@ export default function Impostazioni() {
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">
           {collaudoAperto ? null : <Riga testo="Mostra le AI" nota={esiti ? `${esiti.filter((x) => x.attivo).length} attive` : undefined} onPress={() => setCollaudoAperto(true)} />}
+          <Riga testo="Abilità dalle altre app" onPress={() => router.push('/abilita')} />
           <Riga testo="Classifica per argomento" onPress={() => router.push('/classifica')} />
           {collaudoAperto && esiti?.map((e) => (
             <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>

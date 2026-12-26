@@ -198,3 +198,46 @@ Decisione di Gian: anche queste sono capacità dell'orchestratore, uguali per og
 
 - L'account Expo è sul piano Starter: i minuti dei workflow oltre quelli compresi si pagano. Prima di avviarne uno si guarda Billing e si chiede a Gian, dicendo il costo stimato. Vale anche per `Pubblica web` e per tutte le prove reali.
 - Tutto ciò che si può provare con servizi finti si prova in locale o su GitHub Actions, gratuito per le repo pubbliche.
+
+## [Claude] Abilità dalle altre app, sempre aggiornate — 2026-12-26
+
+Decisione di Gian: Gian AI riceve ciò che le altre app sanno fare e lo aggiorna da sola quando le app cambiano.
+
+- Un'abilità è un manifesto `abilita/<nome>.json` nel registro (privato): repo, parole che la attivano, istruzioni e file da leggere. Per aggiungerne una non si tocca questo codice e non si ripubblica.
+- `/api/abilita` controlla un'abilità per volta: se il manifesto o il commit dell'app è cambiato rilegge i file e sostituisce le voci in `public.abilita_voci`. La fa partire l'apertura dell'app; ogni abilità si ricontrolla dopo 30 minuti.
+- Solo dati e testi, mai codice: le costanti JavaScript si leggono con `leggiCostante`, senza eseguirle. Il codice delle app si porta con una pull request e si pubblica con la conferma di Gian.
+- Un file illeggibile, o un aggiornamento che toglie oltre il 30% delle voci, non entra: resta la versione di prima e decide Gian in Impostazioni, Abilità.
+- `GITHUB_TOKEN_ABILITA` è una chiave separata, in sola lettura (Contents). Questa repo è pubblica: qui mai nomi di repo private, percorsi o contenuti delle app, nemmeno nei test o nei log.
+- Le abilità sono del proprietario, salvo `"per": "tutti"`. Con un'abilità i fornitori con `usaDati` sono esclusi e la risposta porta `SEGNO_ABILITA`: la chat resta riservata anche dopo. Il giudice non la valuta.
+- `inizia_chat` porta le abilità senza richieste in più. La migrazione `0006_abilita.sql` si può eseguire prima di pubblicare.
+
+## [Claude] Creare repo e pubblicare — 2026-12-26
+
+Richiesta di Gian: Gian AI crea repository sul suo account e pubblica con GitHub Actions su Expo.
+
+- I comandi li riconosce la struttura (`src/lib/cantiere.ts`), senza AI. Esegue solo `/api/cantiere`, solo per il proprietario e solo dopo il tasto. Una repo nasce privata se non si sceglie altro.
+- `GITHUB_TOKEN_REPO` ha in più «Repository creation» e «Actions» in scrittura. Mai «Administration», «Workflows» o «Secrets»: così non può cancellare repo, cambiare la visibilità o toccare chiavi e workflow.
+- `EXPO_TOKEN` sta solo nei segreti di GitHub di questa repo. L'app non lo riceve mai: chiede a `pubblica-app.yml` di partire.
+- In `pubblica-app.yml` il codice dell'altra repo gira solo nel lavoro `prepara`, senza segreti e senza permessi. Il lavoro con la chiave non esegue nulla di quella repo. Non unire mai i due lavori.
+- Una repo creata da qui finisce con «Creata con Gian AI» nella descrizione: quel testo, sulle sole repo del proprietario, la collega senza toccare `GITHUB_REPO_AMMESSI`.
+- Si pubblicano solo repo pubbliche: i minuti di GitHub Actions sono gratuiti e i registri sono visibili a tutti. Solo siti statici.
+- `pubblica-web.yml` pubblica Gian AI da GitHub senza minuti a pagamento di Expo. Va provato una volta; fino ad allora resta quello in `.eas/workflows/`.
+
+## [Claude] Limiti di voce e testo, scorrimento — 2026-12-26
+
+Segnalato da Gian: la dettatura si fermava a due minuti bloccando la casella, e le risposte lunghe scattavano o si spostavano da sole.
+
+- I limiti stanno solo in `src/lib/limiti.ts`: 10 minuti di dettatura, 36.000 caratteri a messaggio, 12 MB di audio. La casella non ha `maxLength`: oltre il limite lo dice e resta modificabile. Il database accetta al massimo 40.000 caratteri.
+- Groq trascrive gratis 30 minuti di audio all'ora per modello: chi alza la durata rifà il conto.
+- Oltre 12.000 caratteri Groq non legge tutto (8.000 token al minuto): rispondono prima Cloudflare, Gemini o OpenRouter. Se resta solo Groq legge inizio e fine e la risposta lo dice. Un testo così lungo non fa partire ricerche sul web.
+- La chat non usa `FlatList`: smontava le risposte lunghe durante lo scorrimento. Si disegnano 20 messaggi e gli altri con un tasto. `Mio` e `Risposta` sono in `memo` e ricevono solo azioni stabili (`fare`): chi aggiunge una funzione inline a quelle righe fa tornare la scrittura lenta.
+- Nessuno spostamento automatico dopo che l'utente tocca o scorre (`lascia`).
+- Safari non corregge i salti del contenuto: `test:stress` spegne la correzione di Chrome per imitarlo. Chi tocca la chat lo esegue.
+
+## [Claude] Rettifica: tutte le repo del proprietario — 2026-12-26
+
+Decisione di Gian: Gian AI legge e scrive su tutte le sue repo, anche future.
+
+- `GITHUB_REPO_AMMESSI=tutte` ammette ogni repo il cui proprietario è quello di `CENTRALE`, mai quelle di altri. Gli ID numerici restano validi per restringere.
+- Scrive solo `GITHUB_TOKEN_REPO`, con le regole di prima: ramo nuovo, pull request e tasto Approva. Mai sul ramo principale, mai unire o cancellare.
+- `GITHUB_TOKEN_ABILITA` vede tutte le repo ma resta in sola lettura: il codice delle abilità non scrive mai.

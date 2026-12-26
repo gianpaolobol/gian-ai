@@ -17,6 +17,8 @@ for (let i = 0; i < 60 && !(await fetch(URL_APP).catch(() => null)); i++) await 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, locale: 'it-IT', permissions: ['microphone'] });
 await ctx.addInitScript(() => {
+  // Safari su iPhone non corregge da solo i salti del contenuto: qui si spegne la correzione di Chrome per vederli.
+  addEventListener('DOMContentLoaded', () => { const c = document.createElement('style'); c.textContent = '*{overflow-anchor:none!important}'; document.head.append(c); });
   speechSynthesis.speak = (u) => setTimeout(() => u.onend?.(new Event('end')), 30);
   const m = window.mic = { richieste: 0, tracce: [], contesti: [], sordo: false, accese: () => m.tracce.filter((t) => t.readyState === 'live').length };
   const vera = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -35,6 +37,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message));
 const premi = (n) => p.getByRole('button', { name: n, exact: true }).click();
 const esiti = [];
 const prova = async (nome, f) => {
+  if (process.env.SOLO && !new RegExp(process.env.SOLO).test(nome)) return;
   const t = Date.now();
   try { const nota = await f(); esiti.push(true); console.log(`ok   ${nome}${nota ? ` — ${nota}` : ''} (${Date.now() - t} ms)`); }
   catch (e) { esiti.push(false); console.log(`GUASTO  ${nome}: ${String(e.message).split('\n')[0].slice(0, 200)}`); }
@@ -112,6 +115,82 @@ try {
     assert(auth, 'sessione non trovata');
     const r = await Promise.all(Array.from({ length: 60 }, (_, i) => fetch(`${URL_APP}/api/chat`, { method: 'POST', headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json' }, body: JSON.stringify({ messaggi: [{ ruolo: 'user', testo: `Prova ${i}` }], web: false, riservata: false }) }).then((x) => x.status)));
     assert(r.every((x) => x === 200), `stati: ${[...new Set(r)]}`);
+  });
+  await prova('dettatura di 9 minuti, poi fermata da sola a 10 senza perdere nulla', async () => {
+    const q = await ctx.newPage(); q.setDefaultTimeout(9_000); await q.clock.install(); await q.goto(`${URL_APP}/chat`); await q.getByLabel('Messaggio').fill('Inizio.');
+    await q.getByRole('button', { name: 'Registra la voce' }).click(); await q.getByRole('status', { name: 'Ti ascolto' }).waitFor(); await q.waitForTimeout(800);
+    await q.clock.runFor(9 * 60_000); assert.equal(await q.getByRole('status', { name: 'Ti ascolto' }).count(), 1, 'fermata prima del tempo'); await q.clock.runFor(61_000);
+    await q.getByText('Registrazione di 10 minuti').waitFor(); assert.match(await q.getByLabel('Messaggio').inputValue(), /^Inizio\. Che tempo fa/);
+    await q.getByLabel('Messaggio').press('Control+End'); await q.getByLabel('Messaggio').pressSequentially(' e scrivo'); assert.match(await q.getByLabel('Messaggio').inputValue(), /e scrivo$/); await q.close();
+  });
+  await prova('testo lunghissimo: 36.000 caratteri si inviano, oltre lo dice e si può correggere', async () => {
+    await pulita(); await casella.fill('a'.repeat(36_500)); await p.getByText('Il testo è troppo lungo').waitFor(); assert(await p.getByRole('button', { name: 'Invia', exact: true }).isDisabled());
+    await casella.press('Control+End'); await casella.pressSequentially('zz'); assert((await casella.inputValue()).endsWith('zz'), 'la casella è bloccata');
+    const testo = `${'parola '.repeat(5_140)}fine`.slice(0, 36_000); await casella.fill(testo); await premi('Invia'); await p.getByText('Tre passi').waitFor(); assert(stato.messaggi.some((m) => m.testo === testo.trim()), 'messaggio non salvato intero');
+  });
+  await prova('trascrizione che non arriva: si smette di aspettare e si riprova', async () => {
+    await pulita(); await p.route('**/api/trascrivi*', () => {}); await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(800); await premi('Ferma la registrazione');
+    await premi('Smetti di aspettare la trascrizione'); await casella.fill('Scrivo intanto.'); await p.unroute('**/api/trascrivi*'); await premi('Riprova a trascrivere'); await p.waitForFunction(() => /^Scrivo intanto\. Che tempo fa/.test(document.querySelector('[aria-label=Messaggio]')?.value)); await premi('Nuova chat');
+  });
+  await prova('server: registrazioni fino a 12 MB', async () => {
+    const auth = await p.evaluate(() => Object.entries(localStorage).map(([, v]) => { try { return JSON.parse(v).access_token; } catch { return null; } }).find(Boolean));
+    const manda = async (n) => (await fetch(`${URL_APP}/api/trascrivi`, { method: 'POST', headers: { authorization: `Bearer ${auth}`, 'content-type': 'audio/mp4' }, body: new Uint8Array(n).fill(7) })).status;
+    assert.deepEqual([await manda(4_800_000), await manda(11_900_000), await manda(12_500_000)], [200, 200, 413]);
+  });
+  // Risposte lunghissime, come quelle in cui Gian ha visto scatti e spostamenti, su un telefono quattro volte più lento di questo computer.
+  const lunga = (n) => Array.from({ length: 70 }, (_, i) => i % 9 === 4 ? `| Voce | Valore |\n|---|---|\n${Array.from({ length: 6 }, (_, k) => `| riga ${k} | **${n}-${i}** |`).join('\n')}` : i % 9 === 7 ? `\`\`\`\nconst x${i} = ${n};\n\`\`\`` : i % 5 === 0 ? `## Titolo ${n}-${i}` : i % 5 === 1 ? `- punto **${i}** con del testo che continua per più di una riga sullo schermo\n- altro punto` : `Paragrafo ${n}-${i}. ${'Una frase di prova abbastanza lunga da andare a capo più volte. '.repeat(3)}`).join('\n\n');
+  const apriLunga = async (quante) => {
+    const id = crypto.randomUUID(), titolo = `Lunga ${id.slice(0, 6)}`; stato.conversazioni.push({ id, titolo });
+    for (let i = 0; i < quante; i++) stato.messaggi.push({ id: 500_000 + stato.messaggi.length, conversazione: id, ruolo: 'user', testo: `Domanda ${i}` }, { id: 500_001 + stato.messaggi.length, conversazione: id, ruolo: 'assistant', testo: lunga(i), modello: 'GPT-OSS 20B · Groq' });
+    await pulita(); await premi('Apri cronologia'); await p.getByRole('button', { name: titolo, exact: true }).click(); await p.getByText(`Paragrafo ${quante - 1}-69`).waitFor({ state: 'attached' }); await p.waitForTimeout(1_800);
+  };
+  const cdp = await ctx.newCDPSession(p);
+  await p.exposeFunction('nulla', () => {}).catch(() => {});
+  /** Segue un punto del testo mentre si scorre: se si muove più o meno del dito, la pagina ha dato uno scatto. */
+  const scorri = (verso, passi) => p.evaluate(async ({ verso, passi }) => {
+    const sotto = (e) => { for (; e; e = e.parentElement) if (/(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 50) return e; return null; };
+    const el = sotto(document.elementFromPoint(187, 350)), quadro = () => new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+    const testoIn = () => { for (const y of [350, 330, 380, 300, 420, 260]) { const e = document.elementFromPoint(187, y)?.closest('[dir=auto]'); if (e && el.contains(e)) return e; } return null; };
+    let scatti = 0, peggiore = 0, vuoti = 0, lenti = 0, piuLento = 0, t = await quadro();
+    for (let i = 0; i < passi; i++) {
+      const e = testoIn(); if (!e) vuoti++;
+      const prima = e?.getBoundingClientRect().top;
+      el.scrollTop += verso * 160; const voluto = el.scrollTop, attesa = e?.getBoundingClientRect().top;
+      for (let k = 0; k < 2; k++) { const n = await quadro(); if (n - t > 100) lenti++; piuLento = Math.max(piuLento, n - t); t = n; }
+      if (!e?.isConnected) { if (e) scatti++; continue; }
+      const salto = Math.abs(e.getBoundingClientRect().top - attesa); if (salto > 2 || Math.abs(el.scrollTop - voluto) > 2) { scatti++; peggiore = Math.max(peggiore, salto); }
+      if (prima === undefined) continue;
+    }
+    return { scatti, peggiore: Math.round(peggiore), vuoti, lenti, piuLento: Math.round(piuLento), top: Math.round(el.scrollTop), alta: el.scrollHeight };
+  }, { verso, passi });
+  const fluida = (r) => { assert(!r.scatti && !r.vuoti && r.lenti <= 2, JSON.stringify(r)); return JSON.stringify(r); };
+  await prova('scorrimento: risposte lunghissime, su e giù', async () => {
+    await apriLunga(12); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    try { const su = await scorri(-1, 260), giu = await scorri(1, 260); fluida(su); return `su ${JSON.stringify(su)}, giù ${fluida(giu)}`; } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
+  });
+  await prova('scorrimento: chi legge non viene spostato', async () => {
+    await apriLunga(4); await scorri(-1, 40);
+    const dove = () => p.evaluate(() => { const e = document.elementFromPoint(187, 350)?.closest('[dir=auto]'); window.fermo ??= e; return Math.round(window.fermo.getBoundingClientRect().top); });
+    await p.evaluate(() => { window.fermo = undefined; }); const prima = await dove();
+    for (let i = 0; i < 12; i++) { await casella.fill(`bozza ${i}`); await p.waitForTimeout(80); } await casella.fill('');
+    await p.setViewportSize({ width: 375, height: 760 }); await p.waitForTimeout(300); await p.setViewportSize({ width: 375, height: 812 }); await p.waitForTimeout(600);
+    assert.equal(await dove(), prima, 'il testo si è mosso da solo');
+  });
+  await prova('scorrimento: la risposta arriva mentre si scorre', async () => {
+    await pulita(); await casella.fill('Racconta una storia lunga'); await premi('Invia'); await p.getByText('INIZIO della storia').waitFor();
+    // Il dito parte appena compare la risposta: da qui in poi comanda chi legge.
+    await p.mouse.move(187, 350); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 90); await p.waitForTimeout(30); }
+    const dove = () => p.evaluate(() => { const e = document.elementFromPoint(187, 350)?.closest('[dir=auto]'); window.fermo2 ??= e; return Math.round(window.fermo2.getBoundingClientRect().top); });
+    await p.waitForTimeout(250); const prima = await dove(); await p.waitForTimeout(1_800); assert(Math.abs((await dove()) - prima) <= 2, 'la pagina è tornata indietro da sola');
+  });
+  await prova('scorrimento: messaggi precedenti aggiunti senza saltare', async () => {
+    await apriLunga(25); await p.getByText('Domanda 14').waitFor({ state: 'detached' }); await scorri(-1, 700); const tasto = p.getByRole('button', { name: 'Mostra i messaggi precedenti' }); await tasto.waitFor();
+    const dove = () => p.evaluate(() => { const e = [...document.querySelectorAll('[dir=auto]')].find((x) => x.textContent === 'Domanda 15'); return Math.round(e.getBoundingClientRect().top); });
+    const prima = await dove(); await tasto.click(); await p.getByText('Domanda 5', { exact: true }).waitFor({ state: 'attached' }); await p.waitForTimeout(500); const scarto = Math.abs((await dove()) - prima); assert(scarto <= 60, `saltato di ${scarto} px`); return `scarto ${scarto} px`;
+  });
+  await prova('scrittura veloce con una chat lunghissima aperta', async () => {
+    await apriLunga(12); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    try { await casella.click(); const t = Date.now(); await p.keyboard.type('scrivo una frase di prova con calma'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]').value.endsWith('calma')); const ms = Math.round((Date.now() - t) / 35); assert(ms < 60, `${ms} ms a lettera`); return `${ms} ms a lettera`; } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
   });
   await prova('nessun errore nella pagina', async () => assert.deepEqual([...new Set(errori)], []));
 } catch (e) { esiti.push(false); console.log('INTERROTTA', e.message.slice(0, 300)); await p.screenshot({ path: 'dist/stress.png' }).catch(() => {}); }

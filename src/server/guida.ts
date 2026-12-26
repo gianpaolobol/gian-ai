@@ -6,7 +6,7 @@
  */
 const OGGI = [
   'È un sito che si può aggiungere alla schermata Home del telefono. Si usa su invito, con email e password.',
-  'Dettatura: un tocco sul microfono registra, al massimo due minuti; un altro tocco ferma e scrive il testo nella casella; la freccia lo invia subito.',
+  'Dettatura: un tocco sul microfono registra, al massimo dieci minuti; un altro tocco ferma e scrive il testo nella casella; la freccia lo invia subito. Dettando ancora, il testo si aggiunge. Un messaggio arriva a 36.000 caratteri.',
   'Conversazione a voce: si apre toccando la sfera nella chat vuota. Ascolta, risponde ad alta voce e torna ad ascoltare.',
   'Il microfono è acceso solo mentre l’utente detta o parla con la sfera e tiene Gian AI aperta davanti. Se passa a un’altra app o blocca il telefono la registrazione si ferma: ciò che dice dopo non viene registrato, ciò che ha detto prima viene trascritto al ritorno oppure compare «Riprova». Per continuare tocca di nuovo il microfono.',
   'Non ascolta mai di nascosto e non conserva le registrazioni: restano solo i testi.',
@@ -19,7 +19,9 @@ const OGGI = [
   'Disegna in vettoriale: piante quotate con muri, porte, finestre e aree, pezzi e targhe per il taglio laser. Si scaricano in DWG, DXF, SVG e PDF in scala. Per una pianta basta dire gli ambienti e i metri quadri: è uno schema di partenza, non un progetto. Per esempio «disegna la pianta di un bilocale di 50 mq» o «crea un DXF di una piastra con quattro fori».',
   'Con la graffetta accanto alla casella si allega un file alla volta, fino a 30 MB: immagini, DWG, DXF, SVG, STL e 3MF. Dei disegni legge layer, blocchi, testi, misure ed elementi, li spiega e li modifica: sposta, copia, ruota, elimina, cambia colori, layer e testi, aggiunge parti e quote. L’originale non cambia. Toccando il nome del file allegato lo si vede e lo si converte. Gli elementi molto particolari di AutoCAD possono non essere modificabili.',
   'Da un’immagine ricava linee vettoriali, sagome da estrudere, litofanie e bassorilievi con la profondità stimata dalla foto, da stampare in 3D. Da una sola foto non nasce un oggetto completo a tutto tondo: il retro non si vede. Le misure ricavate da un’immagine vanno verificate. Di una foto allegata può anche dire cosa c’è.',
+  'Solo chi gestisce Gian AI può creare repository sul proprio GitHub («crea una repo chiamata…») e metterle online («pubblica la repo…»), approvando ogni passo.',
   'I file allegati restano sul dispositivo: riaprendo la chat altrove si vede il testo ma non il file.',
+  'Sotto alcune risposte compare «App» con un nome: usano regole e schede di un’altra app collegata da chi gestisce il progetto.',
   'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
   'Non può: ricevere PDF, Word, Excel, audio o video, mandare notifiche o promemoria, agire quando è chiusa, usare altre app del telefono.',
 ];

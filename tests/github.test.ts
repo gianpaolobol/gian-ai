@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { GET as elenco, POST as leggi } from '@/app/api/github+api';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, riconosciRepo } from '@/lib/api';
-import { MAX_FONTI, completa, finestra, leggibile, scegliFile, senzaSegreti } from '@/server/github';
+import { MAX_FONTI, completa, finestra, githubAttivo, leggibile, scegliFile, schedaAmmessa, senzaSegreti } from '@/server/github';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -88,6 +88,16 @@ it('legge solo le repo ammesse, anche se pubbliche; elenco vuoto = nessuna', asy
   expect(richieste.some((r) => /trees|contents|search/.test(r.url))).toBe(false);
   vi.stubEnv('GITHUB_REPO_AMMESSI', '');
   expect((await leggi(req({ repo: 'io/penna-viva', domanda: 'x' }))).status).toBe(403);
+});
+
+it('«tutte» ammette ogni repo del proprietario, mai quelle di altri', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte');
+  const scheda = (login: string) => vi.stubGlobal('fetch', async (_: string) => Response.json({ id: 99, private: true, default_branch: 'main', owner: { login } }));
+  scheda('gianpaolobol');
+  expect(githubAttivo()).toBe(true);
+  expect((await schedaAmmessa('gianpaolobol/nuova')).principale).toBe('main');
+  scheda('estraneo');
+  await expect(schedaAmmessa('estraneo/marcata')).rejects.toThrow('non è fra quelle collegate');
 });
 
 it('file riservati e segreti', () => {

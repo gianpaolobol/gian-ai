@@ -5,8 +5,6 @@ import { scarta, trascrivi, zitto } from './audio';
 import { useMicrofono } from './microfono';
 
 export type FaseDettatura = 'spenta' | 'avvio' | 'ascolto' | 'trascrive';
-/** Due minuti restano ben sotto il limite di caricamento del server. */
-export const MASSIMO_DETTATURA_MS = 120_000;
 /** Sotto questa durata è un tocco per sbaglio: non si spende una trascrizione. */
 const MINIMO_MS = 500;
 
@@ -80,6 +78,8 @@ export function useDettatura(memoria: boolean) {
     try { return await leggi(tenuta.current, mio); } finally { if (mio === giro.current) vai('spenta'); }
   }, [leggi]);
 
+  /** Smette di aspettare la trascrizione senza perdere la registrazione: si riprende con Riprova. */
+  const lascia = useCallback(() => { if (attuale.current === 'trascrive' && tenuta.current) { giro.current++; vai('spenta'); } }, []);
   const annulla = useCallback(() => {
     giro.current++; tieni(null);
     if (attuale.current !== 'spenta') vai('spenta');
@@ -87,5 +87,5 @@ export function useDettatura(memoria: boolean) {
   }, [microfono, tieni]);
   useEffect(() => () => { giro.current++; scarta(tenuta.current); }, []);
 
-  return { fase, sospesa: sospesa !== null, livello: microfono.livello, inizia, ferma, riprova, annulla };
+  return { fase, sospesa: sospesa !== null, livello: microfono.livello, inizia, ferma, riprova, lascia, annulla };
 }

@@ -21,8 +21,10 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 | `PROPRIETARIO_EMAIL` | la tua email di accesso |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
-| `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents e Pull requests in lettura e scrittura, senza il permesso Workflows (visibilità *Sensitive*) |
-| `GITHUB_REPO_AMMESSI` | ID numerici delle repo ammesse. Per la prova solo `1511266629` (`test`) |
+| `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents, Pull requests, Actions e Repository creation in lettura e scrittura; mai Administration, Workflows o Secrets (visibilità *Sensitive*). Fra le repo scelte serve anche `gian-ai` |
+| `GITHUB_TOKEN_ABILITA` | chiave GitHub *fine-grained* con il solo permesso Contents in lettura, sul registro e sulle app da cui vengono le abilità (visibilità *Sensitive*) |
+| `EXPO_TOKEN` | **non su Expo**: solo su GitHub, repo `gian-ai`, Settings → Environments → `pubblicazione` → segreti. È la chiave di un utente robot di Expo |
+| `GITHUB_REPO_AMMESSI` | `tutte` = ogni repo del proprietario, anche futura (scelta di Gian del 26/12/2026); oppure gli ID numerici delle sole repo ammesse |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 
 Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini senza pagamenti attivi, confermato da Gian. **25/12/2026: Mistral è spento nel codice**, perché il piano Free non comprende più l'API e chiede il pagamento a consumo (non attivarlo). La variabile si imposta dopo la revisione indipendente.

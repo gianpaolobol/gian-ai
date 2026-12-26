@@ -220,3 +220,23 @@ describe('scelta', () => {
     expect(r('9999999')).toBe(86_400);
   });
 });
+
+describe('messaggi lunghissimi', () => {
+  const testo = `INIZIO ${'parola '.repeat(5_100)} FINE`;
+  const conCf = { env: { ...env, ...cloudflare, FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'openrouter', 'cloudflare') } };
+  const manda = (b: ReturnType<typeof banco>, messaggi: { ruolo: 'user' | 'assistant'; testo: string }[]) => rispondi(messaggi, b.quote, { proprietario: false, consensoDati: false, fetch: (async (u: string, i: RequestInit) => { if (u.endsWith('/key')) return Response.json({ data: { is_free_tier: true } }); const c = JSON.parse(String(i.body)); b.chiamate.push({ modello: c.model, url: u, corpo: c }); return u.includes('groq') || !guasti ? ok('Letto tutto con attenzione.') : new Response('{}', { status: 500 }); }) as unknown as typeof fetch, ...conCf });
+  let guasti = false;
+  beforeEach(() => { guasti = false; });
+  it('li legge per intero chi può, mai Groq per primo', async () => {
+    const b = banco(() => ok('x')); const r = await manda(b, [{ ruolo: 'user', testo }]);
+    expect(b.chiamate[0].url).not.toContain('groq'); expect(b.chiamate[0].corpo.messages.at(-1).content).toBe(testo); expect(r.testo).toBe('Letto tutto con attenzione.');
+  });
+  it('il testo resta disponibile anche alla domanda dopo', async () => {
+    const b = banco(() => ok('x')); await manda(b, [{ ruolo: 'user', testo }, { ruolo: 'assistant', testo: 'Ok.' }, { ruolo: 'user', testo: 'E il punto finale?' }]);
+    expect(b.chiamate[0].corpo.messages.some((m: any) => m.content === testo)).toBe(true);
+  });
+  it('se resta solo Groq legge inizio e fine, e lo dice', async () => {
+    guasti = true; const b = banco(() => ok('x')); const r = await manda(b, [{ ruolo: 'user', testo }]);
+    const letto = b.chiamate.find((c) => c.url.includes('groq'))!.corpo.messages.at(-1).content; expect(letto.length).toBeLessThan(14_200); expect(letto).toMatch(/^INIZIO[\s\S]*non letta[\s\S]*FINE$/); expect(r.testo).toMatch(/solo l’inizio e la fine/);
+  });
+});
