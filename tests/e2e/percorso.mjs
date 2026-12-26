@@ -245,6 +245,13 @@ try {
   await premi('Rifai con un’altra variante'); await p.getByText('I minuti gratuiti di scheda video di oggi sono finiti.').waitFor({ timeout: 30_000 }); await p.getByRole('img', { name: /^Anteprima di logo/ }).waitFor();
   stato.hf.conto = { isPro: true, canPay: true }; const inviate = stato.hf.foto.length; await premi('Rifai con un’altra variante'); await p.getByText('non ho inviato nulla').waitFor(); assert.equal(stato.hf.foto.length, inviate); stato.hf.conto = { isPro: false, canPay: false }; stato.pause = {};
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Fai il modello 3D di questa').first().click(); await p.getByRole('img', { name: /^Anteprima di logo/ }).waitFor();
+  // Motore spento, o account che non si riesce a leggere: la foto non va a nessuna AI, nemmeno chiedendo altro dopo.
+  for (const [rispondi, frase] of [[(r) => r.fulfill({ json: { proprietario: true, scultura: false, github: false, vocePersonale: false, modelli: [] } }), 'ora non è disponibile'], [(r) => r.fulfill({ status: 503, json: { errore: 'x' } }), 'Non riesco a controllare']]) {
+    await p.route('**/api/account', rispondi); await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await allega('dist/prove/logo.png');
+    const ai = stato.chiamate.length, viste = stato.viste.length, hf = stato.hf.foto.length; await crea('Fai il modello 3D di questa foto'); await p.getByText(frase).waitFor(); await p.waitForTimeout(500);
+    assert.deepEqual([stato.chiamate.length, stato.viste.length, stato.hf.foto.length], [ai, viste, hf], 'nessun invio'); assert.equal(await p.getByRole('button', { name: 'Rifai con un’altra AI' }).count(), 0); await foto('35b-motore-spento'); await p.unroute('**/api/account');
+  }
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();
   passo('foto in oggetto 3D: consenso, accensione, ripresa dopo la chiusura, STL e 3MF, quota finita, conto non gratuito bloccato');
 
   // Una pagina vera di un altro sito: letta con il segnalibro copiato dall'app, cambiata in chat, compilata nella pagina.

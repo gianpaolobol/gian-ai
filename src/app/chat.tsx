@@ -23,7 +23,7 @@ import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { estraiPagina } from '@/pagina/formato';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
-import { comandoScultura } from '@/lib/scultura';
+import { SCULTURA_IGNOTA, SCULTURA_SPENTA, comandoScultura, fotoPerAI } from '@/lib/scultura-comando';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
@@ -149,7 +149,10 @@ export default function Chat() {
       // Con un file allegato non si legge GitHub: sono due lavori diversi e la scheda occupa lo stesso spazio.
       const base = baseDi(cronologia, cronologia.length - 1);
       const letto = account?.github && !base ? await consultaGithub(cronologia, fonte, c.signal) : null;
-      const immagine = base?.allegato.tipo === 'immagine' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
+      const domanda = leggiAllegato(cronologia.at(-1)?.testo ?? '').testo, richiesta = base ? leggiAllegato(cronologia.findLast((m) => m.ruolo === 'user' && leggiAllegato(m.testo).allegato?.id === base.allegato.id)?.testo ?? '').testo : '';
+      // Vale anche quando si rifà una risposta: una richiesta di modello 3D non porta mai la foto alle AI della chat.
+      if (base && comandoScultura(domanda, base.allegato)) throw new Error('La foto va solo al motore 3D: usa il riquadro qui sopra.');
+      const immagine = base?.allegato.tipo === 'immagine' && fotoPerAI(richiesta, domanda, base.allegato) ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
@@ -284,8 +287,8 @@ export default function Chat() {
     // Se non si sa ancora se il motore c'è, si chiede: intanto la foto non va a nessuna AI al posto suo.
     const pronto = comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null), conto = pronto && !account ? await leggiAccount().catch(() => null) : account;
     if (mio !== turno.current) return;
-    if (pronto && !conto) { await modella('Non riesco a controllare se il motore 3D è collegato, quindi non ho mandato la foto a nessuno. Riprova fra poco.', cronologia, id); return; }
-    const scultura = conto?.scultura ? pronto : null;
+    if (pronto && !conto?.scultura) { await modella(conto ? SCULTURA_SPENTA : SCULTURA_IGNOTA, cronologia, id); return; }
+    const scultura = pronto;
     if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
   };
 

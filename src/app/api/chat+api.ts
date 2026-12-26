@@ -3,6 +3,7 @@ import { riconosci } from '@/server/argomenti';
 import { ErroreApi, autentica, correggiUso, iniziaChat, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
+import { SCULTURA_SPENTA, comandoScultura, fotoPerAI } from '@/lib/scultura-comando';
 import { allegatoDi, capacitaDi } from '@/server/capacita';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
@@ -26,8 +27,13 @@ export const POST = rotta(async (req) => {
   const messaggi = valida(corpo?.messaggi);
   const fonti = typeof corpo.fonti === 'string' && corpo.fonti ? corpo.fonti.slice(0, MAX_FONTI) : undefined;
   if (fonti && !utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
-  const immagine = typeof corpo.immagine === 'string' ? corpo.immagine : undefined;
+  let immagine = typeof corpo.immagine === 'string' ? corpo.immagine : undefined;
   if (immagine && !(immagine.length < 1_400_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(immagine))) throw new ErroreApi(400, 'immagine', 'Questa immagine non si può inviare. Prova con una più piccola.');
+  // Stessa regola dell'app, qualunque cosa mandi: la foto di chi chiede un modello 3D non arriva alle AI della chat.
+  const chiesto = leggiAllegato(messaggi.at(-1)!.testo), foto = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
+  if (foto?.tipo === 'immagine' && comandoScultura(chiesto.testo, foto)) return Response.json({ testo: SCULTURA_SPENTA, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false });
+  const richiesta = leggiAllegato(messaggi.findLast((m) => m.ruolo === 'user' && leggiAllegato(m.testo).allegato)?.testo ?? '').testo;
+  if (!fotoPerAI(richiesta, chiesto.testo, foto)) immagine = undefined;
   const conMemoria = corpo.memoria !== false;
   // In parallelo per non rallentare. Se la memoria non risponde la chat continua, ma l'app lo dice.
   const intere = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo), domande = intere.map((d) => leggiAllegato(d).testo), allegato = allegatoDi(intere);

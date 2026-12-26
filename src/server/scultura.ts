@@ -20,6 +20,55 @@ const spazio = () => { const n = process.env.HF_SPAZIO_3D?.trim() ?? ''; return 
 export const sculturaAttiva = () => Boolean(spazio() && process.env.HF_TOKEN_3D);
 const indirizzo = (n: string) => `https://${n.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.hf.space/gradio_api`;
 const testa = () => ({ authorization: `Bearer ${process.env.HF_TOKEN_3D}` });
+const enc = new TextEncoder(), b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sigilla = async (segreto: string, utente: string, codice: string, scade: number) => {
+  const k = await crypto.subtle.importKey('raw', enc.encode(`scultura|${segreto}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(await crypto.subtle.sign('HMAC', k, enc.encode([utente, codice, spazio(), indirizzo(spazio() ?? ''), scade].join('\0'))));
+};
+/**
+ * Dato solo dopo aver verificato lo Space e avviato il lavoro. Esito e file si chiedono solo con questo: valgono per quell'utente,
+ * quel lavoro e quello Space. Se la configurazione cambia, o dopo due ore, la chiave non va più da nessuna parte.
+ */
+export async function biglietto(segreto: string, utente: string, codice: string, adesso = Date.now()): Promise<string> { const s = adesso + 7_200_000; return `${s}.${await sigilla(segreto, utente, codice, s)}`; }
+export async function valido(segreto: string, utente: string, codice: string, b: unknown, adesso = Date.now()): Promise<boolean> {
+  const m = typeof b === 'string' ? /^(\d{13})\.([\w-]{43})$/.exec(b) : null; if (!m || Number(m[1]) < adesso || !spazio()) return false;
+  const atteso = await sigilla(segreto, utente, codice, Number(m[1])); let d = 0; for (let i = 0; i < atteso.length; i++) d |= atteso.charCodeAt(i) ^ m[2].charCodeAt(i); return d === 0;
+}
+/**
+ * Toglie posizione, data, modello del telefono e commenti: al motore servono solo i punti dell'immagine. L'app ricodifica già la foto,
+ * ma Safari ci rimette un blocco suo e il server non si fida dell'app. Null = il file non è ciò che dice di essere.
+ */
+export function pulisciFoto(foto: string): string | null {
+  let b: Uint8Array;
+  try { b = Uint8Array.from(atob(foto.slice(foto.indexOf(',') + 1)), (c) => c.charCodeAt(0)); } catch { return null; }
+  const v = new DataView(b.buffer), tieni: Uint8Array[] = []; let i: number;
+  if (foto.startsWith('data:image/jpeg')) {
+    if (b.length < 12 || v.getUint16(0) !== 0xffd8) return null;
+    tieni.push(b.subarray(0, 2));
+    for (i = 2; ;) {
+      if (i + 4 > b.length || b[i] !== 0xff) return null;
+      const m = b[i + 1], n = v.getUint16(i + 2);
+      if (n < 2 || i + 2 + n > b.length) return null;
+      if (m === 0xda) { tieni.push(b.subarray(i)); break; }
+      // Restano APP0 (formato), APP2 (profilo colore) e APP14 (spazio colore). Via gli altri APP e i commenti.
+      if (!((m >= 0xe1 && m <= 0xef && m !== 0xe2 && m !== 0xee) || m === 0xfe)) tieni.push(b.subarray(i, i + 2 + n));
+      i += 2 + n;
+    }
+  } else {
+    if (b.length < 45 || v.getUint32(0) !== 0x89504e47 || v.getUint32(4) !== 0x0d0a1a0a) return null;
+    tieni.push(b.subarray(0, 8));
+    for (i = 8; ;) {
+      if (i + 12 > b.length) return null;
+      const n = v.getUint32(i), tipo = String.fromCharCode(...b.subarray(i + 4, i + 8));
+      if (i + 12 + n > b.length) return null;
+      if (/^(IHDR|PLTE|IDAT|IEND|tRNS|gAMA|cHRM|sRGB|iCCP|sBIT|pHYs)$/.test(tipo)) tieni.push(b.subarray(i, i + 12 + n));
+      if (tipo === 'IEND') break;
+      i += 12 + n;
+    }
+  }
+  const t: string[] = []; for (const p of tieni) for (let k = 0; k < p.length; k += 32_768) t.push(String.fromCharCode(...p.subarray(k, k + 32_768)));
+  return `${foto.slice(0, foto.indexOf(',') + 1)}${btoa(t.join(''))}`;
+}
 const muto = () => new ErroreApi(502, 'motore', 'Il motore 3D non risponde. Riprova fra poco.');
 // `manual`: la chiave non segue mai un rinvio verso un altro indirizzo.
 const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { return await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal: AbortSignal.timeout(attesa) }); } catch { throw muto(); } };
@@ -31,7 +80,8 @@ export async function preparaMotore(): Promise<'pronto' | 'accensione'> {
   if (conto?.isPro !== false || conto?.canPay !== false) { console.warn('[scultura] BLOCCATO: il conto non risulta gratuito'); throw new ErroreApi(503, 'costo', 'Non posso confermare che il conto Hugging Face sia gratuito: non ho inviato nulla.'); }
   // La foto va solo a casa di Gian: uno Space pubblico, di altri o con un altro indirizzo non è il nostro.
   const casa = String(scheda0?.host ?? '').replace(/\/$/, '');
-  if (scheda0?.private !== true || String(scheda0?.id ?? '').toLowerCase() !== n.toLowerCase() || n.split('/')[0].toLowerCase() !== String(conto?.name ?? '').toLowerCase() || (casa && casa !== new URL(indirizzo(n)).origin)) {
+  // Indirizzo mancante, scritto male o diverso: la destinazione non è dimostrata.
+  if (scheda0?.private !== true || String(scheda0?.id ?? '').toLowerCase() !== n.toLowerCase() || n.split('/')[0].toLowerCase() !== String(conto?.name ?? '').toLowerCase() || casa !== new URL(indirizzo(n)).origin) {
     console.warn('[scultura] BLOCCATO: Space non privato o non del conto'); throw new ErroreApi(503, 'riservatezza', 'Il motore 3D non risulta privato e tuo: non ho inviato nulla.');
   }
   const scheda = [stato?.hardware?.current, stato?.hardware?.requested].filter(Boolean);
@@ -76,7 +126,7 @@ export async function esitoScultura(codice: string): Promise<EsitoScultura> {
 /** Il file passa da qui senza fermarsi: l'app non conosce né la chiave né l'indirizzo dello Space. */
 export async function ritiraScultura(codice: string): Promise<Response> {
   const v = await chiedi('file', [codice]);
-  if (typeof v.path !== 'string' || !FILE.test(v.path)) throw muto();
+  if (typeof v.path !== 'string' || !FILE.test(v.path) || !v.path.endsWith(`/${codice}.maglia`)) throw muto();
   const r = await vai(`${indirizzo(spazio()!)}/file=${v.path}`, {}, 60_000);
   if (!r.ok || !r.body || Number(r.headers.get('content-length') ?? 0) > MASSIMO) throw muto();
   // `content-length` può mancare o mentire: si conta ciò che passa davvero.

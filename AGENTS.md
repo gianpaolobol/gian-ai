@@ -280,3 +280,14 @@ Dalla revisione di ChatGPT sulla PR 29.
 - Prima di ogni foto si controlla anche che lo Space sia privato, dello stesso conto della chiave e all'indirizzo che chiamiamo, e la scheda video su cui gira adesso, non solo quella richiesta.
 - Il file ritirato si conta mentre passa: oltre 25 MB si interrompe, qualunque dimensione dichiari.
 - Se l'account non è ancora caricato, l'app lo chiede prima di decidere: una foto destinata al motore 3D non finisce intanto a un'altra AI. A motore spento resta il comportamento già pubblicato, con la foto letta dalle AI della chat.
+
+## [Claude] Rettifica: foto e modelli 3D — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA29-01…05), consegnato da Gian. Prevale sulle sezioni precedenti.
+
+- Chiedere un modello 3D non autorizza a far vedere la foto a un'altra AI. Motore spento, account ospite o non verificabile: risponde l'app, la foto resta dov'è. Le regole stanno in `src/lib/scultura-comando.ts` e valgono uguali nell'app e in `/api/chat`. Dopo una richiesta 3D la foto va alle AI della chat solo se l'utente chiede di guardarla (`fotoPerAI`).
+- Lo Space deve dichiarare il proprio indirizzo e deve essere quello atteso: mancante, scritto male o diverso = non parte nulla.
+- Esito e file si chiedono solo con il biglietto firmato che il server dà all'avvio: lega utente, lavoro e Space verificato, e dura due ore.
+- `pulisciFoto` toglie posizione, telefono e commenti anche sul server. Non si rifiutano le foto con EXIF: Safari ne aggiunge uno suo a ogni copia.
+- Il codice del lavoro si salva prima di spedire la foto. Se la risposta si perde resta «sospeso»: riprovando si usa lo stesso codice, e il motore non lo rifà.
+- ZeroGPU gratuita non è garantita: su dati mancanti o incoerenti ci si ferma, mai si passa ad altro hardware.

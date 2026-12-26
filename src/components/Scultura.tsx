@@ -36,7 +36,7 @@ export function Scultura({ opera: o, foto }: { opera: Opera; foto: Allegato | nu
   useEffect(() => {
     let vivo = true;
     if (!foto) { setPasso(null); return; }
-    ritrovaScultura(foto, o).then((l) => { if (!vivo) return; if (l) vai(null); else setPasso(null); });
+    ritrovaScultura(foto, o).then((l) => { if (!vivo) return; if (l && (!l.sospeso || l.prima)) vai(null); else setPasso(null); });
     return () => { vivo = false; corsa.current?.abort(); corsa.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foto?.id, o.corpo]);
