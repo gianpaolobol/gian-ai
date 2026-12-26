@@ -169,6 +169,10 @@ describe('percorso', () => {
     esterne = 0; chiamate = []; tavily = () => Response.json({ results: [{ url: 'https://www.facebook.com/x', raw_content: `Log into Facebook ${'Meta Store '.repeat(20)}` }] });
     expect((await vai('https://www.facebook.com/x')).testo).toMatch(/^Non riesco a leggere quella pagina/); expect(motori()).toEqual(['tavily']);
   });
+  it('su funghi, salute e leggi, se nessuna AI è affidabile a memoria, si parte dal web', async () => {
+    expect((await vai('L’amanita falloide dopo quante ore dà i primi sintomi?')).web).toBe(true); expect(motori()[0]).toBe('groq-web');
+    chiamate = []; esterne = 0; expect((await vai('Scrivi una poesia breve sul mare d’inverno')).web).toBe(false);
+  });
   it('una risposta di Groq senza fonti non si usa', async () => {
     groqWeb = () => Response.json({ choices: [{ message: { content: 'inventata', executed_tools: [{ type: 'browser_search', name: 'browser.search' }] } }] });
     const r = await vai(); expect(JSON.stringify(r)).not.toContain('inventata'); expect(motori()).toEqual(['groq-web', 'tavily', expect.any(String)]);

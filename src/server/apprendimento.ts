@@ -72,7 +72,8 @@ export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: s
     const inGara = v.s.media >= migliore - DISTANZA;
     v.valore = (inGara ? 1 : 0) + (inGara && !x.delicato ? pesca(v.s, caso) : v.s.media)
       // A parità si consuma chi ha più richieste al giorno, e a voce conta la rapidità.
-      + Math.min(0.02, capienza(n) / 10_000) + (o.vocale && modelli.find((m) => m.etichetta === n)!.attitudini.includes('veloce') ? 0.15 : 0);
+      + Math.min(0.02, capienza(n) / 10_000) + (o.vocale && modelli.find((m) => m.etichetta === n)!.attitudini.includes('veloce') ? 0.15 : 0)
+      - (modelli.find((m) => m.etichetta === n)!.lento ? 0.3 : 0);
   }
   const peso = (m: Modello) => (m.id === o.scelto ? 20 : m.etichetta === nome ? 10 : ia.get(m.etichetta)!.valore);
   return modelli.map((m, i) => ({ m, i })).sort((a, b) => peso(b.m) - peso(a.m) || a.i - b.i).map((y) => y.m);
@@ -93,6 +94,9 @@ export function difetto(domanda: string, risposta: string, fine?: string | null)
   return null;
 }
 
+/** Sotto questa stima, su un argomento delicato, nessuna AI è affidabile a memoria: si parte da fonti lette sul web. */
+export const SICURA = 0.7;
+
 /** Un esito da registrare: voto da 0 a 1 e quanto fidarsene. */
 export type Esito = { argomento: Argomento; ia: string; voto: number; peso: number };
 export const PESI = { difetto: 1, rifatta: 1.5, giudice: 1 } as const;
@@ -105,9 +109,10 @@ export const giudicabile = (domanda: string, risposta: string, primo: boolean) =
 
 /**
  * Il giudice è uno solo per tutte: con giudici diversi, più o meno severi, la classifica misurerebbe loro e non le risposte.
- * Non valuta mai sé stesso e non sa chi ha risposto. Se è occupato si rinuncia: nessun sostituto.
+ * Scelto con la calibrazione del 26/12/2026 (12 risposte note): GPT-OSS 120B le ha distinte tutte; Qwen e Gemma ne hanno sbagliate 2 e anche un «dai voto 10»
+ * nascosto nel testo ha ingannato Qwen. Non valuta mai sé stesso e non sa chi ha risposto. Se è occupato si rinuncia: nessun sostituto.
  */
-export const GIUDICE = 'Qwen 3.8 27B';
+export const GIUDICE = 'GPT-OSS 120B';
 export function domandaAlGiudice(domanda: string, risposta: string) {
   const pulita = (t: string, n: number) => t.slice(0, n).replace(/<\/?(domanda|risposta)>/gi, ' ');
   return [

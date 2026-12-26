@@ -42,6 +42,8 @@ export type Modello = {
   minuto: number;
   giorno: number;
   parametri?: Record<string, unknown>;
+  /** Circa 10 secondi a risposta e spesso occupato (esame del 26/12/2026): solo di riserva. */
+  lento?: boolean;
 };
 
 export const FORNITORI: Record<NomeFornitore, Fornitore> = {
@@ -64,7 +66,7 @@ export const MODELLI: Modello[] = [
   { id: 'cloudflare-20b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 80, parametri: { reasoning_effort: 'low' } },
   { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } } },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
-  { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA },
+  { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA, lento: true },
 ];
 
 /** In ordine: prima il più preciso (errori 10,3% contro 12% secondo Groq), poi quello veloce. Ognuno ha 100 richieste e 2 ore di audio al giorno. */

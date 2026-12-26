@@ -1,7 +1,7 @@
 import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
-import { difetto, ordinaImparando, PESI, type Contesto, type Esito } from './apprendimento';
+import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -271,7 +271,9 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     }
   };
   const banca = Boolean(web && (passatoDi(ultima) || temaDi(ultima)));
-  if (web && (banca || (motori.length && vaCercato(ultima)))) {
+  // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
+  const incerta = Boolean(imp?.delicato && restanti[0] && ultima.trim().length >= 20 && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
+  if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
     riordina();
