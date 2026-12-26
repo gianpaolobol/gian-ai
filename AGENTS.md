@@ -233,3 +233,11 @@ Segnalato da Gian: la dettatura si fermava a due minuti bloccando la casella, e 
 - La chat non usa `FlatList`: smontava le risposte lunghe durante lo scorrimento. Si disegnano 20 messaggi e gli altri con un tasto. `Mio` e `Risposta` sono in `memo` e ricevono solo azioni stabili (`fare`): chi aggiunge una funzione inline a quelle righe fa tornare la scrittura lenta.
 - Nessuno spostamento automatico dopo che l'utente tocca o scorre (`lascia`).
 - Safari non corregge i salti del contenuto: `test:stress` spegne la correzione di Chrome per imitarlo. Chi tocca la chat lo esegue.
+
+## [Claude] Rettifica: tutte le repo del proprietario — 2026-12-26
+
+Decisione di Gian: Gian AI legge e scrive su tutte le sue repo, anche future.
+
+- `GITHUB_REPO_AMMESSI=tutte` ammette ogni repo il cui proprietario è quello di `CENTRALE`, mai quelle di altri. Gli ID numerici restano validi per restringere.
+- Scrive solo `GITHUB_TOKEN_REPO`, con le regole di prima: ramo nuovo, pull request e tasto Approva. Mai sul ramo principale, mai unire o cancellare.
+- `GITHUB_TOKEN_ABILITA` vede tutte le repo ma resta in sola lettura: il codice delle abilità non scrive mai.

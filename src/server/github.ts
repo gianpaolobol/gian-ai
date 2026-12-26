@@ -26,16 +26,18 @@ export const leggibile = (p: string) => !ESCLUSI.test(p) && !RISERVATI.test(p);
 /**
  * Repository ammessi, per ID numerico: il nome può cambiare, l'ID no. Elenco vuoto = nessuno.
  * Serve anche con una chiave ristretta, perché GitHub lascia sempre leggere ogni repository pubblico.
+ * La parola «tutte» al posto degli ID ammette ogni repo del proprietario, anche futura: mai quelle di altri.
  */
 export const ammessi = (env: Record<string, string | undefined> = process.env) => new Set((env.GITHUB_REPO_AMMESSI ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)));
 /** La repo pubblica di Gian AI: contiene il workflow che pubblica, e il suo proprietario è l'unico ammesso. */
 export const CENTRALE = process.env.GITHUB_REPO_CENTRALE || 'gianpaolobol/gian-ai';
 /** Sta nella descrizione delle repo create da qui: le collega da sole, senza toccare la configurazione. */
 export const MARCHIO = 'Creata con Gian AI';
-/** Il marchio vale solo sulle repo del proprietario: chiunque potrebbe scriverlo nella propria. */
+const tutte = (env: Record<string, string | undefined> = process.env) => env.GITHUB_REPO_AMMESSI?.trim().toLowerCase() === 'tutte';
+/** «tutte» e il marchio valgono solo sulle repo del proprietario: chiunque potrebbe scrivere il marchio nella propria. */
 const ammessa = (x: { id: number; description?: string | null; owner?: { login?: string } }) => ammessi().has(String(x.id))
-  || (x.owner?.login?.toLowerCase() === CENTRALE.split('/')[0].toLowerCase() && Boolean(x.description?.endsWith(MARCHIO)));
-export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && ammessi(env).size > 0;
+  || (x.owner?.login?.toLowerCase() === CENTRALE.split('/')[0].toLowerCase() && (tutte() || Boolean(x.description?.endsWith(MARCHIO))));
+export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && (tutte(env) || ammessi(env).size > 0);
 
 /** Da chiamare prima di leggere o scrivere qualunque contenuto. */
 export async function schedaAmmessa(repo: string): Promise<{ base: string; principale: string; privata: boolean }> {
