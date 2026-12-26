@@ -12,7 +12,7 @@ import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
@@ -23,6 +23,7 @@ import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { estraiPagina } from '@/pagina/formato';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
+import { SCULTURA_IGNOTA, SCULTURA_SPENTA, FOTO_DA_CHIEDERE, comandoScultura, destinoFoto, domandeSullaFoto, permesso } from '@/lib/scultura-comando';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
@@ -148,15 +149,19 @@ export default function Chat() {
       // Con un file allegato non si legge GitHub: sono due lavori diversi e la scheda occupa lo stesso spazio.
       const base = baseDi(cronologia, cronologia.length - 1);
       const letto = account?.github && !base ? await consultaGithub(cronologia, fonte, c.signal) : null;
-      const immagine = base?.allegato.tipo === 'immagine' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
+      const domanda = leggiAllegato(cronologia.at(-1)?.testo ?? '').testo, sulla = domandeSullaFoto(cronologia.filter((m) => m.ruolo === 'user').map((m) => m.testo));
+      // Vale anche quando si rifà una risposta: una richiesta di modello 3D non porta mai la foto alle AI della chat.
+      if (base && comandoScultura(domanda, base.allegato)) throw new Error('La foto va solo al motore 3D: usa il riquadro qui sopra.');
+      const guarda = sulla ? permesse.current.get(sulla.foto.id) : undefined;
+      const immagine = base?.allegato.tipo === 'immagine' && sulla && destinoFoto(sulla.foto, sulla.domande, guarda) === 'libera' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
-        fonti: letto?.lettura.fonti, immagine, memoria: preferenze.memoria, rifai: Boolean(sostituisce), precedente: sostituisce?.modello ?? undefined,
+        fonti: letto?.lettura.fonti, immagine, guarda, memoria: preferenze.memoria, rifai: Boolean(sostituisce), precedente: sostituisce?.modello ?? undefined,
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi, fresca: true });
+      const risposta = voce({ ruolo: 'assistant', testo: r.testo, prova: r.prova, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi, fresca: true });
       if (c.signal.aborted) throw new Error('interrotta');
       porta('domanda');
       setMessaggi([...cronologia, risposta]);
@@ -194,6 +199,13 @@ export default function Chat() {
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
+    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+  };
+
+  /** Un oggetto 3D intero dalla foto: la struttura prepara il riquadro, la foto parte solo con il tasto. */
+  const modella = async (testo: string, cronologia: Voce[], conversazione: string | null) => {
+    const esito = voce({ ruolo: 'assistant', testo, modello: 'Gian AI' });
+    porta('domanda'); setMessaggi([...cronologia, esito]); setAttesa(false);
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
@@ -251,6 +263,12 @@ export default function Chat() {
     setInLettura((c) => (c === m.chiave ? '' : c));
   };
 
+  /** Foto che l'utente ha detto con il tasto di far leggere a un'AI. Solo finché l'app è aperta: riaprendo si chiede di nuovo. */
+  const permesse = useRef(new Map<string, string>());
+  const mostraFoto = () => {
+    const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
+    if (sulla && !attesa) { permesse.current.set(sulla.foto.id, permesso(sulla.foto, sulla.domande)); rifai(preferenze.modello); }
+  };
   const inviando = useRef(false);
   const invia = async (contenuto = bozza) => {
     const testo = contenuto.trim() || (allegato ? (allegato.tipo === 'pagina' ? 'Guarda questa pagina e dimmi cosa contiene.' : 'Guarda questo file e dimmi cosa contiene.') : '');
@@ -273,7 +291,12 @@ export default function Chat() {
     if (mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
     const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
-    if (ordine) await ricorda(ordine, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
+    // Se non si sa ancora se il motore c'è, si chiede: intanto la foto non va a nessuna AI al posto suo.
+    const pronto = comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null), conto = pronto && !account ? await leggiAccount().catch(() => null) : account;
+    if (mio !== turno.current) return;
+    if (pronto && !conto?.scultura) { await modella(conto ? SCULTURA_SPENTA : SCULTURA_IGNOTA, cronologia, id); return; }
+    const scultura = pronto;
+    if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
   };
 
   const scegli = async () => {
@@ -318,12 +341,12 @@ export default function Chat() {
   // Le azioni restano le stesse a ogni disegno: così scrivere nella casella non ridisegna le risposte già lette.
   const ora = useRef({} as Azioni);
   ora.current = {
-    approva, esegui, invia, copia, ascolta, rifai: () => setPannello('rifai'),
+    approva, esegui, invia, copia, ascolta, rifai: () => setPannello('rifai'), mostraFoto,
     tolto: (chiave, r) => setMessaggi((m) => m.map((x) => (x.chiave === chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x))),
   };
   const fare = useMemo<Azioni>(() => ({
     approva: (...a) => ora.current.approva(...a), esegui: (...a) => ora.current.esegui(...a), invia: (t) => ora.current.invia(t), copia: (v) => ora.current.copia(v),
-    ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), tolto: (...a) => ora.current.tolto(...a),
+    ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), mostraFoto: () => ora.current.mostraFoto(), tolto: (...a) => ora.current.tolto(...a),
   }), []);
 
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
@@ -495,7 +518,7 @@ export default function Chat() {
 
 type Azioni = {
   approva: (repo: string, titolo: string, m: Modifica[]) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
-  invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; tolto: (chiave: string, r: RicordoProposto) => void;
+  invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; mostraFoto: () => void; tolto: (chiave: string, r: RicordoProposto) => void;
 };
 const Mio = memo(function Mio({ voce: v }: { voce: Voce }) {
   const { testo, allegato } = leggiAllegato(v.testo);
@@ -520,6 +543,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
       ) : null}
       {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} /> : null}
       {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? fare.esegui : undefined} /> : null}
+      {attiva && v.testo === FOTO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Fai leggere la foto a un’AI" variante="linea" onPress={fare.mostraFoto} /></View> : null}
       {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
       {v.ricordi?.length ? <RicordiProposti ricordi={v.ricordi} onFatto={(r) => fare.tolto(v.chiave, r)} /> : null}
       <View style={s.azioni}>

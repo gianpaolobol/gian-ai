@@ -7,4 +7,5 @@ export const ritrovaAllegato = async (_id: string): Promise<Conservato | null> =
 export const scegliFile = async (): Promise<File | null> => null;
 export const pixel = async (_d: Uint8Array, _l: number): Promise<Pixel> => { throw new Error('non disponibile'); };
 export const perAI = async (_id: string): Promise<string | null> => null;
+export const perScultura = async (_id: string): Promise<string | null> => null;
 export const allega = async (_f: File): Promise<Allegato> => { throw new Error('Gli allegati si usano dal sito di Gian AI.'); };

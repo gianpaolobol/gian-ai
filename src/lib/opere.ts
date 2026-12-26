@@ -1,11 +1,12 @@
 /** Formato con cui qualunque AI consegna un'opera. L'AI scrive solo testo: file, immagini e solidi li costruisce la struttura. */
+/** `scultura` è un oggetto intero da una foto: lo scrive solo la struttura, mai un'AI. */
 /** `disegno` nasce da zero; `ritocco` cambia il DWG, DXF o SVG allegato e lascia intatto tutto il resto. */
-export type TipoOpera = 'documento' | 'foglio' | 'solido' | 'immagine' | 'disegno' | 'ritocco' | 'pagina';
+export type TipoOpera = 'documento' | 'foglio' | 'solido' | 'immagine' | 'disegno' | 'ritocco' | 'pagina' | 'scultura';
 export type Forma = 'quadrata' | 'orizzontale' | 'verticale';
 export type Opera = { tipo: TipoOpera; titolo: string; corpo: string; forma: Forma; incompleta: boolean };
 
-const BLOCCO = /(?:^```\w*[ \t]*\n)?^[ \t]*<<<(DOCUMENTO|FOGLIO|SOLIDO|IMMAGINE|DISEGNO|RITOCCO|PAGINA)\b[ \t]*(.*?)[ \t]*(?:>>>)?[ \t]*\n([\s\S]*?)(?:^[ \t]*<<<FINE\b[^\n]*(?:\n```[ \t]*$)?|(?![\s\S]))/gm;
-const NOMI: Record<TipoOpera, string> = { documento: 'Documento', foglio: 'Foglio', solido: 'Modello 3D', immagine: 'Immagine', disegno: 'Disegno', ritocco: 'Disegno modificato', pagina: 'Pagina web' };
+const BLOCCO = /(?:^```\w*[ \t]*\n)?^[ \t]*<<<(DOCUMENTO|FOGLIO|SOLIDO|IMMAGINE|DISEGNO|RITOCCO|PAGINA|SCULTURA)\b[ \t]*(.*?)[ \t]*(?:>>>)?[ \t]*\n([\s\S]*?)(?:^[ \t]*<<<FINE\b[^\n]*(?:\n```[ \t]*$)?|(?![\s\S]))/gm;
+const NOMI: Record<TipoOpera, string> = { documento: 'Documento', foglio: 'Foglio', solido: 'Modello 3D', immagine: 'Immagine', disegno: 'Disegno', ritocco: 'Disegno modificato', pagina: 'Pagina web', scultura: 'Modello 3D' };
 
 export function leggiOpere(testo: string): { testo: string; opere: Opera[] } {
   const opere: Opera[] = [];

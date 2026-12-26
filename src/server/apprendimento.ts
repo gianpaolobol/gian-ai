@@ -99,7 +99,7 @@ export const SICURA = 0.7;
 
 /** Un esito da registrare: voto da 0 a 1 e quanto fidarsene. */
 export type Esito = { argomento: Argomento; ia: string; voto: number; peso: number };
-export const PESI = { difetto: 1, rifatta: 1.5, giudice: 1 } as const;
+export const PESI = { difetto: 1, rifatta: 1.5, giudice: 1, riserva: 0.5 } as const;
 
 /** Si giudica di più dove si sa di meno, fino a scendere a una risposta su dieci. */
 export const quantoGiudicare = (peso: number) => Math.min(1, Math.max(0.1, 1 - peso / 25));
@@ -141,19 +141,19 @@ async function firma(segreto: string, testo: string): Promise<string> {
   return b64(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(testo)));
 }
 const DURATA = 600_000;
-export async function contrassegna(segreto: string, x: { ia: string; argomento: Argomento; domanda: string; risposta: string }, adesso = Date.now()): Promise<string> {
-  const corpo = b64(new TextEncoder().encode(JSON.stringify([x.ia, x.argomento, adesso + DURATA, crypto.randomUUID()])));
-  return `${corpo}.${await firma(segreto, `${corpo}\0${x.domanda}\0${x.risposta}`)}`;
+export async function contrassegna(segreto: string, x: { /** Vale solo per chi l'ha ricevuta. */ utente: string; /** Il contenuto era riservato: chi giudica si ricontrolla al momento dell'invio. */ chiuso?: boolean; ia: string; argomento: Argomento; domanda: string; risposta: string; /** Voti già dati prima di consegnare: basta registrarli. */ esiti?: Esito[]; /** Se c'è, può valutarla solo questo fornitore: ha già ricevuto quei testi. */ presso?: string }, adesso = Date.now()): Promise<string> {
+  const corpo = b64(new TextEncoder().encode(JSON.stringify([x.ia, x.argomento, adesso + DURATA, crypto.randomUUID(), x.esiti ?? [], x.presso ?? '', x.chiuso !== false])));
+  return `${corpo}.${await firma(segreto, `${corpo}\0${x.utente}\0${x.domanda}\0${x.risposta}`)}`;
 }
-export async function verifica(segreto: string, segno: string, domanda: string, risposta: string, adesso = Date.now()): Promise<{ ia: string; argomento: Argomento; impronta: string } | null> {
+export async function verifica(segreto: string, segno: string, utente: string, domanda: string, risposta: string, adesso = Date.now()): Promise<{ ia: string; argomento: Argomento; impronta: string; esiti: Esito[]; presso: string; chiuso: boolean } | null> {
   const [corpo, f, resto] = segno.split('.');
   if (!corpo || !f || resto !== undefined) return null;
-  const attesa = await firma(segreto, `${corpo}\0${domanda}\0${risposta}`);
+  const attesa = await firma(segreto, `${corpo}\0${utente}\0${domanda}\0${risposta}`);
   let diverso = attesa.length ^ f.length;
   for (let i = 0; i < attesa.length; i++) diverso |= attesa.charCodeAt(i) ^ (f.charCodeAt(i) || 0);
   if (diverso) return null;
   try {
-    const [ia, argomento, scade] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(corpo.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
-    return typeof ia === 'string' && argomento in ARGOMENTI && scade > adesso ? { ia, argomento, impronta: f } : null;
+    const [ia, argomento, scade, , esiti, presso, chiuso] = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(corpo.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+    return typeof ia === 'string' && argomento in ARGOMENTI && scade > adesso ? { ia, argomento, impronta: f, esiti: Array.isArray(esiti) ? esiti : [], presso: typeof presso === 'string' ? presso : '', chiuso: chiuso !== false } : null;
   } catch { return null; }
 }

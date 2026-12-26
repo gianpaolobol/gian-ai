@@ -51,7 +51,7 @@ describe('nel percorso della chat', () => {
   const vai = async (testo: string, mappa: [RegExp, unknown][]) => {
     const f = finto([...mappa, [/groq.*chat/, { choices: [{ message: { content: 'Ecco cosa ho trovato.' } }] }]]); let rpc = 0;
     const quote: Quote = { prenota: async (c) => { rpc++; return c[0]?.id ?? null; }, pausa: async () => {} };
-    const ricerca = { prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
+    const ricerca = { ambito: 'u', prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consensoDati: false, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
     expect(rpc + f.mock.calls.length).toBeLessThanOrEqual(6);

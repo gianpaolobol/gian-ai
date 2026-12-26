@@ -17,6 +17,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
+- Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
 
 ## Componenti condivisi
@@ -27,6 +28,8 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-26 [Claude] Candidato PR 31, corretto dopo la revisione indipendente di ChatGPT (GA31-1, 2, 3): elenco dei destinatari, prova su tutta la conversazione, ricerca solo su richiesta nelle chat riservate, tasto per far leggere una foto in dubbio, pulizia completa delle immagini, lavori 3D prenotati una volta. Migrazioni 0007 e 0008 scritte e provate in locale, non eseguite su Supabase. Provato con servizi finti. Da riesaminare da un'altra AI.
+- 2026-12-26 [Claude] Contratto scritto fra app e motore 3D e percorso intero provato contro il motore avviato davvero, con scheda video finta. Trovato e corretto nel motore: due modelli insieme, il secondo risultava perso.
 - 2026-12-24 [Codex] Passaggio di consegne: HANDOFF.md, docs/ARCHITECTURE.md, docs/VOICE.md.
 - 2026-12-24 [Claude] Prima versione dell'app, dell'orchestratore, dello schema Supabase e del servizio vocale. Provata con fornitori simulati, non ancora con quelli reali.
 - 2026-12-24 [Claude] Corretti i rilievi B1-B3 di ChatGPT: barriera unica dei costi, verifica con scadenza, nessuna anteprima, privacy della voce. Rispettato il limite di 10 richieste esterne di EAS Hosting. Collegati Expo e GitHub.
@@ -95,3 +98,10 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-26 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 26, che contiene 24 e 25, senza un'altra revisione. Vale solo per queste PR. Pubblicata `main` (c632b7b): pagina di accesso aperta e `/api/abilita` risponde «Accedi» a chi non è entrato. Non ancora provati online: aggiornamento delle abilità, creazione di una repo, pubblicazione di un sito, dettatura lunga, iPhone.
 - 2026-12-26 [Claude] Ripubblicata `main` (f056308) con la chiave GitHub nuova. Prima prova di Gian su iPhone: la richiesta di creare una repo non veniva riconosciuta e un'AI prometteva un tasto. Corretto il riconoscimento e le istruzioni alle AI; provato con servizi finti, non ancora pubblicato né provato online.
 - 2026-12-26 [Claude] Compilare i siti, chiesto da Gian: segnalibro per Safari e Chrome che legge la pagina aperta e la compila, proposta campo per campo in chat, tasti per copiare e aprire il browser. Provato con siti finti, 1.050 moduli a caso e siti ostili: nessun invio, nessun campo riservato toccato. Non provato su un iPhone vero né con siti veri; alcuni potrebbero bloccare il segnalibro. Non pubblicato. Revisione indipendente non fatta.
+- 2026-12-26 [Claude] Rilettura prima della consegna, chiesta da Gian: l'orchestratore controlla da sé se la risposta risponde davvero ed è completa, la fa rileggere a un'altra AI e, se non basta, rifare sapendo cosa manca. Ogni rilettura insegna quale AI è migliore per quell'argomento, ora anche per GPT-OSS 120B. In simulazione, dopo oltre 1.200 domande, sceglie una delle AI migliori nel 64% dei casi invece del 46%. Provata con AI finte: la calibrazione dei rilettori con quelle vere (`Esame delle AI`) è pronta ma non eseguita. Non revisionata né pubblicata.
+- 2026-12-26 [Claude] PR 30 corretta dopo la revisione di ChatGPT e un riesame: un rifiuto non viene più fatto rifare, il parere di chi rilegge è un elenco chiuso, le chat riservate restano presso il fornitore che ha già risposto, tolti dodici falsi allarmi. Il nuovo codice va riesaminato da un'altra AI.
+- 2026-12-26 [Claude] PR 30, piano di ChatGPT GA30-01…07: riservatezza decisa dal server con prove firmate, regola unica dei destinatari, contenuto minimo a chi rilegge, proposte di ricordi sempre a parte, voti separati dalla disponibilità. Migrazione `0007_provenienza.sql` scritta e provata in locale, non eseguita su Supabase. Da riesaminare da un'altra AI.
+- 2026-12-26 [Claude] PR 28 pubblicata (f1355c1): frasi per creare una repo e pagine web dal browser. Non ancora provata da Gian su iPhone.
+- 2026-12-26 [Claude] Collegamento a un motore 3D da foto su Hugging Face, chiesto da Gian: riquadro con altezza e dettaglio, consenso con il tasto, ripresa dopo la chiusura, 3MF e STL. Implementato e provato con uno Space simulato, spento finché il motore non esiste. Corretta una prova di carico che scambiava il testo nella casella per una risposta. Revisione indipendente non fatta.
+- 2026-12-26 [Claude] PR 29 corretta dopo la revisione di ChatGPT: Space verificato come privato e di Gian, scheda video attuale obbligatoria, limite reale ai file ritirati, nessuna foto a un'altra AI mentre l'account si carica. Meta ha accettato l'accesso a DINOv3. Il nuovo codice va riesaminato da un'altra AI.
+- 2026-12-26 [Claude] PR 29, piano di ChatGPT GA29-01…05: nessun inoltro della foto alle AI della chat, indirizzo dello Space obbligatorio, biglietto firmato per esito e file, dati nascosti tolti anche dal server, ripresa sicura dei lavori. Provata con motore finto, mai su Hugging Face. Da riesaminare da un'altra AI.

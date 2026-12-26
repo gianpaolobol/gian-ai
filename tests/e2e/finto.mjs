@@ -6,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -62,6 +62,8 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
+    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) return dai(v === a.p_impronta ? 'gia' : 'diverso'); if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = a.p_impronta; stato.uso += a.p_secondi; return dai('nuovo'); }
+    if (p.endsWith('annulla_scultura')) { if (stato.sculture[a.p_codice]) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } return dai(null, 204); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
     if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
     if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }
@@ -92,6 +94,25 @@ export const server = createServer(async (req, res) => {
   if (p.endsWith('/dispatches')) { stato.github.push(['POST', p, j()]); return dai(null, 204); }
   if (p.endsWith('/workflows/pubblica-app.yml/runs')) return dai({ workflow_runs: stato.github.filter(([, v]) => v.endsWith('/dispatches')).map(([, , c]) => ({ display_title: `Pubblica ${c.inputs.repo} · ${c.inputs.segno}`, status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' })) });
   { const mia = stato.create.find((r) => p === `/repos/${r.full_name}`); if (mia) return dai(mia); }
+  if (p.startsWith('/api/whoami') || p.startsWith('/api/spaces/') || p.startsWith('/gradio_api/')) {
+    if (req.headers.authorization !== 'Bearer chiave-hf-prova') return dai({}, 401);
+    const h = stato.hf, m = /^\/gradio_api\/call\/(\w+)(?:\/(ev-\d+))?$/.exec(p);
+    if (p === '/api/whoami-v2') return dai(h.conto);
+    if (p === '/api/spaces/prova/officina-3d') return dai({ id: 'prova/officina-3d', private: true, host: 'https://prova-officina-3d.hf.space' });
+    if (p === '/api/spaces/prova/officina-3d/runtime') return dai({ stage: h.sonno ? 'SLEEPING' : 'RUNNING', hardware: { current: h.sonno ? null : 'zero-a10g', requested: 'zero-a10g' } });
+    if (p === '/gradio_api/info') { h.sonno = false; return dai({}); }
+    if (m && req.method === 'POST') {
+      const [codice, foto, opzioni] = j().data, id = `ev-${10000000 + ++contatore}`;
+      if (m[1] === 'avvia') { h.foto.push(foto.slice(0, 23)); h.lavori[codice] ??= { opzioni, da: Date.now() }; }
+      h.eventi[id] = [m[1], codice]; return dai({ event_id: id });
+    }
+    if (m) {
+      const [, codice] = h.eventi[m[2]], l = h.lavori[codice], fatto = l && Date.now() - l.da > h.dura;
+      const v = m[1] === 'file' ? { path: `/tmp/officina-x/${codice}.maglia` } : !l ? { stato: 'sconosciuto', secondi: 0 } : l.opzioni.seme === 3 ? { stato: 'quota', messaggio: 'i minuti gratuiti di scheda video di oggi sono finiti' } : fatto ? { stato: 'pronto', rapporto: { dimensioni: [40, 30, 60], volume: 72000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 20 } } } : { stato: 'lavoro', secondi: 1 };
+      res.writeHead(200, { 'content-type': 'text/event-stream' }); return res.end(`event: complete\ndata: ${JSON.stringify([v])}\n\n`);
+    }
+    if (p.startsWith('/gradio_api/file=/tmp/officina-x/')) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64')); }
+  }
   if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
   if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/prova/penna-viva/pull/12' } : {}, 201); }
   if (p === '/repos/prova/penna-viva') return dai({ id: 900000007, private: true, default_branch: 'main' });
@@ -113,6 +134,8 @@ export const server = createServer(async (req, res) => {
       await new Promise((r) => setTimeout(r, 600));
       return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
     }
+    if (c.messages[0].content.startsWith('Controlli la risposta')) { stato.riletture.push(c.messages[1].content); const scarsa = c.messages[1].content.includes('Risposta scarsa'); return dai({ choices: [{ message: { content: JSON.stringify({ voto: scarsa ? 2 : 8, difetto: scarsa ? 'generica' : 'nessuno', argomento: 'scrittura' }) } }] }); }
+    if (String(c.messages.at(-1).content).startsWith('Quanto dura una bobina')) { stato.chiamate.push(c.model); return dai({ choices: [{ message: { content: c.messages[0].content.includes('troppo generica') ? 'Una bobina da 1 kg dura circa 330 metri.' : 'Risposta scarsa.' } }] }); }
     if (c.messages[0].content.startsWith('Valuti con severità')) { stato.giudizi.push(c.messages[1].content); return dai({ choices: [{ message: { content: '{"voto": 8, "argomento": "scrittura"}' } }] }); }
     stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));

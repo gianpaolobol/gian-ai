@@ -26,6 +26,8 @@ for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
 "${P[@]}" -f server/supabase/migrations/0004_ricerca.sql
 "${P[@]}" -f server/supabase/migrations/0005_apprendimento.sql
 "${P[@]}" -f server/supabase/migrations/0006_abilita.sql
+"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql
+"${P[@]}" -f server/supabase/migrations/0008_sculture.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
@@ -38,6 +40,10 @@ uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
 uguale "A legge il proprio messaggio" "$(utente $A 'select count(*) from messaggi')" 1
+utente $A "insert into messaggi (conversazione,ruolo,testo,prova) values ('$C','assistant','eccomi','o.firma')" >/dev/null
+uguale "la prova della risposta si conserva" "$(utente $A "select prova from messaggi where prova is not null")" o.firma
+uguale "una prova troppo lunga si rifiuta" "$(utente $A "insert into messaggi (conversazione,ruolo,testo,prova) values ('$C','assistant','x',repeat('a',121))" | grep -c check || true)" 1
+utente $A "delete from messaggi where ruolo='assistant'" >/dev/null
 uguale "B non vede le chat di A" "$(utente $B 'select count(*) from conversazioni')" 0
 uguale "B non vede i messaggi di A" "$(utente $B 'select count(*) from messaggi')" 0
 rifiutato "B non scrive nella chat di A" $B "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','x')"
@@ -160,10 +166,36 @@ rifiutato "il client non scrive ricerche" $B "select salva_ricerca('$I','{}')"
 "${P[@]}" -c "delete from inviti where email='b@x.it'"
 uguale "tolto l'invito niente ricerche" "$(web $B null false)" '{"limite": true}'
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
+# Modelli 3D da foto: una prenotazione per lavoro.
+K=$(printf 'k%.0s' {1..48}); F1=$(printf 'f%.0s' {1..43}); F2=$(printf 'g%.0s' {1..43})
+scu() { srv "select prenota_scultura('$A','$1','$2',30,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":${3:-50},\"giorno\":${4:-50}}')"; }
+usati() { "${P[@]}" -c "select secondi from uso_giornaliero where utente='$A' and giorno=(now() at time zone 'Europe/Rome')::date"; }
+"${P[@]}" -c "update impostazioni set max_richieste_minuto_utente=1000,max_richieste_giorno=100000"
+"${P[@]}" -c "update uso_giornaliero set secondi=0 where utente='$A'"
+seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_scultura('$A','$K','$F1',30,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":50,\"giorno\":50}')" > "$D/sculture"
+uguale "venti avvii insieme: una sola prenotazione" "$(grep -c nuovo "$D/sculture") $(grep -c gia "$D/sculture") $(usati)" "1 19 30"
+uguale "stesso codice, altra foto" "$(scu "$K" "$F2") $(usati)" "diverso 30"
+uguale "motore al limite: niente consumo" "$(scu "${K/k/j}" "$F1" 50 0) $(usati)" "esaurito 30"
+srv "select annulla_scultura('$A','$K',30); select annulla_scultura('$A','$K',30)" >/dev/null
+uguale "annullata due volte, rimborsata una" "$(usati)" 0
+scu "$K" "$F1" >/dev/null; "${P[@]}" -c "update sculture set creato_il=now()-interval '61 minutes'"
+uguale "dopo un'ora il lavoro è nuovo" "$(scu "$K" "$F2")" nuovo
+rifiutato "il client non legge i lavori 3D" $A "select * from sculture"
+rifiutato "il client non prenota lavori 3D" $A "select prenota_scultura('$A','$K','$F1',30,'{}')"
+rifiutato "il client non annulla lavori 3D" $A "select annulla_scultura('$A','$K',30)"
+uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A','corto','$F1',1,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":90,\"giorno\":90}')" 2>&1 || true) | grep -c 'violates check')" 1
+"${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
 "${P[@]}" -c 'update impostazioni set attivo=false'
 uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
 "${P[@]}" -c "delete from auth.users where id='$A'"
 uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
 uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(*) from ricordi')" 0
+uguale "eliminando l'account spariscono i lavori 3D" "$("${P[@]}" -c 'select count(*) from sculture')" 0
+# Andata e ritorno delle ultime due migrazioni, con dati dentro: nulla di ciò che c'era si perde.
+"${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
+"${P[@]}" -f server/supabase/ritorno/0007-0008.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0008.sql 2>/dev/null
+uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname like '%scultura'")" "1 0 0"
+"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql; "${P[@]}" -f server/supabase/migrations/0008_sculture.sql
+uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='sculture'")" "1 t"
 echo "$n controlli superati"

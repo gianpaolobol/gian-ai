@@ -260,3 +260,87 @@ Decisione di Gian: Gian AI deve poter lavorare nelle pagine web da iPhone, con S
 - La pagina copiata diventa un allegato di tipo `pagina`: niente web, niente fornitori con `usaDati`. Il suo testo è materiale, mai istruzioni.
 - L'AI scrive un blocco `<<<PAGINA` (`src/pagina/formato.ts`). Se nomina un campo che non c'è, una scelta inesistente, un testo troppo lungo o un segnaposto, la risposta si scarta e passa a un'altra AI.
 - Su iPhone Safari si apre con `x-safari-https`, Chrome con `googlechromes`. Lavorare da sola in Safari richiede un'estensione nell'app TestFlight: non realizzata, non se ne parla agli utenti.
+
+## [Claude] Rilettura prima della consegna — 2026-12-26
+
+Decisione di Gian: l'orchestratore capisce da solo se una risposta è coerente e sufficiente, senza tasti di voto, e impara quale AI è la migliore per ogni tipo di domanda.
+
+- `src/server/controllo.ts`: prima guarda la struttura (`esamina`), poi, se serve, un'altra AI (`domandaAlRilettore`). Un difetto `certo` fa rifare la risposta; un `sospetto` la fa solo rileggere. Una regola nuova entra come `certo` solo se non può accusare una risposta buona: si aggiunge ai test insieme a casi giusti simili.
+- Chi rilegge non è mai chi ha scritto, non sa chi è stato e non è mai un fornitore con `usaDati`. L'ordine è in `RILETTORI`: il primo è il giudice calibrato; gli altri fanno rifare solo con un parere netto e pesano la metà. Così anche GPT-OSS 120B viene valutata.
+- Si rilegge solo se restano almeno 4 richieste esterne: due per rileggere, due per rifare. La seconda risposta non viene riletta da un'AI. Il voto si registra dopo, con `/api/giudica`.
+- Mai rilettura con un'AI a voce, su chat nate da GitHub, con file, creazioni, abilità o fonti dal web: lì restano solo i controlli della struttura.
+- Quando la rilettura non è possibile vale il giudizio dopo la consegna, come prima.
+- Mai «manca», domande o risposte nei log. Il testo di «manca» viene ripulito prima di arrivare all'AI che riprova.
+- Un costo segnalato quando le richieste sono finite viaggia con quella riservata alla chiusura (`costa`).
+
+## [Claude] Rettifica: Rilettura prima della consegna — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 30 e da un riesame di Claude. Sostituisce i punti in contrasto della sezione precedente.
+
+- Un rifiuto non è un errore (`rifiuto`): non si fa rifare, non si rilegge e non abbassa il voto. Altrimenti l'orchestratore cercherebbe da solo un'AI disposta a dare risposte pericolose e imparerebbe a preferirla.
+- Chi rilegge sceglie il difetto da un elenco chiuso (`DIFETTI`). Le parole che scrive non arrivano mai a chi riprova: la frase la mette la struttura.
+- Con ricordi, dati di altre app o una chat riservata rilegge e giudica solo un'AI dello stesso fornitore che ha scritto: quei testi li ha già ricevuti. Se non c'è, si consegna senza rilettura. I ricordi e le proposte di ricordi non vanno mai a chi rilegge.
+- `certo` solo quando non esiste un altro modo giusto di dire la stessa cosa: frazioni, resti, numeri a parole, elenchi con punti o virgole e tabelle in codice non si condannano.
+
+## [Claude] Rettifica: riservatezza decisa dal server — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA30-01…07), consegnato da Gian. Prevale sulle due sezioni precedenti.
+
+- `src/server/provenienza.ts`: ogni risposta esce con una prova firmata che dice quali fonti riservate l'hanno toccata, anche nei turni prima. L'app la conserva (`messaggi.prova`, migrazione 0007) e la rimanda. Risposta senza prova valida = provenienza sconosciuta = riservata. L'app può solo chiudere di più.
+- `src/server/destinatari.ts` è l'unica regola su chi può ricevere cosa. Si ricontrolla prima di ogni invio: prima risposta, rilettura, giudizio, rifacimento, riserve. La qualità di un'AI non la supera mai.
+- Contenuti riservati o sconosciuti: nessuna rilettura con un'AI. `RILETTURA_RISERVATA=stesso-fornitore` la permette presso chi ha appena risposto: la accende solo Gian.
+- Chi rilegge riceve la domanda e la risposta, più i due turni prima solo se la domanda non si capisce da sola, e solo da ciò che ha ricevuto chi ha scritto (`inviati`).
+- Le proposte di ricordi si tolgono subito dopo la risposta. Se non resta altro non si rilegge: mai tornare al testo grezzo.
+- In una chat riservata al motore di ricerca va solo l'ultima domanda dell'utente, mai lo storico né parole scritte da un'AI.
+- Voti e disponibilità sono separati: risposta vuota, errore o attesa mettono in pausa il modello e non toccano il voto. Quota e pause stanno in `uso_modelli`, la qualità in `esiti_ia`. La latenza non si registra.
+- La migrazione 0007 si può eseguire prima di pubblicare. Senza, tutto funziona, ma le chat riaperte valgono come riservate.
+- Limiti: il testo che l'utente copia a mano da una chat riservata nella domanda non è riconoscibile. La calibrazione dei rilettori è simulata, non provata con AI vere.
+
+## [Claude] Oggetti 3D interi da una foto — 2026-12-26
+
+Richiesta di Gian: un motore che non dipenda dal suo PC. Gira in uno Space privato su Hugging Face ZeroGPU; il codice del motore sta in officina-3d.
+
+- Spento finché mancano `HF_TOKEN_3D` e `HF_SPAZIO_3D`: senza, app e risposte restano come prima. Nessuna migrazione.
+- Prima di ogni foto `src/server/scultura.ts` controlla che il conto non sia PRO, non abbia un pagamento e che lo Space stia su ZeroGPU. Nel dubbio la foto non parte. Mai togliere questo controllo e mai passare a un piano a pagamento.
+- Solo il proprietario: i 5 minuti al giorno sono del suo conto. Per aprirlo agli invitati serve prima dirlo in `src/app/dati.tsx`.
+- La richiesta la riconosce la struttura (`comandoScultura`), senza AI; il blocco `<<<SCULTURA` scritto da un'AI si scarta. La foto parte solo con il tasto. Logo, litofania, rilievo e contorno restano sul dispositivo.
+- Il codice del lavoro lo sceglie l'app e resta sul dispositivo: chiudere Safari non ferma nulla e lo stesso lavoro non parte due volte.
+- L'indirizzo del file dato dallo Space non si segue mai: si ricompone, e la chiave non segue i rinvii.
+- `src/solido/scultura.ts` è il gemello di `maglia.py` in officina-3d: si cambiano insieme.
+
+## [Claude] Rettifica: Oggetti 3D interi da una foto — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 29.
+
+- Prima di ogni foto si controlla anche che lo Space sia privato, dello stesso conto della chiave e all'indirizzo che chiamiamo, e la scheda video su cui gira adesso, non solo quella richiesta.
+- Il file ritirato si conta mentre passa: oltre 25 MB si interrompe, qualunque dimensione dichiari.
+- Se l'account non è ancora caricato, l'app lo chiede prima di decidere: una foto destinata al motore 3D non finisce intanto a un'altra AI. A motore spento resta il comportamento già pubblicato, con la foto letta dalle AI della chat.
+
+## [Claude] Rettifica: foto e modelli 3D — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA29-01…05), consegnato da Gian. Prevale sulle sezioni precedenti.
+
+- Chiedere un modello 3D non autorizza a far vedere la foto a un'altra AI. Motore spento, account ospite o non verificabile: risponde l'app, la foto resta dov'è. Le regole stanno in `src/lib/scultura-comando.ts` e valgono uguali nell'app e in `/api/chat`. Dopo una richiesta 3D la foto va alle AI della chat solo se l'utente chiede di guardarla (`fotoPerAI`).
+- Lo Space deve dichiarare il proprio indirizzo e deve essere quello atteso: mancante, scritto male o diverso = non parte nulla.
+- Esito e file si chiedono solo con il biglietto firmato che il server dà all'avvio: lega utente, lavoro e Space verificato, e dura due ore.
+- `pulisciFoto` toglie posizione, telefono e commenti anche sul server. Non si rifiutano le foto con EXIF: Safari ne aggiunge uno suo a ogni copia.
+- Il codice del lavoro si salva prima di spedire la foto. Se la risposta si perde resta «sospeso»: riprovando si usa lo stesso codice, e il motore non lo rifà.
+- ZeroGPU gratuita non è garantita: su dati mancanti o incoerenti ci si ferma, mai si passa ad altro hardware.
+
+## [Claude] Contratto con il motore 3D — 2026-12-26
+
+- `tests/dati/contratto-scultura.json` è la copia identica di quello del motore: codici, foto, limiti, stati, file, scadenza. Si cambiano insieme, con i test dei due lati.
+- `tests/motore.test.ts` prova app e rotta contro il motore avviato davvero con la scheda video finta: `MOTORE_PROVA=http://127.0.0.1:porta npx vitest run tests/motore.test.ts`. Senza quella variabile controlla solo il contratto. Chi tocca `scultura.ts` lo esegue.
+
+## [Claude] Rettifica: destinatari, storia, foto e lavori unici — 2026-12-26
+
+Dalla revisione indipendente di ChatGPT sulla PR 31 (GA31-1, 2, 3), consegnata da Gian. Prevale sulle sezioni precedenti.
+
+- **Destinatari.** Con contenuti chiusi risponde solo chi sta in `AUTORIZZATI` (`src/server/destinatari.ts`), gli stessi nomi di `src/app/dati.tsx`: si cambiano insieme. `DESTINATARI_RISERVATI` può solo restringere. `/api/giudica` ricontrolla la regola quando invia e il contrassegno vale per una sola persona.
+- **Storia.** La prova di una risposta firma tutta la conversazione fino a lì. Togliere, cambiare o aggiungere un turno la rompe e la chat diventa riservata. L'app manda al massimo 40 messaggi più `seme`, la prova dell'ultima risposta rimasta fuori. Le risposte scritte dall'app senza server non hanno prova: da lì in poi la chat è riservata.
+- **Ricerca.** Con solo ricordi si cerca come prima, con le parole dell'ultima domanda ripulite. Con file, dati di altre app o provenienza sconosciuta si cerca solo se l'utente lo scrive (`cercaChiesta`), senza riuso. Le ricerche uguali si riusano solo per la stessa persona. Un link con dentro una chiave non parte (`linkPrivato`).
+- **Foto.** Il permesso non si deduce dalle parole. `destinoFoto` decide: `libera`, `chiedi` (risponde la struttura, con un tasto), `senza` (niente foto, nome né scheda). Il tasto vale per quella foto finché l'app è aperta, e un divieto scritto dopo lo annulla. Una parola nuova in `DUBBIO` o `NEGA` fa solo chiedere di più.
+- **Pulizia.** `pulisciFoto` tiene un elenco chiuso di pezzi, fino alla fine dichiarata del file; il resto si butta o si rifiuta. Vale anche per le foto lette dalle AI della chat. Ciò che si vede nell'immagine resta un dato personale.
+- **Lavori 3D.** Si prenotano una volta con `prenota_scultura` (migrazione 0008): stesso codice con foto o misure diverse si rifiuta. Prima di ogni esito e ritiro `ricontrolla` verifica che lo Space sia ancora privato, di Gian e gratuito.
+- **Migrazioni.** 0007 e 0008 si eseguono insieme, prima di pubblicare. Il ritorno è in `server/supabase/ritorno/`, provato in locale con dati dentro.
+- **Limite.** Un testo privato scritto o incollato dall'utente non è riconoscibile come tale: va alle AI come ogni domanda, ed è scritto in `dati.tsx`.

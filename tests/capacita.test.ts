@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as immagine } from '@/app/api/immagine+api';
@@ -93,7 +94,7 @@ describe('disegni e allegati', () => {
     await chat(post({ messaggi, web: true, riservata: false, modello: 'gemini-lite' })); expect(url.some((u) => /tavily|googleapis/.test(u))).toBe(false); expect(JSON.stringify(richieste[0].messages)).toContain('MURI 4'); expect(richieste[0].tools).toBeUndefined();
   });
   it('l’immagine va solo a chi la vede, e una sbagliata si rifiuta', async () => {
-    const immagine = `data:image/jpeg;base64,${'A'.repeat(400)}`; await chiedi(f('immagine', 'Cosa c’è in questa foto?'), { immagine }); expect(richieste[0].model).toMatch(/qwen|gemma/); expect(richieste[0].messages.at(-1).content[1]).toEqual({ type: 'image_url', image_url: { url: immagine } });
+    const immagine = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')).pulita; await chiedi(f('immagine', 'Cosa c’è in questa foto?'), { immagine }); expect(richieste[0].model).toMatch(/qwen|gemma/); expect(richieste[0].messages.at(-1).content[1]).toEqual({ type: 'image_url', image_url: { url: immagine } });
     richieste = []; await chiedi('Ciao, tutto bene?', { immagine }); expect(JSON.stringify(richieste)).not.toContain('image_url'); expect((await chat(post({ messaggi: [{ ruolo: 'user', testo: 'x' }], immagine: 'https://x.it/a.jpg' }))).status).toBe(400);
   });
   it('un ritocco sbagliato torna a un’altra AI con il motivo', async () => { ai = [() => 'Fatto.\n<<<RITOCCO x\nelimina\n<<<FINE', () => 'Fatto.\n<<<RITOCCO x\nseleziona layer=MURI\nelimina\n<<<FINE']; const r = await chiedi(f('disegno', 'Elimina i muri')); expect(r.testo).toContain('seleziona layer=MURI'); expect(richieste[1].messages[0].content).toContain('serve «seleziona»'); expect(r.giudizio).toBeUndefined(); expect(esterne).toBeLessThanOrEqual(10); });
