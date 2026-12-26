@@ -20,7 +20,7 @@ export const POST = rotta(async (req) => {
     await registraEsiti(vero.esiti);
     return Response.json({ ok: true });
   }
-  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && !FORNITORI[m.fornitore].usaDati);
+  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && !FORNITORI[m.fornitore].usaDati && (!vero?.presso || m.fornitore === vero.presso));
   if (!vero || vero.ia === GIUDICE || !giudici.length) return niente();
   const id = await prenotaGiudizio(vero.impronta, giudici.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, GIUDIZI_AL_GIORNO) })));
   const m = giudici.find((x) => x.id === id);

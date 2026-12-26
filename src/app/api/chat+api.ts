@@ -4,6 +4,7 @@ import { ErroreApi, autentica, correggiUso, iniziaChat, leggiJson, leggiRicordi,
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
 import { allegatoDi, capacitaDi } from '@/server/capacita';
+import { rifiuto } from '@/server/controllo';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
 import { MODELLI } from '@/server/modelli';
@@ -59,11 +60,11 @@ export const POST = rotta(async (req) => {
     });
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
-    const daGiudicare = classifica && !r.esiti && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = classifica && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
     const { esiti: letti, ...consegna } = r;
     // Se è già stata riletta prima di consegnarla, dopo resta solo da registrare il voto.
-    const giudizio = daGiudicare || letti ? await contrassegna(segretoServer(), { ia: r.modello, argomento: tipo.argomento, domanda: intere.at(-1)!, risposta: r.testo, esiti: letti }) : undefined;
+    const giudizio = daGiudicare || letti ? await contrassegna(segretoServer(), { ia: r.modello, argomento: tipo.argomento, domanda: intere.at(-1)!, risposta: r.testo, esiti: letti, presso: corpo.riservata !== false || r.memoria > 0 ? MODELLI.find((m) => m.id === r.id)?.fornitore : undefined }) : undefined;
     return Response.json({ ...consegna, memoriaPersa: conMemoria && !ricordi, giudizio });
   } catch (e) {
     await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}).catch(() => null);

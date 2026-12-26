@@ -3,7 +3,7 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
-import { RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere } from './controllo';
+import { DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, rifiuto } from './controllo';
 import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
@@ -228,7 +228,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   };
   /** Un'AI diversa da chi ha scritto dice se la risposta basta. Null = nessuna è libera: si consegna. Due richieste. */
   const rileggi = async (autore: Modello, testo: string, sospetto: string | null): Promise<string | null> => {
-    const liberi = disponibili({ ...o, soltanto: undefined }).filter((x) => x.etichetta !== autore.etichetta && RILETTORI.includes(x.etichetta) && !FORNITORI[x.fornitore].usaDati)
+    // Con ricordi, dati di altre app o una chat riservata rilegge solo un'AI dello stesso fornitore che ha appena scritto:
+    // quei testi li ha già ricevuti, così non arrivano a nessuno in più.
+    const chiusa = o.riservata !== false || scelti.length > 0;
+    const liberi = disponibili({ ...o, soltanto: undefined }).filter((x) => (!chiusa || x.fornitore === autore.fornitore) && x.etichetta !== autore.etichetta && RILETTORI.includes(x.etichetta) && !FORNITORI[x.fornitore].usaDati)
       .sort((a, b) => RILETTORI.indexOf(a.etichetta) - RILETTORI.indexOf(b.etichetta));
     if (!liberi.length || !imp) return null;
     riletta = true;
@@ -252,7 +255,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const p = r.ok ? leggiParere(String(corpo?.choices?.[0]?.message?.content ?? '')) : null;
     if (!p) { console.warn(`[rilettura] ${g.id}: ${r.ok ? 'parere illeggibile' : `HTTP ${r.status}`}`); return null; }
     letti.push({ argomento: p.argomento ?? imp.argomento, ia: autore.etichetta, voto: p.voto, peso: g.etichetta === RILETTORI[0] ? PESI.giudice : PESI.riserva });
-    return insufficiente(p, g.etichetta) ? p.manca || sospetto || 'non risponde bene alla domanda' : null;
+    return insufficiente(p, g.etichetta) ? DIFETTI[p.difetto] || 'non bastava' : null;
   };
 
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
@@ -405,7 +408,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           model: m.modello,
           messages: [
             // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta non bastava. Osservazione di chi l’ha controllata, da verificare: «${sbaglio}». Dai direttamente la risposta completa e corretta, senza parlare di questo controllo.`)].filter(Boolean).join('\n\n') },
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta è stata scartata: ${sbaglio}. Dai direttamente la risposta completa e corretta, senza parlare di questo controllo. I tuoi limiti di sicurezza restano gli stessi.`)].filter(Boolean).join('\n\n') },
             ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !(vedenti && m.vede) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
@@ -444,7 +447,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (parole) {
       if (cercato) { segnala('ha chiesto un’altra ricerca'); continue; }
       const r2 = await cerca(parole);
-      if (r2) return r2;
+      if (r2) return chiudi(r2);
       // L'AI è libera e ha capito la domanda: le si ridà la parola, con i risultati o senza.
       restanti = [m, ...restanti];
       continue;
@@ -463,9 +466,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     }
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
     // Prima di consegnarla la si fa rileggere, ma solo se resta di che rifarla: due richieste per rileggere, due per riprovare.
-    if (testo && imp?.rileggi && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
+    if (testo && imp?.rileggi && visto && !rifiuto(testo) && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
       && daRileggere(ultima, { sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
-      const manca = await rileggi(m, testo, visto.sospetto);
+      // Le proposte di ricordi non fanno parte della risposta: chi rilegge non le vede.
+      const manca = await rileggi(m, propone ? estraiProposte(testo, o.ricordi ?? []).testo || testo : testo, visto.sospetto);
       if (manca) {
         segnala('risposta insufficiente: si rifà');
         sbaglio = manca;

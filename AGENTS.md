@@ -272,3 +272,12 @@ Decisione di Gian: l'orchestratore capisce da solo se una risposta è coerente e
 - Quando la rilettura non è possibile vale il giudizio dopo la consegna, come prima.
 - Mai «manca», domande o risposte nei log. Il testo di «manca» viene ripulito prima di arrivare all'AI che riprova.
 - Un costo segnalato quando le richieste sono finite viaggia con quella riservata alla chiusura (`costa`).
+
+## [Claude] Rettifica: Rilettura prima della consegna — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 30 e da un riesame di Claude. Sostituisce i punti in contrasto della sezione precedente.
+
+- Un rifiuto non è un errore (`rifiuto`): non si fa rifare, non si rilegge e non abbassa il voto. Altrimenti l'orchestratore cercherebbe da solo un'AI disposta a dare risposte pericolose e imparerebbe a preferirla.
+- Chi rilegge sceglie il difetto da un elenco chiuso (`DIFETTI`). Le parole che scrive non arrivano mai a chi riprova: la frase la mette la struttura.
+- Con ricordi, dati di altre app o una chat riservata rilegge e giudica solo un'AI dello stesso fornitore che ha scritto: quei testi li ha già ricevuti. Se non c'è, si consegna senza rilettura. I ricordi e le proposte di ricordi non vanno mai a chi rilegge.
+- `certo` solo quando non esiste un altro modo giusto di dire la stessa cosa: frazioni, resti, numeri a parole, elenchi con punti o virgole e tabelle in codice non si condannano.

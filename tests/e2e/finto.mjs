@@ -113,8 +113,8 @@ export const server = createServer(async (req, res) => {
       await new Promise((r) => setTimeout(r, 600));
       return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
     }
-    if (c.messages[0].content.startsWith('Controlli la risposta')) { stato.riletture.push(c.messages[1].content); const scarsa = c.messages[1].content.includes('Risposta scarsa'); return dai({ choices: [{ message: { content: JSON.stringify({ voto: scarsa ? 2 : 8, manca: scarsa ? 'dire quanto dura' : '', argomento: 'scrittura' }) } }] }); }
-    if (String(c.messages.at(-1).content).startsWith('Quanto dura una bobina')) { stato.chiamate.push(c.model); return dai({ choices: [{ message: { content: c.messages[0].content.includes('dire quanto dura') ? 'Una bobina da 1 kg dura circa 330 metri.' : 'Risposta scarsa.' } }] }); }
+    if (c.messages[0].content.startsWith('Controlli la risposta')) { stato.riletture.push(c.messages[1].content); const scarsa = c.messages[1].content.includes('Risposta scarsa'); return dai({ choices: [{ message: { content: JSON.stringify({ voto: scarsa ? 2 : 8, difetto: scarsa ? 'generica' : 'nessuno', argomento: 'scrittura' }) } }] }); }
+    if (String(c.messages.at(-1).content).startsWith('Quanto dura una bobina')) { stato.chiamate.push(c.model); return dai({ choices: [{ message: { content: c.messages[0].content.includes('troppo generica') ? 'Una bobina da 1 kg dura circa 330 metri.' : 'Risposta scarsa.' } }] }); }
     if (c.messages[0].content.startsWith('Valuti con severità')) { stato.giudizi.push(c.messages[1].content); return dai({ choices: [{ message: { content: '{"voto": 8, "argomento": "scrittura"}' } }] }); }
     stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));
