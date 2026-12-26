@@ -1,5 +1,6 @@
 import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
+import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -154,6 +155,8 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const web = o.fonti || o.soltanto ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriAttivi(env) : [];
   let trovati: Fonte[] = [];
+  /** Voci di una banca dati: nella risposta si mostrano una per una. */
+  let voci: Voce[] = [];
   let avviso = '';
   let cercato = false;
   const ultima = messaggi.at(-1)?.testo ?? '';
@@ -164,9 +167,22 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     const link = linkIn(ultima);
     const social = link ? null : socialIn(`${ultima}\n${parole}`);
     const mirata = Boolean(link || social);
-    if (mirata) motori = motori.filter((m) => m.id === 'web-tavily');
     /** Senza risultati si dice, senza passare la domanda a un'AI che riempirebbe il vuoto. */
     const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
+    // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
+    const passato = passatoDi(ultima);
+    const trovato = passato || link ? null : temaDi(ultima);
+    // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
+    const tema = social && !['youtube', 'reti-aperte'].includes(trovato?.id ?? '') ? null : trovato;
+    if ((passato || tema?.fonti.length) && esterne >= 4) {
+      const r = passato ? await sfoglia(passato, chiama) : await interroga(tema!, ultima, chiama, env);
+      esterne -= r.usate;
+      if (r.voci.length) { voci = r.voci; trovati = r.voci; avviso = ''; return null; }
+      if (passato) return nulla(`La Wayback Machine non ha copie leggibili di ${passato.sito} o in questo momento non risponde. Puoi controllare qui: https://web.archive.org/web/*/${passato.sito}`);
+    }
+    if (mirata) motori = motori.filter((m) => m.id === 'web-tavily');
+    // Con un tema riconosciuto Tavily parte per primo: accetta l'elenco dei siti da preferire.
+    else if (tema?.domini) motori = [...motori].reverse();
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
     const impronta = sola ? await improntaDi(ultima, new Date().toISOString().slice(0, 10)) : null;
     let prima = true;
@@ -196,7 +212,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
             // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
-            : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : { country: 'italy' }) }),
+            : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
@@ -236,7 +252,8 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       return { ...salvata, memoria: 0, web: true, ricordi: [] };
     }
   };
-  if (web && motori.length && vaCercato(ultima)) {
+  const banca = Boolean(web && (passatoDi(ultima) || temaDi(ultima)));
+  if (web && (banca || (motori.length && vaCercato(ultima)))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
   }
@@ -320,7 +337,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       restanti = [m, ...restanti];
       continue;
     }
-    if (testo && trovati.length) return { testo: conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] };
+    if (testo && trovati.length) return { testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] };
     if (testo) {
       const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
       return { testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi };
