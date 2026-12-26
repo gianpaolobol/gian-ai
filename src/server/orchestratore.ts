@@ -2,6 +2,7 @@ import { circuito, contoGratuito, rilevaCosto } from './costi';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
+import { DELICATI } from './argomenti';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -109,6 +110,9 @@ export function attesaDa(r: Response): number {
   const s = Number.isFinite(n) ? n : (Date.parse(v) - Date.now()) / 1000;
   return Number.isFinite(s) ? Math.min(GIORNO, Math.max(1, Math.ceil(s))) : 60;
 }
+
+/** Una domanda vera, non un racconto o un ordine: solo quella merita una ricerca non chiesta. */
+const DOMANDA = /\?|^\s*(quand|quant|qual|cos['’a]|che |come |dove|perch|chi |posso|si pu[oò]|serve|dimmi|spiegami|è (vero|velenos|tossic|commestibil|obbligatori|pericolos))/i;
 
 /** Cloudflare: 3036 = quota gratuita del giorno finita, comune a tutti i suoi modelli. 3040 = solo affollato. */
 const quotaFinita = (r: Response, corpo: any) => r.status === 429 && [corpo?.errors].flat().some((e) => Number(e?.code) === 3036);
@@ -272,7 +276,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   };
   const banca = Boolean(web && (passatoDi(ultima) || temaDi(ultima)));
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
-  const incerta = Boolean(imp?.delicato && restanti[0] && ultima.trim().length >= 20 && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
+  const incerta = Boolean(imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
   if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
