@@ -21,8 +21,9 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 | `PROPRIETARIO_EMAIL` | la tua email di accesso |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
-| `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents e Pull requests in lettura e scrittura, senza il permesso Workflows (visibilità *Sensitive*) |
+| `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents, Pull requests, Actions e Repository creation in lettura e scrittura; mai Administration, Workflows o Secrets (visibilità *Sensitive*). Fra le repo scelte serve anche `gian-ai` |
 | `GITHUB_TOKEN_ABILITA` | chiave GitHub *fine-grained* con il solo permesso Contents in lettura, sul registro e sulle app da cui vengono le abilità (visibilità *Sensitive*) |
+| `EXPO_TOKEN` | **non su Expo**: solo su GitHub, repo `gian-ai`, Settings → Environments → `pubblicazione` → segreti. È la chiave di un utente robot di Expo |
 | `GITHUB_REPO_AMMESSI` | ID numerici delle repo ammesse. Per la prova solo `1511266629` (`test`) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 

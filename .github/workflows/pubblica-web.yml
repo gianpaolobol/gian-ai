@@ -1,0 +1,32 @@
+# Pubblica Gian AI senza usare i minuti a pagamento di Expo. Solo a mano, solo da main.
+name: Pubblica Gian AI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: pubblica-gian-ai
+jobs:
+  pubblica:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: { name: pubblicazione, url: "https://gian-ai.expo.app" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck && npm test
+      - name: Pubblica su Expo
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Manca il segreto EXPO_TOKEN"; exit 1; }
+          eas() { npx --yes eas-cli@28.5.0 "$@"; }
+          # Nel sito entrano solo le variabili EXPO_PUBLIC_. Le altre le legge EAS al momento della pubblicazione.
+          eas env:pull production --non-interactive --path "$RUNNER_TEMP/tutte" > /dev/null
+          grep '^EXPO_PUBLIC_' "$RUNNER_TEMP/tutte" > .env.production.local; rm -f "$RUNNER_TEMP/tutte"
+          npx expo export --platform web
+          rm -f .env.production.local
+          eas deploy --prod --environment production --non-interactive

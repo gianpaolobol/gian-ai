@@ -1,0 +1,64 @@
+# Pubblica su Expo un sito nato in un'altra repo pubblica di Gian. Lo avvia Gian AI dopo l'approvazione, oppure a mano.
+# Il codice dell'altra repo gira solo nel primo lavoro, che non vede nessuna chiave. Il secondo pubblica i file senza eseguirli.
+name: Pubblica app
+run-name: Pubblica ${{ inputs.repo }} · ${{ inputs.segno }}
+on:
+  workflow_dispatch:
+    inputs:
+      repo: { description: "proprietario/nome", required: true, type: string }
+      commit: { description: "Commit da pubblicare", required: true, type: string }
+      segno: { description: "Contrassegno", required: true, type: string }
+permissions: {}
+concurrency:
+  group: pubblica-${{ inputs.repo }}
+jobs:
+  prepara:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      nome: ${{ steps.dati.outputs.nome }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ github.repository }}", sparse-checkout: scripts/sito.sh, sparse-checkout-cone-mode: false, path: strumenti, persist-credentials: false }
+      - id: dati
+        name: Controlla e scarica
+        env: { REPO: "${{ inputs.repo }}", COMMIT: "${{ inputs.commit }}", MIO: "${{ github.repository_owner }}" }
+        run: |
+          nome="${REPO#*/}"; nome="${nome,,}"
+          [[ "${REPO%%/*}" == "$MIO" && "$nome" =~ ^[a-z0-9]([a-z0-9]|-[a-z0-9])+$ && ${#nome} -ge 3 && ${#nome} -le 40 && "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Dati non validi"; exit 1; }
+          git init -q sorgente
+          git -C sorgente fetch -q --depth 1 "https://github.com/$REPO.git" "$COMMIT"
+          git -C sorgente checkout -q FETCH_HEAD
+          echo "nome=$nome" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Costruisci
+        run: bash strumenti/scripts/sito.sh sorgente sito
+      - uses: actions/upload-artifact@v4
+        with: { name: sito, path: sito, retention-days: 1, if-no-files-found: error }
+  pubblica:
+    needs: prepara
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: { name: pubblicazione, url: "https://${{ needs.prepara.outputs.nome }}-gp.expo.app" }
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: sito, path: progetto/dist }
+      - name: Pubblica su Expo
+        working-directory: progetto
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NOME: ${{ needs.prepara.outputs.nome }}
+          CONTO: ${{ github.repository_owner }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Manca il segreto EXPO_TOKEN"; exit 1; }
+          rm -rf dist/server
+          jq -n --arg n "$NOME" --arg o "$CONTO" '{expo:{name:$n,slug:$n,owner:$o,platforms:["web"],sdkVersion:"58.0.0"}}' > app.json
+          jq -n --arg n "$NOME" '{name:$n,version:"1.0.0",private:true}' > package.json
+          eas() { npx --yes eas-cli@28.5.0 "$@"; }
+          eas init --account "$CONTO" --force --non-interactive --no-icon
+          # La prima volta fissa l'indirizzo; dalla seconda EAS verifica che sia lo stesso.
+          eas deploy --prod --non-interactive --dev-domain "$NOME-gp"

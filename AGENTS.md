@@ -210,3 +210,15 @@ Decisione di Gian: Gian AI riceve ciò che le altre app sanno fare e lo aggiorna
 - `GITHUB_TOKEN_ABILITA` è una chiave separata, in sola lettura (Contents). Questa repo è pubblica: qui mai nomi di repo private, percorsi o contenuti delle app, nemmeno nei test o nei log.
 - Le abilità sono del proprietario, salvo `"per": "tutti"`. Con un'abilità i fornitori con `usaDati` sono esclusi e la risposta porta `SEGNO_ABILITA`: la chat resta riservata anche dopo. Il giudice non la valuta.
 - `inizia_chat` porta le abilità senza richieste in più. La migrazione `0006_abilita.sql` si può eseguire prima di pubblicare.
+
+## [Claude] Creare repo e pubblicare — 2026-12-26
+
+Richiesta di Gian: Gian AI crea repository sul suo account e pubblica con GitHub Actions su Expo.
+
+- I comandi li riconosce la struttura (`src/lib/cantiere.ts`), senza AI. Esegue solo `/api/cantiere`, solo per il proprietario e solo dopo il tasto. Una repo nasce privata se non si sceglie altro.
+- `GITHUB_TOKEN_REPO` ha in più «Repository creation» e «Actions» in scrittura. Mai «Administration», «Workflows» o «Secrets»: così non può cancellare repo, cambiare la visibilità o toccare chiavi e workflow.
+- `EXPO_TOKEN` sta solo nei segreti di GitHub di questa repo. L'app non lo riceve mai: chiede a `pubblica-app.yml` di partire.
+- In `pubblica-app.yml` il codice dell'altra repo gira solo nel lavoro `prepara`, senza segreti e senza permessi. Il lavoro con la chiave non esegue nulla di quella repo. Non unire mai i due lavori.
+- Una repo creata da qui finisce con «Creata con Gian AI» nella descrizione: quel testo, sulle sole repo del proprietario, la collega senza toccare `GITHUB_REPO_AMMESSI`.
+- Si pubblicano solo repo pubbliche: i minuti di GitHub Actions sono gratuiti e i registri sono visibili a tutti. Solo siti statici.
+- `pubblica-web.yml` pubblica Gian AI da GitHub senza minuti a pagamento di Expo. Va provato una volta; fino ad allora resta quello in `.eas/workflows/`.

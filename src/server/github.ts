@@ -28,15 +28,22 @@ export const leggibile = (p: string) => !ESCLUSI.test(p) && !RISERVATI.test(p);
  * Serve anche con una chiave ristretta, perché GitHub lascia sempre leggere ogni repository pubblico.
  */
 export const ammessi = (env: Record<string, string | undefined> = process.env) => new Set((env.GITHUB_REPO_AMMESSI ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)));
+/** La repo pubblica di Gian AI: contiene il workflow che pubblica, e il suo proprietario è l'unico ammesso. */
+export const CENTRALE = process.env.GITHUB_REPO_CENTRALE || 'gianpaolobol/gian-ai';
+/** Sta nella descrizione delle repo create da qui: le collega da sole, senza toccare la configurazione. */
+export const MARCHIO = 'Creata con Gian AI';
+/** Il marchio vale solo sulle repo del proprietario: chiunque potrebbe scriverlo nella propria. */
+const ammessa = (x: { id: number; description?: string | null; owner?: { login?: string } }) => ammessi().has(String(x.id))
+  || (x.owner?.login?.toLowerCase() === CENTRALE.split('/')[0].toLowerCase() && Boolean(x.description?.endsWith(MARCHIO)));
 export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && ammessi(env).size > 0;
 
 /** Da chiamare prima di leggere o scrivere qualunque contenuto. */
-export async function schedaAmmessa(repo: string): Promise<{ base: string; principale: string }> {
+export async function schedaAmmessa(repo: string): Promise<{ base: string; principale: string; privata: boolean }> {
   const base = baseRepo(repo);
   const r = await github(base);
-  const x = r.ok ? ((await r.json()) as { id: number; default_branch: string }) : null;
-  if (!x || !ammessi().has(String(x.id))) throw new ErroreApi(403, 'github', 'Questa repo non è fra quelle collegate a Gian AI.');
-  return { base, principale: x.default_branch };
+  const x = r.ok ? ((await r.json()) as { id: number; default_branch: string; private?: boolean; description?: string | null; owner?: { login?: string } }) : null;
+  if (!x || !ammessa(x)) throw new ErroreApi(403, 'github', 'Questa repo non è fra quelle collegate a Gian AI.');
+  return { base, principale: x.default_branch, privata: x.private !== false };
 }
 
 export async function github(percorso: string, o: { grezzo?: boolean; method?: 'GET' | 'POST' | 'PUT'; corpo?: object } = {}): Promise<Response> {
@@ -63,8 +70,7 @@ const facoltativo = async (percorso: string): Promise<any> => {
 export async function elencaRepo(): Promise<Repo[]> {
   const r = await github('/user/repos?per_page=100&sort=pushed&affiliation=owner');
   if (!r.ok) throw new ErroreApi(502, 'github', 'Non riesco a leggere l’elenco dei repository.');
-  const si = ammessi();
-  return ((await r.json()) as any[]).filter((x) => si.has(String(x.id))).map((x) => ({ nome: x.full_name, privato: Boolean(x.private), descrizione: x.description ?? '', aggiornato: String(x.pushed_at ?? '').slice(0, 10) }));
+  return ((await r.json()) as any[]).filter(ammessa).map((x) => ({ nome: x.full_name, privato: Boolean(x.private), descrizione: x.description ?? '', aggiornato: String(x.pushed_at ?? '').slice(0, 10) }));
 }
 
 export function parole(domanda: string): string[] {

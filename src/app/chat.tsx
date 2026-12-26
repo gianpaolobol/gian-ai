@@ -6,14 +6,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
+import { Cantiere } from '@/components/Cantiere';
 import { FileAllegato, Opera } from '@/components/Opera';
 import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, etichetta, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
+import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { MASSIMO_DETTATURA_MS, useDettatura } from '@/lib/dettatura';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
@@ -23,7 +25,7 @@ import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
 /** `repo` resta solo in memoria: una proposta riaperta dalla cronologia si legge ma non si approva. */
-type Voce = Messaggio & { chiave: string; id?: number; repo?: string; ricordi?: RicordoProposto[]; /** Arrivata adesso, non riaperta dalla cronologia. */ fresca?: boolean };
+type Voce = Messaggio & { chiave: string; id?: number; repo?: string; /** Lavoro su GitHub da approvare. */ lavoro?: Lavoro; ricordi?: RicordoProposto[]; /** Arrivata adesso, non riaperta dalla cronologia. */ fresca?: boolean };
 type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
@@ -179,6 +181,37 @@ export default function Chat() {
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
+  /** Creare una repo o pubblicare un sito: la struttura mostra cosa farà e aspetta il tasto. */
+  const prepara = async (lavoro: Lavoro, cronologia: Voce[], conversazione: string | null) => {
+    const esito = voce({ ruolo: 'assistant', testo: lavoro.tipo === 'crea' ? 'Controlla il nome e scegli chi può vederla.' : 'Controlla e approva: poi il sito va online.', modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80), lavoro });
+    porta('fondo'); setMessaggi([...cronologia, esito]); setAttesa(false);
+    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+  };
+  const esegui = async (lavoro: Lavoro, privata: boolean) => {
+    const mio = turno.current, conversazione = attuale;
+    const scrivi = async (testo: string) => {
+      const esito = voce({ ruolo: 'assistant', testo, modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80) });
+      if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
+      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    };
+    if (lavoro.tipo === 'crea') {
+      const r = await creaRepo(lavoro.nome, privata);
+      if (mio === turno.current) setFonte(r.nome);
+      await scrivi(`Ho creato la repo [${nomeRepo(r.nome)}](${r.url}), ${privata ? 'privata' : 'pubblica'}. È già collegata a questa chat: dimmi cosa metterci, per esempio «crea index.html con…». Ogni modifica passa dalla tua approvazione.`);
+      return;
+    }
+    const mia = (await repoDisponibili()).find((r) => nomeRepo(r.nome).toLowerCase() === lavoro.nome);
+    if (!mia) throw new Error('Non trovo questa repo fra quelle collegate a Gian AI.');
+    const { segno, sito } = await pubblicaRepo(mia.nome);
+    let ultimo: { fase: string; url?: string } = { fase: 'attesa' };
+    for (let i = 0; i < 90 && ultimo.fase === 'attesa' && mio === turno.current; i++) {
+      await new Promise((r) => setTimeout(r, i ? 7_000 : 1_500));
+      ultimo = await statoPubblicazione(segno).catch(() => ultimo);
+    }
+    const dettagli = ultimo.url ? ` [Dettagli](${ultimo.url})` : '';
+    await scrivi(ultimo.fase === 'fatta' ? `Pubblicato: [${sito.slice(8)}](${sito})` : ultimo.fase === 'fallita' ? `La pubblicazione non è riuscita: il sito di prima, se c’era, è rimasto com’era.${dettagli}` : `La pubblicazione è ancora in corso. Se riesce, il sito sarà su [${sito.slice(8)}](${sito}).${dettagli}`);
+  };
+
   /** Rifà l'ultima risposta, anche con un'altra AI. */
   const rifai = (modello: string) => {
     const ultima = messaggi.at(-1);
@@ -220,7 +253,8 @@ export default function Chat() {
     } catch { /* senza cronologia la chat funziona comunque */ }
     if (mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
-    if (ordine) await ricorda(ordine, cronologia, id); else await genera(cronologia, id);
+    const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
+    if (ordine) await ricorda(ordine, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
   };
 
   const scegli = async () => {
@@ -316,7 +350,7 @@ export default function Chat() {
           )}
           renderItem={({ item, index }) => item.ruolo === 'user'
             ? <Mio voce={item} />
-            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} onChiedi={invia} base={baseDi(messaggi, index)} />
+            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} onEsegui={esegui} onChiedi={invia} base={baseDi(messaggi, index)} />
                 {item.ricordi?.length ? <RicordiProposti ricordi={item.ricordi} onFatto={(r) => setMessaggi((m) => m.map((x) => (x.chiave === item.chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x)))} /> : null}
                 <View style={s.azioni}>
                   <Tasto nome={copiato === item.chiave ? 'fatto' : 'copia'} etichetta={copiato === item.chiave ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiato === item.chiave ? colori.azzurro : colori.tenue} onPress={() => copia(item)} />
@@ -426,7 +460,7 @@ function Mio({ voce: v }: { voce: Voce }) {
   return <View style={[s.mio, allegato && { width: '86%', gap: 8 }]}>{allegato ? <FileAllegato allegato={allegato} /> : null}<Testo selectable style={{ fontSize: 17 }}>{testo}</Testo></View>;
 }
 
-function Risposta({ voce: v, attiva, onApprova, onChiedi, base }: { voce: Voce; attiva: boolean; base: Base | null; onChiedi: (testo: string) => void; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
+function Risposta({ voce: v, attiva, onApprova, onEsegui, onChiedi, base }: { onEsegui: (l: Lavoro, privata: boolean) => Promise<void>; voce: Voce; attiva: boolean; base: Base | null; onChiedi: (testo: string) => void; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
   const [testo, elencoFonti] = v.testo.split(FONTI);
   const { testo: discorso, opere } = leggiOpere(testo);
   const p = leggiProposta(discorso);
@@ -442,6 +476,7 @@ function Risposta({ voce: v, attiva, onApprova, onChiedi, base }: { voce: Voce; 
         </View>
       ) : null}
       {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => onApprova(repo, t, p.modifiche) : undefined} /> : null}
+      {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? onEsegui : undefined} /> : null}
       {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
     </>
   );

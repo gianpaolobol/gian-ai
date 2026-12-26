@@ -102,6 +102,8 @@ export function riconosciRepo(testo: string, repo: Repo[]): string | null {
 
 let elenco: Repo[] | null = null;
 export const repoDisponibili = async (): Promise<Repo[]> => (elenco ??= await elencaRepo());
+/** Dopo aver creato una repo l'elenco va riletto. */
+export const dimenticaRepo = () => { elenco = null; };
 export const nomeRepo = (r: string) => (r === TUTTI ? 'tutte le repo' : r.split('/').at(-1)!);
 
 /** Un solo punto di lettura per chat e voce: qualunque AI risponda riceve lo stesso testo, senza credenziali. */
@@ -119,3 +121,13 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
 /** Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. */
 export const inviaModifica = async (repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> =>
   (await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche }) })).json();
+
+/** Solo dopo l'approvazione dell'utente. */
+export const creaRepo = async (nome: string, privata: boolean): Promise<{ nome: string; url: string }> => {
+  const r = await (await chiama('cantiere', { body: JSON.stringify({ azione: 'crea', nome, privata }) })).json();
+  dimenticaRepo();
+  return r;
+};
+export const pubblicaRepo = async (repo: string): Promise<{ segno: string; sito: string }> => (await chiama('cantiere', { body: JSON.stringify({ azione: 'pubblica', repo }) })).json();
+export type StatoPubblicazione = { fase: 'attesa' | 'fatta' | 'fallita'; url?: string };
+export const statoPubblicazione = async (segno: string): Promise<StatoPubblicazione> => (await chiama('cantiere', { body: JSON.stringify({ azione: 'stato', segno }) })).json();

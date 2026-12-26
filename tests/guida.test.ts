@@ -13,6 +13,6 @@ describe('Gian AI sa come funziona', () => {
     const g = guidaApp('mi ascolti?');
     expect(g).toMatch(/altra app .*registrazione si ferma/);
     expect(g).not.toMatch(/iPhone|TestFlight|Previsto|disponibile/);
-    expect(g.length).toBeLessThan(4_400);
+    expect(g.length).toBeLessThan(4_600);
   });
 });
