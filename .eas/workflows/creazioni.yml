@@ -1,0 +1,14 @@
+# Avvio solo manuale, da expo.dev. Prova creazioni con le chiavi vere: non pubblica nulla e non tocca il database.
+name: Prova creazioni
+on:
+  workflow_dispatch: {}
+jobs:
+  creazioni:
+    name: Creazioni
+    environment: production
+    env:
+      FORNITORI_GRATUITI_VERIFICATI: groq:2026-12-24,openrouter:2026-12-24,gemini:2026-12-24,cloudflare:2026-12-25
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - run: npm run test:creazioni

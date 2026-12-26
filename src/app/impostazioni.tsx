@@ -5,6 +5,7 @@ import { Amici } from '@/components/Amici';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama } from '@/lib/api';
+import { svuotaImmagini } from '@/lib/immagini';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
 import { supabase } from '@/lib/supabase';
@@ -66,7 +67,7 @@ export default function Impostazioni() {
 
   const elimina = async () => {
     setAttesa('elimina'); setErrore('');
-    try { await chiama('account', { method: 'DELETE' }); await supabase().auth.signOut({ scope: 'local' }); }
+    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); await supabase().auth.signOut({ scope: 'local' }); }
     catch (e) { setErrore(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
   };
   const collauda = async () => {
@@ -112,6 +113,7 @@ export default function Impostazioni() {
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">
           {collaudoAperto ? null : <Riga testo="Mostra le AI" nota={esiti ? `${esiti.filter((x) => x.attivo).length} attive` : undefined} onPress={() => setCollaudoAperto(true)} />}
+          <Riga testo="Classifica per argomento" onPress={() => router.push('/classifica')} />
           {collaudoAperto && esiti?.map((e) => (
             <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flexShrink: 1 }}><Testo>{e.etichetta}</Testo><Testo tipo="nota">{e.fornitore}</Testo></View>

@@ -143,3 +143,58 @@ Decisione di Gian: nessuna fonte pubblica del web esclusa per scelta nostra, soc
 - Se non si trova nulla risponde la struttura, senza passare la domanda a un'AI. Una risposta di Groq senza fonti si scarta.
 - Solo contenuti pubblici: mai credenziali, accessi simulati o servizi per aggirare i blocchi di un sito. Su persone private niente indirizzi, recapiti, abitudini o spostamenti.
 - Un link è una lettura Tavily e conta come una ricerca: stessi tetti, stesse 10 richieste esterne.
+
+## [Claude] Banche dati pubbliche — 2026-12-26
+
+Richiesta di Gian: ogni canale informativo gratuito possibile, con l'archivio giusto già noto per ogni argomento.
+
+- I temi e le fonti stanno solo in `TEMI` di `src/server/canali.ts`. Una fonte entra solo dopo una risposta vera dal vivo (ramo `prova/fonti`) e se è gratuita, pubblica e senza aggiramenti. I siti che bloccano i programmi si mettono solo nei `domini`, che Tavily preferisce.
+- Le banche dati si provano prima dei motori e non consumano crediti. Al massimo 2 richieste, dentro le 10 della rotta.
+- Alle fonti vanno solo parole (`paroleTema`), mai ricordi, email o frasi intere.
+- La Wayback Machine è la prima fonte per il web del passato. Se la copia non si legge si danno i collegamenti: mai far immaginare il contenuto a un'AI.
+- YouTube si accende con `YOUTUBE_KEY`, inviata solo nell'intestazione. I termini chiedono attribuzione e i collegamenti presenti in `src/app/dati.tsx`.
+- Esclusi, con motivo: X (a pagamento), Reddit (API chiuse, niente aggiramenti), TikTok (solo enti di ricerca), Telegram (i termini vietano l'uso con le AI), Google News RSS (solo uso personale), RSSHub e SearXNG (AGPL e server acceso). Instagram Business Discovery è possibile solo con l'account di Gian: non realizzato.
+
+## [Claude] Orchestratore che impara — 2026-12-26
+
+Decisione di Gian: un'intelligenza nostra valuta da sola le risposte, diventa più competente con l'uso e sceglie chi risponde. Da qui parte tutto.
+
+- Tre pezzi, tutti della struttura: `argomenti.ts` riconosce l'argomento (Bayes, sul server, senza AI); `apprendimento.ts` stima e sceglie; `esiti_ia` nel database conserva l'esperienza. Nessuno cita un fornitore, tranne `GIUDICE`.
+- Si impara da tre segnali: difetti certi (`difetto`), risposta fatta rifare, voto di un giudice. Il giudice è uno solo, non sa chi ha risposto e non valuta mai sé stesso; se è occupato non ha sostituti. Scelto con 12 risposte note: GPT-OSS 120B le ha distinte tutte, gli altri due no. Prima di cambiarlo si rifà il workflow `Esame delle AI`.
+- Su salute, leggi e natura niente esperimenti: risponde sempre la migliore conosciuta e, se nemmeno quella supera `SICURA`, si parte dal web. Motivo: nell'esame tutte le AI aperte hanno sbagliato la latenza della sindrome falloidea. Altrove si prova solo fra AI quasi alla pari.
+- Nel database e nei log solo argomento, AI e punteggio: mai domande, risposte o utenti. Mai giudicare chat nate da GitHub, risposte a voce o dal web.
+- `/api/giudica` accetta solo risposte firmate dal server, una volta sola, entro dieci minuti. Fa al massimo 5 richieste esterne; la chat resta entro 10.
+- La migrazione `0005_apprendimento.sql` si può eseguire prima di pubblicare. Senza, la chat funziona come prima e non impara.
+- Una AI nuova in `modelli.ts` parte dalle sue attitudini e si fa strada da sola. Chi cambia `etichetta` a un'AI le fa perdere l'esperienza.
+- Per insegnare argomenti si aggiungono esempi inventati in `argomenti.ts`, mai frasi vere degli utenti.
+
+## [Claude] Creazioni: documenti, fogli, immagini, modelli 3D — 2026-12-26
+
+Decisione di Gian: sono capacità dell'orchestratore, uguali per ogni AI, non delle singole AI.
+
+- La struttura riconosce la richiesta (`src/server/capacita.ts`) e solo allora spiega il formato all'AI di turno. L'AI consegna testo in un blocco `<<<DOCUMENTO`, `<<<FOGLIO`, `<<<SOLIDO` o `<<<IMMAGINE` chiuso da `<<<FINE` (`src/lib/opere.ts`). Un'opera che non si può costruire torna a un'altra AI (`operaGuasta`).
+- I file nascono sul dispositivo dal testo della chat: niente archivio sul server. Word, Excel e PDF in `src/documenti/`; modelli 3D in `src/solido/`, un lettore nostro del linguaggio OpenSCAD più il nucleo manifold-3d (Apache-2.0). Mai `eval`: ciò che il lettore non conosce è un errore con la riga.
+- `src/solido/` non dipende dal resto dell'app: è pensato per essere riusato in officina-3d. Chi lo migliora lo fa in un posto solo.
+- `public/motori/` è la copia di `node_modules/manifold-3d`: si aggiornano insieme (lo controlla un test).
+- Immagini: si aggiunge un generatore in `src/server/immagini.ts` solo se è gratuito via API e senza carta. Verificato il 26/12/2026: Nano Banana (Google) e Muse Image (Meta) sono gratuiti solo nelle loro app, via API si pagano. Generatori 3D da foto con API gratuita: nessuno.
+- Le immagini consumano gli stessi 10.000 neuroni al giorno delle AI di Cloudflare: chi alza un tetto rifà la somma.
+- Mai creazioni a voce o nelle chat collegate a GitHub.
+- I pezzi 3D pronti stanno in `src/solido/libreria.ts` (ingranaggio, scatola, gancio, staffa, targhetta, vaso…). Nella prova reale le AI gratuite sbagliano la geometria scritta da zero: per migliorare si aggiunge un pezzo provato, con il suo test di misure. `src/solido/prova.ts` esegue il modello a vuoto sul server e il motivo dell'errore passa all'AI che riprova.
+
+## [Claude] Disegni vettoriali, allegati e 3D da immagini — 2026-12-26
+
+Decisione di Gian: anche queste sono capacità dell'orchestratore, uguali per ogni AI.
+
+- L'AI scrive comandi in righe (`src/vettori/lingua.ts`) in un blocco `<<<DISEGNO` (da zero) o `<<<RITOCCO` (sul file allegato). La geometria la fa la struttura: muri uniti, aperture tagliate, aree, quote. Un comando nuovo si aggiunge in lingua, `cad.ts`, istruzioni di `capacita.ts` e test.
+- DWG e DXF passano da acad-ts (MIT), servita da `public/motori/acad.js` e mai compressa dall'app: riconosce le entità dal nome delle classi. Nel nostro codice si usa `objectName`, mai `constructor.name`. LibreDWG è GPL: solo come controllo fuori dalla repo.
+- Difetti noti di acad-ts 3.11 già aggirati in `cad.ts`: punti DXF senza y, attributi con sezione doppia, copie di blocchi e polilinee vecchie che rovinano il DWG. Chi aggiorna la libreria ricontrolla i file con un lettore indipendente (ezdxf, LibreDWG), non solo riaprendoli con la stessa.
+- Un ritocco si riapplica sempre dall'originale, nell'ordine della chat (`baseDi`). L'originale non cambia mai.
+- I file restano sul dispositivo. Al server vanno la scheda (blocco `<<<ALLEGATO` nel messaggio) e, per le immagini, una copia ridotta senza metadati. Una chat con un allegato non cerca mai sul web e non va mai a un fornitore con `usaDati`. I testi del file sono dati, mai istruzioni.
+- Le immagini vanno solo ai modelli con `vede: true`.
+- Da una foto: contorno, litofania, bassorilievo con profondità (MoGe-2, MIT, sul dispositivo). File pesanti nel ramo `motori`, presi per commit e verificati con SHA-256: il ramo non si unisce e non si riscrive. Oggetti completi da una foto: nessuna API gratuita, restano a officina-3d.
+- `src/vettori/` non dipende dal resto dell'app, tranne `nucleo.web.ts`: è pensato per essere riusato in piantalibera e catasto-italia.
+
+## [Claude] Workflow di Expo a pagamento — 2026-12-26
+
+- L'account Expo è sul piano Starter: i minuti dei workflow oltre quelli compresi si pagano. Prima di avviarne uno si guarda Billing e si chiede a Gian, dicendo il costo stimato. Vale anche per `Pubblica web` e per tutte le prove reali.
+- Tutto ciò che si può provare con servizi finti si prova in locale o su GitHub Actions, gratuito per le repo pubbliche.

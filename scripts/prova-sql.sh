@@ -24,6 +24,7 @@ for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
 "${P[@]}" -c "insert into auth.users values ('00000000-0000-0000-0000-000000000001','Prima@x.it')"
 "${P[@]}" -f server/supabase/migrations/0003_inviti.sql
 "${P[@]}" -f server/supabase/migrations/0004_ricerca.sql
+"${P[@]}" -f server/supabase/migrations/0005_apprendimento.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
@@ -90,6 +91,28 @@ uguale "sceglie il primo candidato" "$(pre "[$P1,$Q1]" '{}')" p
 uguale "modello in pausa: passa al secondo" "$(pre "[$P1,$Q1]" '{"p":600}')" q
 uguale "una pausa breve non accorcia la lunga" "$(pre "[$P1]" '{"p":0}')" nessuno
 uguale "fornitore bloccato: fermi tutti i suoi modelli" "$(pre '[{"id":"nuovo","fornitore":"y","minuto":10,"giorno":100}]' '{"fornitore:y":600}')" nessuno
+# Apprendimento
+E='[{"argomento":"codice","ia":"X","voto":0.8,"peso":1}]'
+uguale "la chat riceve uso e classifica insieme" "$(srv "select inizia_chat('$A',1,'codice','[]')")" '{"esito": "ok", "classifica": []}'
+uguale "chi non può usare le AI non insegna nulla" "$(srv "select inizia_chat('00000000-0000-0000-0000-0000000000ff',1,'codice','$E')->>'esito'; select count(*) from esiti_ia")" $'non_invitato\n0'
+srv "select inizia_chat('$A',1,'codice','$E')" >/dev/null
+uguale "un esito vale per l'argomento e nel totale" "$("${P[@]}" -c "select string_agg(argomento||round(somma::numeric,2)||'/'||round(peso::numeric,2),' ' order by argomento) from esiti_ia")" '*0.80/1.00 codice0.80/1.00'
+seq 40 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select registra_esiti('$E')" >/dev/null
+uguale "40 esiti insieme si contano tutti" "$("${P[@]}" -c "select volte||' '||round(peso) from esiti_ia where argomento='codice'")" '41 41'
+"${P[@]}" -c "update esiti_ia set aggiornato_il=now()-interval '60 days'"
+uguale "dopo 60 giorni le prove valgono metà" "$(srv "select round((leggi_classifica('codice')->1->>'peso')::numeric,1)")" 20.5
+srv "select registra_esiti('[{\"argomento\":\"codice\",\"ia\":\"X\",\"voto\":9,\"peso\":1},{\"argomento\":\"codice\",\"ia\":\"X\",\"voto\":1,\"peso\":99}]')" >/dev/null
+uguale "voti e pesi fuori scala si ignorano" "$("${P[@]}" -c "select volte from esiti_ia where argomento='codice'")" 41
+srv "select registra_esiti('[{\"argomento\":\"ricerca\",\"ia\":\"X\",\"voto\":1,\"peso\":1},{\"argomento\":\"salute\",\"ia\":\"X\",\"voto\":1,\"peso\":1}]')" >/dev/null
+uguale "si leggono argomento, web e totale" "$(srv "select string_agg(r->>'argomento',' ' order by r->>'argomento') from jsonb_array_elements(leggi_classifica('codice')) r")" '* codice ricerca'
+G=$(printf 'g%.0s' $(seq 43)); J='[{"id":"giud","fornitore":"zz","minuto":1000,"giorno":3}]'
+seq 10 | xargs -P 10 -I{} "${P[@]}" -c "set role service_role; select coalesce(prenota_giudizio('$G','$J'),'no')" > "$D/esiti4"
+uguale "una risposta si giudica una volta sola, anche in concorrenza" "$(grep -c giud "$D/esiti4")" 1
+rifiutato "il client non legge gli esiti" $A "select * from esiti_ia"
+rifiutato "il client non registra esiti" $A "select registra_esiti('$E')"
+rifiutato "il client non legge la classifica" $A "select leggi_classifica(null)"
+rifiutato "il client non prenota giudizi" $A "select prenota_giudizio('$G','$J')"
+rifiutato "il client non usa inizia_chat" $A "select inizia_chat('$A',1,'codice','[]')"
 # Ricerca sul web
 W='[{"id":"web-groq","fornitore":"groq","minuto":1000,"giorno":1000}]'; I=$(printf 'x' | sha256sum | cut -d' ' -f1)
 web() { srv "select prenota_ricerca('$1',$2,$3,'$W','{}')"; }

@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, auth: new Headers(init.headers).get('authorization') });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
-    if (url.endsWith('prenota_uso')) return Response.json('ok');
+    if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [] });
     if (url.includes('/rest/v1/ricordi')) return memoria();
     if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; candidati.push(c); return Response.json(c[0]?.id ?? null); }
     if (url.endsWith('/key')) return Response.json({ data: { is_free_tier: true } });

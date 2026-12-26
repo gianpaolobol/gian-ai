@@ -12,6 +12,7 @@ beforeEach(() => {
     richieste.push({ url, metodo: init.method ?? 'GET', corpo: init.body as string, chiave: new Headers(init.headers).get('apikey') });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json(uso);
+    if (url.endsWith('inizia_chat')) return Response.json({ esito: uso, classifica: [] });
     if (url.includes('/inviti') && (init.method ?? 'GET') === 'GET') return Response.json([{ email: 'amico@x.it' }]);
     return new Response(null, { status: url.includes('/inviti') && String(init.body).includes('doppio') ? 409 : 204 });
   });

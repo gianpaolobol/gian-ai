@@ -1,7 +1,7 @@
 // Percorso completo in Chrome sulla build web: npm run test:e2e
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -75,6 +75,7 @@ try {
   await premi('Copia il messaggio di invito'); await p.getByText('Messaggio copiato').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /localhost:8099, tocca Registrati/);
   await p.getByRole('button', { name: 'Togli', exact: true }).first().click(); await premi('Togli nuova@esempio.it'); await p.getByText('nuova@esempio.it').first().waitFor({ state: 'detached' }); assert.deepEqual(stato.inviti, ['amico@esempio.it']);
   passo('il proprietario invita e toglie gli amici');
+  await premi('Classifica per argomento'); await p.getByText('60 giudizi raccolti').waitFor(); await p.waitForTimeout(300); await foto('3c-classifica'); passo('classifica visibile al proprietario');
   stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
 
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');
@@ -98,6 +99,10 @@ try {
   stato.tuttiEsauriti = true; await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByRole('button', { name: 'Automatico', exact: true }).click();
   await p.getByText('tutti occupati o esauriti').waitFor(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); stato.tuttiEsauriti = false; stato.pause = {};
   passo('risposta rifatta con un’altra AI; se fallisce resta quella di prima');
+  for (let i = 0; i < 40 && !stato.esiti.some((e) => e.ia === 'GPT-OSS 20B'); i++) await p.waitForTimeout(100);
+  assert.deepEqual(stato.esiti.find((e) => e.voto === 0.2), { argomento: 'scrittura', ia: 'GPT-OSS 120B', voto: 0.2, peso: 1.5 });
+  assert.match(stato.giudizi.at(-1), /sollecito gentile/); assert.doesNotMatch(stato.giudizi.at(-1), /GPT-OSS/); assert(stato.esiti.some((e) => e.ia === 'GPT-OSS 20B' && e.voto === 0.8 && e.peso === 1));
+  passo('l’orchestratore impara: rifare pesa contro, il giudice valuta senza sapere chi ha risposto');
 
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Scrivi una mail di sollecito').first().waitFor(); await p.waitForTimeout(350); await foto('7-cronologia');
   await p.getByRole('button', { name: 'Scrivi una mail di sollecito gentile e valuta il tono', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').waitFor();
@@ -186,6 +191,34 @@ try {
   stato.groqWebEsaurito = true; await p.getByLabel('Messaggio').fill('Che tempo fa domani a Modena?'); await premi('Invia'); await p.getByText('massima 9 gradi').waitFor(); await p.getByRole('link', { name: 'meteo.example.it' }).waitFor();
   assert.deepEqual(stato.ricerche.map((r) => r[0]), ['groq', 'groq', 'tavily']); assert.match(stato.messaggi.at(-1).testo, /Fonti: \[meteo/); stato.groqWebEsaurito = false; stato.pause = {};
   passo('ricerca sul web con Groq, poi con Tavily quando Groq è esaurito; fonti con collegamento');
+
+  // Creazioni: file veri, scaricati dal browser.
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();
+  const crea = async (t) => { await p.getByLabel('Messaggio').fill(t); await premi('Invia'); }, scarica = async (tasto) => { const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: tasto, exact: true }).last().click()]); await d.saveAs(`dist/prove/${d.suggestedFilename()}`); return d.suggestedFilename(); };
+  await crea('Crea un documento Word con il verbale'); assert.equal(await scarica('Scarica Word'), 'Verbale di cantiere.docx'); assert.equal(await scarica('Scarica PDF'), 'Verbale di cantiere.pdf'); await p.waitForTimeout(300); await foto('20-documento'); assert.equal(await p.getByText('<<<').count(), 0);
+  await crea('Prepara un foglio Excel delle spese'); await p.getByRole('button', { name: 'Scarica Excel' }).waitFor(); assert.equal(await scarica('Scarica Excel'), 'Spese.xlsx'); await foto('21-foglio');
+  await crea('Crea un modello 3D di una targhetta'); await p.getByText('60 × 20 × 4 mm').waitFor(); assert.equal(await scarica('Scarica 3MF'), 'Targhetta.3mf'); assert.equal(await scarica('Scarica STL'), 'Targhetta.stl'); await p.waitForTimeout(400); await foto('22-solido');
+  passo('documento Word e PDF, foglio Excel, modello 3D in 3MF e STL scaricati');
+  await crea('Crea un pezzo sbagliato in 3D'); await p.getByText('«cubo» non esiste').waitFor(); await premi('Fallo correggere'); await p.getByText('10 × 10 × 10 mm').waitFor(); passo('un modello sbagliato si fa correggere con un tocco');
+  await crea('Disegna un bosco'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
+  await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Crea un documento Word').first().click(); await p.getByRole('img', { name: 'Bosco' }).waitFor(); assert.equal(stato.disegni.length, 1); passo('immagine creata una volta sola e ritrovata sul dispositivo');
+
+  // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); const allega = async (f) => { const [s] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Allega un file' }).click()]); await s.setFiles(f); await p.getByRole('button', { name: 'Togli il file' }).waitFor(); };
+  await crea('Disegna la pianta di una casa'); await p.getByRole('img', { name: /^Disegno Casa di prova/ }).waitFor(); await p.waitForTimeout(400); await foto('24-pianta');
+  for (const f of ['DWG', 'DXF', 'PDF', 'SVG']) assert.equal(await scarica(`Scarica ${f}`), `Casa di prova.${f.toLowerCase()}`); assert.equal(readFileSync('dist/prove/Casa di prova.dwg').subarray(0, 6).toString(), 'AC1024'); assert.match(readFileSync('dist/prove/Casa di prova.svg', 'utf8'), /Soggiorno/);
+  passo('pianta da una descrizione, scaricata in DWG, DXF, PDF e SVG');
+  await premi('Nuova chat'); await allega('dist/prove/Casa di prova.dwg'); await foto('25-allegato'); await crea('Sposta la camera e fai le porte rosse'); await p.getByRole('img', { name: /^Disegno Porte rosse/ }).waitFor(); assert.match(stato.schede.at(-1), /AutoCAD 2010[\s\S]*Unità: m[\s\S]*PORTE ciano[\s\S]*"Camera"/);
+  await crea('Aggiungi un tavolo nel soggiorno'); await p.getByRole('img', { name: /^Disegno Tavolo/ }).waitFor(); assert.equal(await scarica('Scarica SVG'), 'Casa di prova modificato.svg'); const ritoccato = readFileSync('dist/prove/Casa di prova modificato.svg', 'utf8'); assert.match(ritoccato, /Studio/); assert.match(ritoccato, /data-layer="ARREDI"/); assert.doesNotMatch(ritoccato, />Camera</); assert.equal(await scarica('Scarica DWG'), 'Casa di prova modificato.dwg');
+  await p.getByRole('button', { name: 'Apri Casa di prova.dwg' }).click(); await p.getByRole('img', { name: /^Disegno Casa di prova\.dwg/ }).waitFor(); await p.waitForTimeout(300); await foto('26-ritocco'); assert.equal(await p.getByText('ALLEGATO').count(), 0);
+  await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Sposta la camera e fai le porte').first().click(); await p.getByRole('img', { name: /^Disegno Tavolo/ }).waitFor(); assert.equal(await p.getByText('Il disegno non si costruisce').count(), 0);
+  passo('DWG allegato, descritto all’AI, ritoccato due volte e ritrovato dopo la riapertura');
+  await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#c00'; g.beginPath(); g.arc(180, 200, 120, 0, 7); g.arc(180, 200, 60, 0, 7, true); g.fill(); g.fillStyle = '#024'; g.fillRect(360, 90, 160, 220); window.logo = c.toDataURL('image/png').split(',')[1]; }); writeFileSync('dist/prove/logo.png', Buffer.from(await p.evaluate(() => window.logo), 'base64'));
+  await premi('Nuova chat'); await allega('dist/prove/logo.png'); const primaDelRicalco = stato.schede.length; await crea('Vettorializza a 2 colori questo logo'); await p.getByRole('img', { name: /^Disegno logo/ }).waitFor(); assert.equal(stato.schede.length, primaDelRicalco); await p.waitForTimeout(300); await foto('27-ricalco'); assert.equal((readFileSync(`dist/prove/${await scarica('Scarica SVG')}`, 'utf8').match(/data-layer="RICALCO/g) ?? []).length, 2);
+  await crea('Cosa vedi?'); await p.getByText('Tre passi').waitFor(); assert.match(stato.viste.at(-1)[0], /qwen|gemma/); assert.equal(stato.viste.at(-1)[1], 'data:image/jpeg;base64,');
+  await crea('Fammi un STL del logo in rilievo largo 6 cm'); await p.getByText(/^6\d × \d+ × 5 mm/).waitFor(); assert.equal(await scarica('Scarica STL'), 'logo.stl'); await p.waitForTimeout(300); await foto('28-solido-da-immagine');
+  await allega('dist/prove/logo.stl'); await crea('Cosa contiene?'); await p.getByText('Tre passi').nth(1).waitFor(); assert.match(stato.schede.at(-1), /Modello 3D STL: 6\d(\.\d+)? x/); await p.getByRole('button', { name: 'Apri logo.stl' }).click(); await p.getByRole('img', { name: /Anteprima di logo\.stl/ }).waitFor();
+  passo('immagine allegata: vettori con un layer per colore, STL stampabile; STL riaperto');
 
   // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();

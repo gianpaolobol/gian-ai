@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Supabase e fornitori AI finti, solo per le prove. Nessuna chiamata esce dal computer.
 import { createServer } from 'node:http';
 
@@ -5,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], viste: [], schede: [], disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -52,6 +53,12 @@ export const server = createServer(async (req, res) => {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
+    // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
+    const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
+    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza }); }
+    if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
+    if (p.endsWith('leggi_classifica')) return dai(esperienza);
+    if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
@@ -92,6 +99,7 @@ export const server = createServer(async (req, res) => {
     if (stato.whisperRotto) return dai({}, 500);
     return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
   if (p === '/search') { stato.ricerche.push(['tavily', j().query]); return dai({ results: [{ title: 'Meteo Modena', url: 'https://meteo.example.it/modena', content: 'Domani nuvoloso, massima 9 gradi' }] }); }
+  if (p.includes('/ai/run/')) { stato.disegni.push(p.split('/').at(-1)); return dai({ result: { image: readFileSync('assets/icona.png').toString('base64') } }); }
   if (p.endsWith('/chat/completions')) {
     const c = j();
     if (c.tools) {
@@ -99,15 +107,21 @@ export const server = createServer(async (req, res) => {
       if (stato.groqWebEsaurito) return dai({}, 429, { 'retry-after': '600' });
       await new Promise((r) => setTimeout(r, 600));
       return dai({ choices: [{ message: { content: '**Stasera in TV**\n\n- Rai 2, 21:30: *Elf Me*【1†L6-L9】\n- Rai 3, 21:15: *Flow*【1†L12】', executed_tools: [{ type: 'browser.open', name: 'browser.open', search_results: { results: [{ url: 'https://www.guidatv.example.it/stasera' }] } }] } }] });
-    } stato.chiamate.push(c.model); stato.richiesteAi.push(c);
+    }
+    if (c.messages[0].content.startsWith('Valuti con severità')) { stato.giudizi.push(c.messages[1].content); return dai({ choices: [{ message: { content: '{"voto": 8, "argomento": "scrittura"}' } }] }); }
+    stato.chiamate.push(c.model); stato.richiesteAi.push(c);
     await new Promise((r) => setTimeout(r, 900));
     if (stato.tuttiEsauriti) return dai({}, 429, { 'retry-after': '60' });
     if (c.model === 'openai/gpt-oss-120b') return dai({}, 429, { 'retry-after': '90' });
-    if (c.messages.at(-1).content.startsWith('Modifica') && JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Aggiorno la fase del progetto.\n\n<<<MODIFICA STATO.md\n<<<CERCA\nFase: beta.\n<<<SOSTITUISCI\nFase: pubblicata.\n<<<FINE' } }] });
+    if (String(c.messages.at(-1).content).startsWith('Modifica') && JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Aggiorno la fase del progetto.\n\n<<<MODIFICA STATO.md\n<<<CERCA\nFase: beta.\n<<<SOSTITUISCI\nFase: pubblicata.\n<<<FINE' } }] });
     if (JSON.stringify(c.messages).includes('massima 9 gradi')) return dai({ choices: [{ message: { content: 'Domani a Modena nuvole, massima 9 gradi.' } }] });
     if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
-    if (c.messages.at(-1).content.startsWith('Da gennaio')) return dai({ choices: [{ message: { content: 'Buon lavoro nella nuova sede.\n\n<<<RICORDA fatto: Da gennaio il laboratorio è in via Emilia' } }] });
-    if (c.messages.at(-1).content.startsWith('Racconta')) return dai({ choices: [{ message: { content: `INIZIO della storia.\n\n${Array.from({ length: 30 }, (_, i) => `Capitolo ${i + 1}: succede qualcosa che occupa almeno una riga intera sullo schermo.`).join('\n\n')}\n\nFINE della storia.` } }] });
+    if (String(c.messages.at(-1).content).startsWith('Da gennaio')) return dai({ choices: [{ message: { content: 'Buon lavoro nella nuova sede.\n\n<<<RICORDA fatto: Da gennaio il laboratorio è in via Emilia' } }] });
+    if (String(c.messages.at(-1).content).startsWith('Racconta')) return dai({ choices: [{ message: { content: `INIZIO della storia.\n\n${Array.from({ length: 30 }, (_, i) => `Capitolo ${i + 1}: succede qualcosa che occupa almeno una riga intera sullo schermo.`).join('\n\n')}\n\nFINE della storia.` } }] });
+    const ultimo = c.messages.at(-1).content, detto = Array.isArray(ultimo) ? ultimo[0].text : ultimo; if (Array.isArray(ultimo)) stato.viste.push([c.model, ultimo[1].image_url.url.slice(0, 23)]); if (/file allegato/.test(detto)) stato.schede.push(c.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n'));
+    const opere = [[/^Disegna la pianta/, '<<<DISEGNO Casa di prova\nunita m\nmuro 0,0 8,0 8,6 0,6 0,0 0.30\nmuro 5,0 5,6 0.10\nporta 5,1.5 0.8 verso 6,1.5\nporta 2.5,0 0.9 verso 2.5,2\nfinestra 0,3 1.4\nfinestra 8,4 1.2\nambiente "Soggiorno" 2.5,3\nambiente "Camera" 6.5,3\nquota 0,0 8,0 -1\n<<<FINE'], [/^Sposta la camera/, '<<<RITOCCO Porte rosse\nseleziona layer=PORTE\ncambia colore rosso\nsostituisci "Camera" "Studio"\n<<<FINE'], [/^Aggiungi/, '<<<RITOCCO Tavolo\nlayer ARREDI verde\nrettangolo 1,4 1.8 0.9\n<<<FINE'], [/^Vettorializza/, '<<<DISEGNO Logo\nricalca larghezza=100 colori=2\n<<<FINE'], [/^Fammi un STL/, '<<<SOLIDO Logo in rilievo\nlinear_extrude(3) immagine_contorno(larghezza=60);\n<<<FINE'], [/^Crea un documento/, '<<<DOCUMENTO Verbale di cantiere\n# Verbale di cantiere\n\nPresenti: [da completare]\n\n| Voce | Importo |\n|---|---|\n| Scavo | € 120,00 |\n<<<FINE'], [/^Prepara un foglio/, '<<<FOGLIO Spese\n# Spese\n| Voce | Importo € |\n|---|---|\n| Pane | 3,50 |\n| Latte | 1,20 |\n| Totale | =SOMMA(B2:B3) |\n<<<FINE'],
+      [/^Crea un modello 3D/, '<<<SOLIDO Targhetta\nlargo = 60; // mm\ndifference(){ cube([largo,20,4]); translate([6,10,-1]) cylinder(d=4,h=6); translate([34,10,2.5]) linear_extrude(3) text("Gian", size=9, halign="center", valign="center"); }\n<<<FINE'], [/^Il modello 3D .* Correggilo/, 'Corretto.\n<<<SOLIDO Cubo\ncube(10);\n<<<FINE'], [/^Crea un pezzo sbagliato/, '<<<SOLIDO Cubo\ncubo(10);\n<<<FINE'], [/^Disegna/, '<<<IMMAGINE quadrata Bosco\nA quiet forest\n<<<FINE']];
+    const opera = opere.find(([r]) => r.test(detto)); if (opera) return dai({ choices: [{ message: { content: `Ecco fatto.\n\n${opera[1]}` } }] });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'
       : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n| Quando | Tono |\n|---|---|\n| Primo invio | **Cordiale** |\n| Dopo 15 giorni | Fermo |\n\nVedi la [guida](https://example.com/guida).\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });

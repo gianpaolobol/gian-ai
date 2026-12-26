@@ -1,4 +1,6 @@
 import type { Ricordo } from '@/lib/ricordi-formato';
+import { type Classifica, type Esito } from './apprendimento';
+import type { Argomento } from './argomenti';
 import type { Pause, Quote } from './orchestratore';
 import type { EsitoPrenotazione, Ricerca } from './ricerca';
 
@@ -74,11 +76,32 @@ const RIFIUTI: Record<string, [number, string]> = {
 };
 
 export async function prenotaUso(utente: string, secondi: number): Promise<void> {
-  const esito = await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi });
+  accetta(await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi }));
+}
+function accetta(esito: string): void {
   if (esito === 'ok') return;
   const [stato, messaggio] = RIFIUTI[esito] ?? [503, 'Servizio momentaneamente non disponibile.'];
   throw new ErroreApi(stato, esito, messaggio);
 }
+
+/**
+ * Prenota l'uso e legge ciò che l'orchestratore ha imparato, in una sola richiesta.
+ * Senza la migrazione 0005 torna a prenotare e basta: la chat funziona come prima, `classifica` è null.
+ */
+export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[]): Promise<{ classifica: Classifica | null; richieste: number }> {
+  const r = await comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify({ p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti }) });
+  if (r.status === 404) { await prenotaUso(utente, secondi); return { classifica: null, richieste: 2 }; }
+  if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica } | null;
+  accetta(v?.esito ?? '');
+  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste: 1 };
+}
+export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
+/** Null = contrassegno già usato o giudice occupato. */
+export const prenotaGiudizio = (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
+  rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
+export const leggiClassifica = () => rpc<(Classifica[number] & { volte: number })[]>('leggi_classifica', { p_argomento: null });
+export const segretoServer = () => config().segreta;
 
 export const correggiUso = (utente: string, delta: number, pause: Pause = {}) =>
   rpc<null>('correggi_uso', { p_utente: utente, p_delta: Math.round(delta), p_pause: pause });

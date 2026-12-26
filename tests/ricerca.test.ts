@@ -31,6 +31,7 @@ beforeEach(() => {
       const nome = url.split('/').at(-1)!; rpc.push({ nome, a });
       Object.keys(a.p_pause ?? {}).forEach((k) => pause.add(k));
       if (nome === 'prenota_uso') return Response.json('ok');
+      if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [] });
       const libero = a.p_candidati?.find((c: any) => !pause.has(c.id) && !pause.has(`fornitore:${c.fornitore}`))?.id;
       if (nome === 'prenota_modello') return Response.json(libero ?? null);
       if (nome === 'prenota_ricerca') { const r = prenotata ? prenotata(a) : libero ? { id: libero } : {}; return r instanceof Response ? r : Response.json(r); }
@@ -167,6 +168,10 @@ describe('percorso', () => {
     expect(JSON.stringify(chiamate[1].corpo)).toContain('Il ponte riapre'); expect(r.testo).toContain('Fonti: [giornale.it]');
     esterne = 0; chiamate = []; tavily = () => Response.json({ results: [{ url: 'https://www.facebook.com/x', raw_content: `Log into Facebook ${'Meta Store '.repeat(20)}` }] });
     expect((await vai('https://www.facebook.com/x')).testo).toMatch(/^Non riesco a leggere quella pagina/); expect(motori()).toEqual(['tavily']);
+  });
+  it('su funghi, salute e leggi, se nessuna AI è affidabile a memoria, si parte dal web', async () => {
+    expect((await vai('L’amanita falloide dopo quante ore dà i primi sintomi?')).web).toBe(true); expect(motori()[0]).toBe('groq-web');
+    chiamate = []; esterne = 0; expect((await vai('Scrivi una poesia breve sul mare d’inverno')).web).toBe(false);
   });
   it('una risposta di Groq senza fonti non si usa', async () => {
     groqWeb = () => Response.json({ choices: [{ message: { content: 'inventata', executed_tools: [{ type: 'browser_search', name: 'browser.search' }] } }] });
