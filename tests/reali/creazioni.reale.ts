@@ -25,15 +25,15 @@ const DOMANDE = [
 ];
 it('creazioni', async () => {
   const K = await Modulo(); K.setup(); const b = readFileSync('node_modules/@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf'), scritta = scrittaDa(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer), esce: string[] = [];
-  for (const scelto of ['groq-120b', 'groq-qwen']) for (const q of DOMANDE) {
+  for (const scelto of [undefined, 'cloudflare-gemma']) for (const q of DOMANDE) {
     try {
       const t0 = Date.now(), r = await rispondi([{ ruolo: 'user', testo: q }], libera, { proprietario: true, consensoDati: true, env: process.env, scelto, totaleMs: 90_000, attesaMs: 45_000 }), o = leggiOpere(r.testo).opere[0];
       let esito = o ? `${o.tipo} «${o.titolo}»${o.incompleta ? ' INCOMPLETO' : ''} ${o.corpo.length} caratteri` : 'NESSUN BLOCCO';
       if (o?.tipo === 'solido') try { const m = finisci(costruisci(o.corpo, K, scritta)).misure; esito += ` | ok ${m.x.toFixed(1)}x${m.y.toFixed(1)}x${m.z.toFixed(1)} pezzi ${m.pezzi} sbalzi ${m.sbalzi} ${m.grammi.toFixed(1)} g`; } catch (e) { esito += ` | ERRORE ${(e as Error).message}`; }
       if (o?.tipo === 'foglio') { excel(o.corpo, o.titolo); esito += ` | ${leggiFogli(o.corpo).map((f) => `${f.nome} ${f.righe.length} righe ${f.righe.flat().filter((c) => c?.f).length} formule`).join('; ')}`; }
       if (o?.tipo === 'documento') esito += ` | ${word(o.corpo, o.titolo).length} byte`;
-      esce.push(`${capacitaDi([q])} ${r.modello} ${Date.now() - t0}ms «${q.slice(0, 40)}» → ${esito}`); if (o && (/ERRORE|INCOMPLETO/.test(esito) || o.tipo !== 'documento')) esce.push(`   ${o.corpo.replace(/\n/g, ' ⏎ ').slice(0, 1_500)}`);
-    } catch (e) { esce.push(`${scelto} «${q.slice(0, 40)}» → FALLITA ${(e as Error).message}`); }
+      esce.push(`${capacitaDi([q])} ${r.modello} ${Date.now() - t0}ms «${q.slice(0, 40)}» → ${esito}`); if (!o) esce.push(`   GREZZO ${r.testo.replace(/\n/g, ' ⏎ ').slice(0, 700)}`); if (o && (/ERRORE|INCOMPLETO/.test(esito) || o.tipo !== 'documento')) esce.push(`   ${o.corpo.replace(/\n/g, ' ⏎ ').slice(0, 700)}`);
+    } catch (e) { esce.push(`${scelto ?? 'automatica'} «${q.slice(0, 40)}» → FALLITA ${(e as Error).message}`); }
     await dormi(22_000);
   }
   for (const g of GENERATORI) {

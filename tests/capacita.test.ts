@@ -23,7 +23,7 @@ describe('legge le opere', () => {
   });
   it('nomi di file sicuri', () => { expect(nomeFile('Verbale: n. 1/2 è "ok"', 'pdf')).toBe('Verbale n. 1 2 è ok.pdf'); expect(nomeFile('../..', 'stl')).toBe('Gian AI.stl'); });
   it('scarta ciò che non si può costruire', () => {
-    expect(operaGuasta('<<<SOLIDO a\ncube(10\n<<<FINE')).toBe('modello non valido'); expect(operaGuasta('<<<SOLIDO a\ncube(10);')).toBe('opera incompleta'); expect(operaGuasta('<<<SOLIDO a\ncube(10);\n<<<FINE')).toBeNull(); expect(operaGuasta('<<<FOGLIO a\nciao\n<<<FINE')).toBe('foglio senza tabella'); expect(operaGuasta('ciao')).toBeNull();
+    expect(operaGuasta('<<<SOLIDO a\ncube(10\n<<<FINE')).toMatch(/^modello non valido: Riga/); expect(operaGuasta('<<<SOLIDO a\ncube(10);')).toBe('opera incompleta'); expect(operaGuasta('<<<SOLIDO a\ncube(10);\n<<<FINE')).toBeNull(); expect(operaGuasta('<<<FOGLIO a\nciao\n<<<FINE')).toBe('foglio senza tabella'); expect(operaGuasta('ciao')).toBeNull();
   });
 });
 
@@ -47,6 +47,11 @@ const post = (b: unknown) => new Request('http://app/api/x', { method: 'POST', b
 const chiedi = async (testo: string, o = {}) => (await chat(post({ messaggi: [{ ruolo: 'user', testo }], web: true, ...o }))).json();
 
 describe('nell’orchestratore', () => {
+  it('codice in un riquadro normale accettato; opera mancante rifatta con il motivo', async () => {
+    ai = [() => 'Ecco come fare: apri un programma di modellazione e disegna.', () => 'Ecco.\n```openscad\ncube(10);\n```'];
+    const r = await chiedi('Crea un modello 3D di un cubo'); expect(leggiOpere(r.testo).opere[0].corpo).toBe('cube(10);'); expect(richieste[1].messages[0].content).toContain('opera mancante');
+    ai = [() => 'Che misure vuoi?']; expect((await chiedi('Crea un modello 3D di una scatola')).testo).toBe('Che misure vuoi?');
+  });
   it('le istruzioni arrivano a qualunque AI, solo quando servono', async () => {
     for (const modello of ['groq-20b', 'cloudflare-gemma']) { richieste = []; await chiedi('Crea un modello 3D di un cubo', { modello }); expect(richieste[0].messages[0].content).toContain('<<<SOLIDO'); }
     richieste = []; await chiedi('Quanto fa due più due?'); expect(JSON.stringify(richieste)).not.toContain('<<<SOLIDO');

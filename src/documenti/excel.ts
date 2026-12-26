@@ -7,6 +7,8 @@ export type Foglio = { nome: string; righe: (Cella | null)[][] };
 const NOMI: Record<string, string> = { SOMMA: 'SUM', MEDIA: 'AVERAGE', SE: 'IF', 'CONTA.SE': 'COUNTIF', 'SOMMA.SE': 'SUMIF', 'CONTA.NUMERI': 'COUNT', CONTA: 'COUNT', 'CONTA.VALORI': 'COUNTA', ARROTONDA: 'ROUND', MINIMO: 'MIN', MASSIMO: 'MAX', PRODOTTO: 'PRODUCT', 'SE.ERRORE': 'IFERROR', 'CERCA.VERT': 'VLOOKUP', 'MATR.SOMMA.PRODOTTO': 'SUMPRODUCT', E: 'AND', O: 'OR', OGGI: 'TODAY', ASS: 'ABS', RADQ: 'SQRT', MEDIANA: 'MEDIAN' };
 /** Dentro il file le formule stanno in inglese con le virgole; Excel le mostra poi nella lingua di chi apre. */
 export function formula(t: string): string {
+  // «0,22» e una virgola fuori dalle parentesi sono decimali all'italiana anche senza punti e virgola.
+  t = t.replace(/(?<![\d,.])0,(?=\d)/g, '0.'); let fondo = 0; t = [...t].map((c, i) => { if (c === '(') fondo++; if (c === ')') fondo--; return c === ',' && !fondo && /\d/.test(t[i - 1] ?? '') && /\d/.test(t[i + 1] ?? '') ? '.' : c; }).join('');
   const pezzi = t.replace(/^=/, '').split(/("[^"]*")/), italiana = pezzi.some((p, i) => i % 2 === 0 && p.includes(';'));
   return pezzi.map((p, i) => (i % 2 ? p : (italiana ? p.replace(/(\d),(\d)/g, '$1.$2').replace(/;/g, ',') : p).replace(/([A-Z]+(?:\.[A-Z]+)*)(?=\s*\()/gi, (n) => NOMI[n.toUpperCase()] ?? n.toUpperCase()))).join('').trim();
 }

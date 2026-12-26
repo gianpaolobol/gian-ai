@@ -1,4 +1,5 @@
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4 } from 'manifold-3d';
+import { LIBRERIA } from './libreria';
 import { ErroreSolido, Intervallo, leggi, type Espressione, type Istruzione, type Valore } from './lingua';
 
 type Forma = { d: 2; v: CrossSection } | { d: 3; v: Manifold };
@@ -6,7 +7,7 @@ type Forma = { d: 2; v: CrossSection } | { d: 3; v: Manifold };
 export type Scritta = (testo: string, corpo: number) => { contorni: [number, number][][]; larghezza: number };
 type Ambito = { v: Map<string, Valore>; m: Map<string, Extract<Istruzione, { t: 'modulo' }> & { dove: Ambito }>; f: Map<string, Extract<Istruzione, { t: 'funzione' }> & { dove: Ambito }>; su?: Ambito; figli?: { corpo: Istruzione[]; dove: Ambito } };
 
-const RAD = Math.PI / 180, PASSI = 400_000, TEMPO = 12_000, PROFONDITA = 120;
+const RAD = Math.PI / 180, TEMPO = 12_000, PROFONDITA = 120;
 const num = (v: Valore, se: number) => (typeof v === 'number' && Number.isFinite(v) ? v : se);
 const vero = (v: Valore) => (Array.isArray(v) ? v.length > 0 : Boolean(v));
 const elenco = (v: Valore): Valore[] => {
@@ -39,7 +40,8 @@ const ORDINE: Record<string, string[]> = {
   translate: ['v'], rotate: ['a', 'v'], scale: ['v'], mirror: ['v'], resize: ['newsize', 'auto'], multmatrix: ['m'], color: ['c'], offset: ['r'], linear_extrude: ['height', 'center', 'convexity', 'twist', 'slices', 'scale'], rotate_extrude: ['angle'], projection: ['cut'], children: ['i'],
 };
 
-export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scritta): Manifold {
+let pronti: Istruzione[] | null = null;
+export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scritta, PASSI = 400_000): Manifold {
   const { Manifold, CrossSection } = K;
   const fine = Date.now() + TEMPO; let passi = 0, fondo = 0;
   const conta = (riga: number) => { if (++passi > PASSI || (passi % 64 === 0 && Date.now() > fine)) throw new ErroreSolido('il modello è troppo complesso: semplificalo', riga); };
@@ -72,6 +74,7 @@ export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scri
           if (++fondo > PROFONDITA) throw new ErroreSolido(`«${e.n}» richiama sé stessa senza fermarsi`, e.riga);
           const r = calcola(f.e, lega(f.parametri, e.argomenti!, f.dove, a)); fondo--; return r;
         }
+        if (e.n === 'larghezza_testo') { const v = e.argomenti!.map((x) => calcola(x.e, a)), c = num(v[1], 10); return scritta ? scritta(testo(v[0] ?? ''), c).larghezza : testo(v[0] ?? '').length * c; }
         const g = Object.hasOwn(FUNZIONI, e.n!) ? FUNZIONI[e.n!] : undefined;
         if (!g) throw new ErroreSolido(`la funzione «${e.n}» non esiste`, e.riga);
         try { const r = g(...e.argomenti!.map((x) => calcola(x.e, a))); return typeof r === 'number' && Number.isNaN(r) ? undefined : r; } catch (x) { if (x instanceof ErroreSolido) throw x; throw new ErroreSolido(`«${e.n}» ha ricevuto valori sbagliati`, e.riga); }
@@ -256,7 +259,9 @@ export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scri
     return f[0].d === 3 ? { d: 3, v: Manifold.intersection(f.map((x) => x.v as Manifold)) } : { d: 2, v: CrossSection.intersection(f.map((x) => x.v as CrossSection)) };
   };
 
-  const programma = leggi(sorgente), radice = nuovo();
+  // I pezzi pronti stanno in un ambito più esterno: un modello può ridefinirli senza conflitti.
+  const scaffale = nuovo(); esegui((pronti ??= leggi(LIBRERIA)), scaffale);
+  const programma = leggi(sorgente), radice = nuovo(scaffale);
   const solo = programma.filter((s) => s.t === 'chiama' && s.segno.includes('!'));
   const tutte = esegui(solo.length ? programma.filter((s) => s.t !== 'chiama' || solo.includes(s)) : programma, radice);
   if (!tutte.length) throw new ErroreSolido('il modello è vuoto');

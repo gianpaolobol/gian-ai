@@ -116,10 +116,12 @@ export function leggi(testo: string): Istruzione[] {
     while (!prende(')')) { const n = nome(); v.push({ nome: n, e: prende('=') ? espressione() : undefined }); if (!vede(')')) vuole(','); }
     return v;
   };
+  /** Molte AI scrivono `let(a=1, b=2);` in cima per dichiarare le misure: si accetta come elenco di assegnazioni. */
+  const inAttesa: Istruzione[] = [];
   const istruzione = (): Istruzione | null => {
     const riga = p[i].riga;
     if (prende(';')) return null;
-    if (prende('{')) { const corpo: Istruzione[] = []; while (!prende('}')) { if (p[i].t === 'fine') throw new ErroreSolido('manca «}»: il modello è incompleto', riga); const s = istruzione(); if (s) corpo.push(s); } return { t: 'blocco', corpo, riga }; }
+    if (prende('{')) { const corpo: Istruzione[] = []; while (!prende('}')) { if (p[i].t === 'fine') throw new ErroreSolido('manca «}»: il modello è incompleto', riga); const s = istruzione(); corpo.push(...inAttesa.splice(0)); if (s) corpo.push(s); } return { t: 'blocco', corpo, riga }; }
     let segno = '';
     while (p[i].t === 'op' && '#%*!'.includes(p[i].v)) segno += p[i++].v;
     const vuoto: Istruzione = { t: 'blocco', corpo: [], riga };
@@ -130,9 +132,10 @@ export function leggi(testo: string): Istruzione[] {
     const n = nome();
     if (prende('=')) { const e = espressione(); vuole(';'); return { t: 'assegna', nome: n, e, riga }; }
     const a = argomenti();
+    if (n === 'let' && prende(';')) { for (const x of a) if (x.nome) inAttesa.push({ t: 'assegna', nome: x.nome, e: x.e, riga }); return null; }
     return { t: 'chiama', nome: n, argomenti: a, figli: prende(';') ? undefined : istruzione() ?? undefined, segno, riga };
   };
   const tutto: Istruzione[] = [];
-  while (p[i].t !== 'fine') { const s = istruzione(); if (s) tutto.push(s); }
+  while (p[i].t !== 'fine') { const s = istruzione(); tutto.push(...inAttesa.splice(0)); if (s) tutto.push(s); }
   return tutto;
 }

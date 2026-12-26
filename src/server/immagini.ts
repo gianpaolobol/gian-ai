@@ -18,7 +18,7 @@ export const vietata = (prompt: string) => SESSO.test(prompt) || VIOLENZA.test(p
 
 export function richiesta(modello: string, prompt: string, forma: Forma, seme: number): { body: BodyInit; headers: Record<string, string> } {
   const [w, h] = MISURE[forma];
-  if (!modello.includes('flux-2')) return { body: JSON.stringify({ prompt, steps: 4, seed: seme }), headers: { 'content-type': 'application/json' } };
+  if (!modello.includes('flux-2')) return { body: JSON.stringify({ prompt, steps: 4 }), headers: { 'content-type': 'application/json' } };
   // FLUX.2 vuole un modulo a più parti: l'intestazione la mette `fetch`.
   const f = new FormData();
   for (const [k, v] of Object.entries({ prompt, width: w, height: h, seed: seme })) f.append(k, String(v));

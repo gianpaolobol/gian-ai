@@ -1,4 +1,5 @@
-import { leggi } from '@/solido/lingua';
+import { ELENCO } from '@/solido/libreria';
+import { erroreModello } from '@/solido/prova';
 import { leggiOpere, type TipoOpera } from '@/lib/opere';
 
 /**
@@ -13,7 +14,8 @@ const IMMAGINE = new RegExp(`${DOPO(String.raw`\b(immagin[ei]|illustrazion[ei]|f
 /** Cercare, spiegare o leggere non è creare. */
 const NON = /\b(cerca\w*|trova\w*|scarica\w*|dove (posso|trovo)|come si (fa|crea|stampa|disegna)|come (faccio|posso)|descriv\w+|spieg\w+|legg(i|ere|imi)|analizz\w+|cos['’]è|che cos)\b/i;
 
-export function capacitaDi(domande: string[], ultimaRisposta = ''): TipoOpera | null {
+/** Chiesta con queste parole, non dedotta dal seguito di un discorso. */
+export function richiestaDi(domande: string[]): TipoOpera | null {
   const t = (domande.at(-1) ?? '').slice(0, 3_000);
   if (!NON.test(t.slice(0, 200))) {
     if (SOLIDO.test(t)) return 'solido';
@@ -21,8 +23,11 @@ export function capacitaDi(domande: string[], ultimaRisposta = ''): TipoOpera | 
     if (DOCUMENTO.test(t)) return 'documento';
     if (IMMAGINE.test(t)) return 'immagine';
   }
-  // «Fallo più alto», «aggiungi una colonna»: si continua l'opera appena consegnata.
-  return t.length < 800 ? (leggiOpere(ultimaRisposta).opere.at(-1)?.tipo ?? null) : null;
+  return null;
+}
+/** «Fallo più alto», «aggiungi una colonna»: si continua l'opera appena consegnata. */
+export function capacitaDi(domande: string[], ultimaRisposta = ''): TipoOpera | null {
+  return richiestaDi(domande) ?? ((domande.at(-1) ?? '').length < 800 ? (leggiOpere(ultimaRisposta).opere.at(-1)?.tipo ?? null) : null);
 }
 
 const COMUNE = 'Puoi creare davvero questo file: lo costruisce l’app dal blocco qui sotto. Non dire che non puoi e non spiegare come farlo altrove. Prima del blocco scrivi una o due frasi; non ripetere il contenuto fuori dal blocco e non citare il formato. Se l’utente chiede altro, rispondi normalmente senza blocco. Se chiede una correzione, riscrivi il blocco intero.';
@@ -43,9 +48,12 @@ L’utente lo scarica in Word o in PDF. Scrivi il documento finito, non una trac
 Ogni titolo con # apre un foglio con una sola tabella, che comincia dalla riga 1: l’intestazione è la riga 1, i dati partono dalla 2. Calcola sempre con formule, mai a mano, e controlla che righe e colonne siano quelle giuste. Numeri senza testo attorno. Dati inventati solo se l’utente chiede un esempio.`,
   solido: `${COMUNE}
 <<<SOLIDO titolo breve
-codice OpenSCAD
+misure in cima come variabili, poi il codice OpenSCAD
 <<<FINE
-Regole del modello: millimetri; misure principali come variabili in alto, con un commento; un solo pezzo chiuso appoggiato su z=0, stampabile senza supporti quando si può; pareti di almeno 1,2 mm; giochi di 0,2-0,3 mm negli incastri; nelle sottrazioni fai sporgere di 1 mm ciò che togli; le parti unite devono compenetrarsi. Disponibili: cube, sphere, cylinder, polyhedron, square, circle, polygon, text, linear_extrude, rotate_extrude, translate, rotate, scale, mirror, resize, offset, hull, minkowski, union, difference, intersection, for, if, let, module, function. Niente librerie, import o include. Se mancano misure decisive scegli valori sensati e dilli. Per forme organiche come persone o animali avvisa che il risultato sarà semplificato.`,
+Per prima cosa guarda se basta uno di questi pezzi pronti, già provati e stampabili: richiamalo con le misure, senza riscriverlo. Si possono unire, sottrarre e spostare come ogni altra forma.
+${ELENCO}
+Esempio completo: <<<SOLIDO Portachiavi Anna, poi a capo portachiavi("Anna", corpo=12); poi a capo <<<FINE
+Se nessuno va bene scrivi il modello con le forme di base. Regole: millimetri; un solo pezzo chiuso appoggiato su z=0, stampabile senza supporti quando si può; pareti di almeno 1,2 mm; giochi di 0,2-0,3 mm negli incastri; nelle sottrazioni fai sporgere di 1 mm ciò che togli; le parti unite devono compenetrarsi. Disponibili: cube, sphere, cylinder, polyhedron, square, circle, polygon, text, linear_extrude, rotate_extrude, translate, rotate, scale, mirror, resize, offset, hull, minkowski, union, difference, intersection, for, if, let, module, function. Niente librerie, import o include. Se mancano misure decisive scegli valori sensati e dilli. Per forme organiche come persone o animali avvisa che il risultato sarà semplificato.`,
   immagine: `${COMUNE}
 <<<IMMAGINE quadrata titolo breve
 detailed description in English: subject, setting, style, light, framing
@@ -54,11 +62,21 @@ Dopo IMMAGINE scrivi quadrata, orizzontale o verticale. La descrizione va in ing
 };
 export const istruzioniCapacita = (t: TipoOpera, vocale: boolean) => (vocale ? 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.' : ISTRUZIONI[t]);
 
+/** Alcune AI scrivono il modello in un normale riquadro di codice: lo si accetta lo stesso. */
+export function sistemaOpera(testo: string, attesa: TipoOpera): string {
+  if (attesa !== 'solido' || /<<<SOLIDO/.test(testo)) return testo;
+  const m = [...testo.matchAll(/^```(?:openscad|scad|c|cpp)?[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)].find((x) => /\w+\s*\([\s\S]*\)\s*[;{]/.test(x[1]));
+  return m ? testo.replace(m[0], () => `<<<SOLIDO Modello 3D\n${m[1].trim()}\n<<<FINE`) : testo;
+}
+
 /** Un'opera che non si può costruire va rifatta prima di mostrarla. Null = va bene. */
-export function operaGuasta(testo: string): string | null {
-  for (const o of leggiOpere(testo).opere) {
+export function operaGuasta(testo: string, attesa: TipoOpera | null = null): string | null {
+  const { opere } = leggiOpere(testo);
+  // Una domanda breve per avere le misure va bene, e un'immagine si può rifiutare. Il resto si doveva consegnare.
+  if (!opere.length && attesa && attesa !== 'immagine' && !(testo.length < 600 && /\?\s*$/.test(testo))) return 'opera mancante';
+  for (const o of opere) {
     if (o.incompleta && o.tipo !== 'documento') return 'opera incompleta';
-    if (o.tipo === 'solido') try { if (!leggi(o.corpo).length) return 'modello vuoto'; } catch { return 'modello non valido'; }
+    if (o.tipo === 'solido') { const e = erroreModello(o.corpo); if (e) return `modello non valido: ${e}`; }
     if (o.tipo === 'foglio' && !/^\s*\|?.*\|.*\n\s*\|?\s*:?-{2,}/m.test(o.corpo)) return 'foglio senza tabella';
   }
   return null;

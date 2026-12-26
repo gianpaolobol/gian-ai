@@ -3,7 +3,7 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
-import { capacitaDi, istruzioniCapacita, operaGuasta } from './capacita';
+import { capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, sistemaOpera } from './capacita';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -158,7 +158,10 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   /** A voce e con testo letto da fuori un'AI non propone ricordi. */
   const propone = Boolean(o.ricordi) && !o.vocale && !o.fonti;
   /** Cosa chiede di creare l'utente: file, immagine o modello 3D. Lo decide la struttura, vale per ogni AI. */
-  const opera = o.fonti || o.soltanto ? null : capacitaDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo), messaggi.findLast((m) => m.ruolo === 'assistant')?.testo);
+  const chieste = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo);
+  /** Perché l'opera di prima non andava: lo si dice all'AI che riprova. */
+  let sbaglio = '';
+  const opera = o.fonti || o.soltanto ? null : capacitaDi(chieste, messaggi.findLast((m) => m.ruolo === 'assistant')?.testo);
   const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
@@ -325,7 +328,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
           model: m.modello,
           messages: [
             // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale))].filter(Boolean).join('\n\n') },
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale)), sbaglio && `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.`].filter(Boolean).join('\n\n') },
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
             ...(trovati.length ? taglia(messaggi, 6_000) : contesto).map((x) => ({ role: x.ruolo, content: x.testo })),
@@ -358,7 +361,8 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
     }
 
     const grezzo = corpo?.choices?.[0]?.message?.content;
-    const testo = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
+    const scritto = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
+    const testo = opera ? sistemaOpera(scritto, opera) : scritto;
     const parole = web && testo ? chiedeRicerca(testo) : null;
     if (parole) {
       if (cercato) { segnala('ha chiesto un’altra ricerca'); continue; }
@@ -368,9 +372,10 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       restanti = [m, ...restanti];
       continue;
     }
-    const guasto = testo ? (opera && operaGuasta(testo)) || (imp ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null) : null;
+    const guasto = testo ? (opera && !o.vocale && operaGuasta(testo, richiestaDi(chieste))) || (imp ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null) : null;
     if (guasto) {
-      segnala(`risposta scartata: ${guasto}`);
+      segnala(`risposta scartata: ${guasto.split(':')[0]}`);
+      if (opera) sbaglio = guasto;
       if (imp) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
       // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
       if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [] };
