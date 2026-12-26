@@ -1,0 +1,8 @@
+import { interroga, paroleTema, passatoDi, sfoglia, temaDi } from '../../src/server/canali.ts';
+const D = ['Trova un audiolibro di Pinocchio', 'podcast sull’architettura', 'ultimo giornale radio', 'libri di Palladio sull’architettura', 'libri su Aldo Rossi da leggere gratis', 'modelli 3D di un vaso', 'file STL del Colosseo', 'open data sugli alberi di Bologna', 'dati aperti sugli edifici in Emilia', 'dati aperti sulle scuole di Milano', 'dataset sugli incidenti stradali', 'studi scientifici sulle amatossine nei funghi', 'articoli scientifici sull’architettura razionalista', 'dipinti di Morandi', 'oggetti di design Olivetti', 'cosa dicono su Bluesky di Bologna', 'post su Mastodon su Linux', 'forum su Raspberry Pi', 'radio locali di Bologna', 'immagini libere di portici', 'wikipedia Aldo Rossi architetto', 'Com’era il sito comune.bologna.it nel 2005?', 'Com’era repubblica.it nel 1998?', 'vecchie versioni di stampa3dbologna.com'];
+for (const d of D) {
+  const t0 = Date.now(), p = passatoDi(d), t = p ? null : temaDi(d);
+  const r = p ? await sfoglia(p, fetch) : await interroga(t!, d, fetch);
+  console.log(`## ${d} → ${p ? 'passato' : t!.id} «${t ? paroleTema(d, t) : p!.sito}» ${r.voci.length} voci, ${r.usate} richieste, ${Date.now() - t0}ms`);
+  for (const v of r.voci) { let s = ''; if (process.env.LINK && r.voci.indexOf(v) === 0) s = await fetch(v.url, { headers: { 'user-agent': 'GianAI/1.0 (+https://gian-ai.expo.app)' }, signal: AbortSignal.timeout(12000) }).then((x) => `[${x.status}]`, () => '[?]'); console.log(`- ${s} ${v.titolo.slice(0, 80)} | ${v.url} | ${v.testo.slice(0, 140)}`); }
+}

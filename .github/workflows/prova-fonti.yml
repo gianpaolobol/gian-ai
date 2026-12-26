@@ -1,0 +1,15 @@
+name: Prova fonti
+on:
+  push:
+    branches: [prova/fonti]
+permissions:
+  contents: read
+jobs:
+  fonti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: LINK=1 node tests/reali/canali.mts
