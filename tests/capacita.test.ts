@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as immagine } from '@/app/api/immagine+api';
 import { leggiOpere, nomeFile } from '@/lib/opere';
-import { capacitaDi, operaGuasta } from '@/server/capacita';
+import { capacitaDi, istruzioniCapacita, operaGuasta } from '@/server/capacita';
 
 describe('riconosce cosa creare', () => {
   it.each([
@@ -75,4 +75,11 @@ describe('immagini', () => {
   it('rifiuta richieste sbagliate o vietate senza spendere', async () => {
     expect((await d({ descrizione: 'nude woman' })).status).toBe(422); expect((await d({ forma: 'tonda' })).status).toBe(400); expect((await d({ forma: 'constructor' })).status).toBe(400); expect(richieste).toEqual([]); expect(uso).toBe(0);
   });
+});
+
+it('spinge a usare il pezzo pronto e scarta chi lo riscrive', () => {
+  expect(istruzioniCapacita('solido', false, 'Crea un ingranaggio 3D con 20 denti')).toContain('parti dal pezzo pronto ingranaggio(');
+  expect(istruzioniCapacita('solido', false, 'Crea un cavallo in 3D')).not.toContain('parti dal pezzo pronto');
+  expect(operaGuasta('<<<SOLIDO a\nmodule ingranaggio(d) { cylinder(h=8, d=d); }\ningranaggio(20);\n<<<FINE')).toMatch(/pezzo pronto/);
+  expect(operaGuasta('<<<SOLIDO a\nmodule mio() { cube(10); }\nmio();\n<<<FINE')).toBeNull();
 });

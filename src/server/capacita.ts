@@ -60,7 +60,14 @@ detailed description in English: subject, setting, style, light, framing
 <<<FINE
 Dopo IMMAGINE scrivi quadrata, orizzontale o verticale. La descrizione va in inglese, da 30 a 80 parole, fedele alla richiesta. Un’eventuale scritta va fra virgolette, breve. Rifiuta con gentilezza e senza blocco: nudità o sesso, minori in contesti inadatti, persone reali riconoscibili, violenza esplicita, documenti falsi, personaggi o marchi altrui.`,
 };
-export const istruzioniCapacita = (t: TipoOpera, vocale: boolean) => (vocale ? 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.' : ISTRUZIONI[t]);
+/** Il pezzo pronto che risponde da solo alla richiesta: detto per nome, le AI lo usano invece di ridisegnarlo. */
+const PEZZI: [RegExp, string][] = [[/ingranagg/i, 'ingranaggio'], [/portachiav/i, 'portachiavi'], [/targhett/i, 'targhetta'], [/scatol|contenitore con coperchio/i, 'scatola'], [/\bganci/i, 'gancio'], [/\bstaff/i, 'staffa'], [/(supporto|porta|stand)[\s\S]{0,20}(telefon|cellular|smartphone|iphone)/i, 'supporto_telefono'], [/\bvas[oi]\b/i, 'vaso'], [/manopol/i, 'manopola'], [/distanzial/i, 'distanziale']];
+export const pezzoPronto = (domanda: string) => PEZZI.find(([r]) => r.test(domanda))?.[1] ?? null;
+export const istruzioniCapacita = (t: TipoOpera, vocale: boolean, domanda = '') => {
+  const testo = istruzioniBase(t, vocale), pezzo = t === 'solido' && !vocale ? pezzoPronto(domanda) : null;
+  return pezzo ? `${testo}\nPer questa richiesta parti dal pezzo pronto ${pezzo}(…): richiamalo con le misure chieste. Scrivi forme tue solo per ciò che il pezzo non copre.` : testo;
+};
+const istruzioniBase = (t: TipoOpera, vocale: boolean) => (vocale ? 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.' : ISTRUZIONI[t]);
 
 /** Alcune AI scrivono il modello in un normale riquadro di codice: lo si accetta lo stesso. */
 export function sistemaOpera(testo: string, attesa: TipoOpera): string {
@@ -76,7 +83,11 @@ export function operaGuasta(testo: string, attesa: TipoOpera | null = null): str
   if (!opere.length && attesa && attesa !== 'immagine' && !(testo.length < 600 && /\?\s*$/.test(testo))) return 'opera mancante';
   for (const o of opere) {
     if (o.incompleta && o.tipo !== 'documento') return 'opera incompleta';
-    if (o.tipo === 'solido') { const e = erroreModello(o.corpo); if (e) return `modello non valido: ${e}`; }
+    if (o.tipo === 'solido') {
+      const doppio = [...o.corpo.matchAll(/^\s*module\s+(\w+)/gm)].find((m) => new RegExp(`^${m[1]}\\(`, 'm').test(ELENCO));
+      if (doppio) return `modello non valido: ${doppio[1]} è un pezzo pronto, va richiamato e non riscritto`;
+      const e = erroreModello(o.corpo); if (e) return `modello non valido: ${e}`;
+    }
     if (o.tipo === 'foglio' && !/^\s*\|?.*\|.*\n\s*\|?\s*:?-{2,}/m.test(o.corpo)) return 'foglio senza tabella';
   }
   return null;

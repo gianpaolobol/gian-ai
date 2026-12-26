@@ -179,3 +179,4 @@ Decisione di Gian: sono capacità dell'orchestratore, uguali per ogni AI, non de
 - Immagini: si aggiunge un generatore in `src/server/immagini.ts` solo se è gratuito via API e senza carta. Verificato il 26/12/2026: Nano Banana (Google) e Muse Image (Meta) sono gratuiti solo nelle loro app, via API si pagano. Generatori 3D da foto con API gratuita: nessuno.
 - Le immagini consumano gli stessi 10.000 neuroni al giorno delle AI di Cloudflare: chi alza un tetto rifà la somma.
 - Mai creazioni a voce o nelle chat collegate a GitHub.
+- I pezzi 3D pronti stanno in `src/solido/libreria.ts` (ingranaggio, scatola, gancio, staffa, targhetta, vaso…). Nella prova reale le AI gratuite sbagliano la geometria scritta da zero: per migliorare si aggiunge un pezzo provato, con il suo test di misure. `src/solido/prova.ts` esegue il modello a vuoto sul server e il motivo dell'errore passa all'AI che riprova.
