@@ -129,8 +129,16 @@ describe('percorso', () => {
   });
   it('AI che chiede la ricerca con Groq occupato: Tavily riceve le sue parole e lei risponde', async () => {
     pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte Modena apertura');
-    const r = await vai('Il ponte è già aperto?');
+    const r = await vai('Il ponte è già aperto?', { memoria: false });
     expect(chiamate[1].corpo.query).toBe('ponte Modena apertura'); expect(r.testo).toMatch(/^È aperto\.\n\nFonti/);
+  });
+  it('con i ricordi davanti l’AI non sceglie le parole da cercare: valgono quelle dell’utente', async () => {
+    pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte vicino a via Segreta');
+    await vai('Il ponte è già aperto?'); expect(JSON.stringify(chiamate.filter((c) => /tavily/.test(c.url)))).not.toContain('Segreta'); expect(chiamate[1].corpo.query).toBe('Il ponte è già aperto?');
+  });
+  it('di una chat riservata al motore va solo l’ultima domanda', async () => {
+    const storia = [{ ruolo: 'user', testo: 'Dove abito?' }, { ruolo: 'assistant', testo: 'Abiti in via Segreta.' }, { ruolo: 'user', testo: TV }];
+    const r = await vai(TV, { messaggi: storia }); expect(r.web).toBe(true); const web = chiamate.filter((c) => c.corpo.tools || /tavily/.test(c.url)); expect(web.length).toBeGreaterThan(0); expect(JSON.stringify(web)).not.toContain('Segreta'); expect(JSON.stringify(web)).toContain(TV.slice(0, 15));
   });
   it('spenta senza un sì esplicito, senza chiavi o senza verifica', async () => {
     for (const web of [undefined, false, 'true']) { esterne = 0; await vai(TV, { web }); }

@@ -3,13 +3,14 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
-import { DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, rifiuto } from './controllo';
+import { DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
 import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
@@ -71,11 +72,12 @@ export function classifica(testo: string, vocale = false): Attitudine {
   return testo.length < 160 ? 'veloce' : 'ragionamento';
 }
 
+/** Anche i ricordi solo disponibili chiudono: un'AI che li ha davanti può usarli nella risposta. */
+export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consensoDati' | 'fonti' | 'ricordi' | 'abilita' | 'riservata'>): Perimetro =>
+  ({ proprietario: o.proprietario, consensoDati: o.consensoDati, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
 export function disponibili(o: Opzioni): Modello[] {
-  return MODELLI.filter((m) => {
-    const f = FORNITORI[m.fornitore];
-    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && !o.ricordi?.length && !o.abilita?.length && o.riservata !== true));
-  });
+  const p = perimetroDi(o);
+  return MODELLI.filter((m) => (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && puoRispondere(m.fornitore, p));
 }
 
 /** Per i menu: la stessa AI presso due fornitori è una scelta sola. */
@@ -219,6 +221,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     return letti.length ? { ...r, esiti: letti } : r;
   };
   let pause: Pause = {};
+  /** Ricordi davvero usati, dati di altre app, GitHub, file, o una conversazione non dimostrabilmente libera. */
+  const privata = o.riservata !== false || scelti.length > 0 || Boolean(app || o.fonti || allegato);
   /** Se è finita anche l'ultima richiesta il blocco viaggia con quella riservata alla chiusura: non si perde mai. */
   const costa = async (n: NomeFornitore, r: Response, corpo: any): Promise<boolean> => {
     const libera = esterne > 0;
@@ -227,11 +231,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     return true;
   };
   /** Un'AI diversa da chi ha scritto dice se la risposta basta. Null = nessuna è libera: si consegna. Due richieste. */
-  const rileggi = async (autore: Modello, testo: string, sospetto: string | null): Promise<string | null> => {
-    // Con ricordi, dati di altre app o una chat riservata rilegge solo un'AI dello stesso fornitore che ha appena scritto:
-    // quei testi li ha già ricevuti, così non arrivano a nessuno in più.
-    const chiusa = o.riservata !== false || scelti.length > 0;
-    const liberi = disponibili({ ...o, soltanto: undefined }).filter((x) => (!chiusa || x.fornitore === autore.fornitore) && x.etichetta !== autore.etichetta && RILETTORI.includes(x.etichetta) && !FORNITORI[x.fornitore].usaDati)
+  const rileggi = async (autore: Modello, inviati: Messaggio[], testo: string, sospetto: string | null): Promise<string | null> => {
+    const dove = { ...perimetroDi(o), chiuso: privata };
+    const liberi = disponibili({ ...o, soltanto: undefined }).filter((x) => puoRileggere(x.fornitore, autore.fornitore, dove, env) && x.etichetta !== autore.etichetta && RILETTORI.includes(x.etichetta))
       .sort((a, b) => RILETTORI.indexOf(a.etichetta) - RILETTORI.indexOf(b.etichetta));
     if (!liberi.length || !imp) return null;
     riletta = true;
@@ -245,7 +247,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     try {
       r = await chiama(`${baseDi(g.fornitore, env)}/chat/completions`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env[FORNITORI[g.fornitore].chiave]}` },
-        body: JSON.stringify({ model: g.modello, messages: domandaAlRilettore(messaggi, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
+        body: JSON.stringify({ model: g.modello, messages: domandaAlRilettore(inviati, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
         signal: AbortSignal.timeout(Math.max(1, Math.min(9_000, fine - Date.now()))),
       });
       corpo = await r.json().catch(() => null);
@@ -268,8 +270,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   let cercato = false;
   const ultima = messaggi.at(-1)?.testo ?? '';
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
-  const cerca = async (parole: string): Promise<Risposta | null> => {
+  const cerca = async (chieste: string): Promise<Risposta | null> => {
     cercato = true;
+    // Un'AI che ha davanti ricordi o una chat riservata potrebbe metterli nelle parole da cercare: si usano solo quelle dell'utente.
+    const parole = privata ? paroleDa(ultima) : chieste;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
     const link = linkIn(ultima);
     const social = link ? null : socialIn(`${ultima}\n${parole}`);
@@ -319,7 +323,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
             // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
-            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
+            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(privata ? messaggi.slice(-1) : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
             : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
@@ -382,6 +386,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!m) break;
     restanti = restanti.filter((x) => x.id !== id);
 
+    // Ultimo controllo prima di ogni invio: vale anche per riserve e rifacimenti.
+    if (!puoRispondere(m.fornitore, perimetroDi(o))) continue;
     const f = FORNITORI[m.fornitore];
     const segnala = (motivo: string) => console.warn(`[orchestratore] ${m.id}: ${motivo}`);
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */
@@ -399,6 +405,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
 
     let r: Response;
     let corpo: any;
+    /** Ciò che questa AI riceve della conversazione: chi rilegge non può vedere di più. */
+    const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero;
     esterne--;
     try {
       r = await chiama(`${baseDi(m.fornitore, env)}/chat/completions`, {
@@ -412,7 +420,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !(vedenti && m.vede) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
-            ...(trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero).map((x, i, t) => ({ role: x.ruolo, content: vedenti && m.vede && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
+            ...inviati.map((x, i, t) => ({ role: x.ruolo, content: vedenti && m.vede && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
           ],
           [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: opera && !o.vocale ? TOKEN_OPERA : TOKEN_RISPOSTA,
           ...m.parametri,
@@ -452,40 +460,42 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       restanti = [m, ...restanti];
       continue;
     }
-    const visto = testo && imp && !opera && !o.fonti && !o.soltanto ? esamina(ultima, testo) : null;
-    const guasto = testo ? (opera && !o.vocale && operaGuasta(testo, richiestaDi(chieste, tipoAllegato), tipoAllegato, allegato?.scheda)) || (imp ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null) || (allegato || lungo || app ? null : visto?.certo) : null;
+    // Le proposte di ricordi si tolgono subito: da qui in poi nessun controllo, voto o riserva le vede. Una risposta fatta solo di proposte resta vuota.
+    const proposte = propone && testo ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
+    const visto = proposte.testo && imp && !opera && !o.fonti && !o.soltanto ? esamina(ultima, proposte.testo) : null;
+    const guasto = testo ? (opera && !o.vocale && operaGuasta(testo, richiestaDi(chieste, tipoAllegato), tipoAllegato, allegato?.scheda)) || (imp ? difetto(ultima, proposte.testo || 'Va bene.', corpo?.choices?.[0]?.finish_reason) : null) || (allegato || lungo || app ? null : visto?.certo) : null;
     if (guasto) {
       // Nei log solo il tipo di difetto: il resto può contenere parole dell'utente.
       segnala(`risposta scartata: ${guasto === visto?.certo ? 'insufficiente' : guasto.split(':')[0]}`);
       if (opera || guasto === visto?.certo) sbaglio = guasto;
       if (imp) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
       // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
-      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [], ...(app && !trovati.length ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) };
+      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(proposte.testo, trovati.map((x) => x.url)) : proposte.testo || 'Va bene.', modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [], ...(app && !trovati.length ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) };
       if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
       break;
     }
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
     // Prima di consegnarla la si fa rileggere, ma solo se resta di che rifarla: due richieste per rileggere, due per riprovare.
-    if (testo && imp?.rileggi && visto && !rifiuto(testo) && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
+    const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
+    if (daLeggere && imp && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
       && daRileggere(ultima, { sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
-      // Le proposte di ricordi non fanno parte della risposta: chi rilegge non le vede.
-      const manca = await rileggi(m, propone ? estraiProposte(testo, o.ricordi ?? []).testo || testo : testo, visto.sospetto);
+      const manca = await rileggi(m, inviati, daLeggere, visto.sospetto);
       if (manca) {
         segnala('risposta insufficiente: si rifà');
         sbaglio = manca;
-        const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
-        diScorta ??= { testo: p.testo || testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi };
+        diScorta ??= { testo: proposte.testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: proposte.ricordi };
         // Se l'AI l'ha scelta l'utente riprova la stessa; altrimenti tocca a un'altra, non alla stessa presso un altro fornitore.
         restanti = o.scelto ? [m, ...restanti] : [...restanti.filter((x) => x.etichetta !== m.etichetta), ...restanti.filter((x) => x.etichetta === m.etichetta)];
         continue;
       }
     }
     if (testo) {
-      const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
+      const p = proposte;
       return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
+    // Non ha risposto: è un problema di disponibilità, non di qualità. Si mette in pausa e il suo voto non cambia.
     segnala('risposta vuota');
-    if (imp && scartate.length < 3) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
+    pause[m.id] = 60;
   }
   const ricalco = diScorta && opera && sbaglio && !o.vocale ? ripiego(ricevuti.at(-1)?.testo ?? '', allegato, opera) : null;
   if (ricalco) return chiudi({ testo: ricalco, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });

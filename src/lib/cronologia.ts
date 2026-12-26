@@ -4,6 +4,8 @@ import { supabase } from './supabase';
 export type Conversazione = { id: string; titolo: string; aggiornata_il?: string };
 const errore = (e: unknown) => { if (e) throw e; };
 const TITOLO_MAX = 60;
+/** Senza la migrazione 0007 la colonna `prova` manca: la chat si salva lo stesso e, riaperta, vale come riservata. */
+const senzaProva = (e: { code?: string; message?: string }) => ['42703', 'PGRST204'].includes(e.code ?? '') && /prova/.test(e.message ?? '');
 
 export async function elencaConversazioni(): Promise<Conversazione[]> {
   const { data, error } = await supabase().from('conversazioni').select('id,titolo,aggiornata_il').order('aggiornata_il', { ascending: false }).limit(200);
@@ -31,12 +33,16 @@ export async function eliminaConversazione(id: string): Promise<void> {
 }
 
 export async function leggiMessaggi(conversazione: string): Promise<(Messaggio & { id: number })[]> {
-  const { data, error } = await supabase().from('messaggi').select('id,ruolo,testo,modello').eq('conversazione', conversazione).order('id');
+  const chiedi = (colonne: string) => supabase().from('messaggi').select(colonne).eq('conversazione', conversazione).order('id');
+  let { data, error } = await chiedi('id,ruolo,testo,modello,prova');
+  if (error && senzaProva(error)) ({ data, error } = await chiedi('id,ruolo,testo,modello'));
   errore(error);
-  return data as (Messaggio & { id: number })[];
+  return data as unknown as (Messaggio & { id: number })[];
 }
 export async function salvaMessaggio(conversazione: string, m: Messaggio): Promise<number> {
-  const { data, error } = await supabase().from('messaggi').insert({ conversazione, ruolo: m.ruolo, testo: m.testo, ...(m.modello ? { modello: m.modello } : {}) }).select('id').single();
+  const salva = (prova: object) => supabase().from('messaggi').insert({ conversazione, ruolo: m.ruolo, testo: m.testo, ...(m.modello ? { modello: m.modello } : {}), ...prova }).select('id').single();
+  let { data, error } = await salva(m.prova ? { prova: m.prova } : {});
+  if (error && m.prova && senzaProva(error)) ({ data, error } = await salva({}));
   errore(error);
   return (data as { id: number }).id;
 }

@@ -281,3 +281,17 @@ Dalla revisione di ChatGPT sulla PR 30 e da un riesame di Claude. Sostituisce i 
 - Chi rilegge sceglie il difetto da un elenco chiuso (`DIFETTI`). Le parole che scrive non arrivano mai a chi riprova: la frase la mette la struttura.
 - Con ricordi, dati di altre app o una chat riservata rilegge e giudica solo un'AI dello stesso fornitore che ha scritto: quei testi li ha già ricevuti. Se non c'è, si consegna senza rilettura. I ricordi e le proposte di ricordi non vanno mai a chi rilegge.
 - `certo` solo quando non esiste un altro modo giusto di dire la stessa cosa: frazioni, resti, numeri a parole, elenchi con punti o virgole e tabelle in codice non si condannano.
+
+## [Claude] Rettifica: riservatezza decisa dal server — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA30-01…07), consegnato da Gian. Prevale sulle due sezioni precedenti.
+
+- `src/server/provenienza.ts`: ogni risposta esce con una prova firmata che dice quali fonti riservate l'hanno toccata, anche nei turni prima. L'app la conserva (`messaggi.prova`, migrazione 0007) e la rimanda. Risposta senza prova valida = provenienza sconosciuta = riservata. L'app può solo chiudere di più.
+- `src/server/destinatari.ts` è l'unica regola su chi può ricevere cosa. Si ricontrolla prima di ogni invio: prima risposta, rilettura, giudizio, rifacimento, riserve. La qualità di un'AI non la supera mai.
+- Contenuti riservati o sconosciuti: nessuna rilettura con un'AI. `RILETTURA_RISERVATA=stesso-fornitore` la permette presso chi ha appena risposto: la accende solo Gian.
+- Chi rilegge riceve la domanda e la risposta, più i due turni prima solo se la domanda non si capisce da sola, e solo da ciò che ha ricevuto chi ha scritto (`inviati`).
+- Le proposte di ricordi si tolgono subito dopo la risposta. Se non resta altro non si rilegge: mai tornare al testo grezzo.
+- In una chat riservata al motore di ricerca va solo l'ultima domanda dell'utente, mai lo storico né parole scritte da un'AI.
+- Voti e disponibilità sono separati: risposta vuota, errore o attesa mettono in pausa il modello e non toccano il voto. Quota e pause stanno in `uso_modelli`, la qualità in `esiti_ia`. La latenza non si registra.
+- La migrazione 0007 si può eseguire prima di pubblicare. Senza, tutto funziona, ma le chat riaperte valgono come riservate.
+- Limiti: il testo che l'utente copia a mano da una chat riservata nella domanda non è riconoscibile. La calibrazione dei rilettori è simulata, non provata con AI vere.

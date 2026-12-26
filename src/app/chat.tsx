@@ -156,7 +156,7 @@ export default function Chat() {
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi, fresca: true });
+      const risposta = voce({ ruolo: 'assistant', testo: r.testo, prova: r.prova, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi, fresca: true });
       if (c.signal.aborted) throw new Error('interrotta');
       porta('domanda');
       setMessaggi([...cronologia, risposta]);

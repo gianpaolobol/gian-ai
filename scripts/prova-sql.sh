@@ -26,6 +26,7 @@ for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
 "${P[@]}" -f server/supabase/migrations/0004_ricerca.sql
 "${P[@]}" -f server/supabase/migrations/0005_apprendimento.sql
 "${P[@]}" -f server/supabase/migrations/0006_abilita.sql
+"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
@@ -38,6 +39,10 @@ uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
 uguale "A legge il proprio messaggio" "$(utente $A 'select count(*) from messaggi')" 1
+utente $A "insert into messaggi (conversazione,ruolo,testo,prova) values ('$C','assistant','eccomi','o.firma')" >/dev/null
+uguale "la prova della risposta si conserva" "$(utente $A "select prova from messaggi where prova is not null")" o.firma
+uguale "una prova troppo lunga si rifiuta" "$(utente $A "insert into messaggi (conversazione,ruolo,testo,prova) values ('$C','assistant','x',repeat('a',81))" | grep -c check || true)" 1
+utente $A "delete from messaggi where ruolo='assistant'" >/dev/null
 uguale "B non vede le chat di A" "$(utente $B 'select count(*) from conversazioni')" 0
 uguale "B non vede i messaggi di A" "$(utente $B 'select count(*) from messaggi')" 0
 rifiutato "B non scrive nella chat di A" $B "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','x')"

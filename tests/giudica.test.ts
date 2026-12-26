@@ -31,7 +31,7 @@ beforeEach(() => {
   });
 });
 const req = (b?: unknown) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b ? JSON.stringify(b) : undefined, headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
-const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, modello: 'groq-20b', ...o }))).json();
+const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, riservata: false, modello: 'groq-20b', ...o }))).json();
 const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { ia, argomento: 'cultura', domanda: D, risposta });
 const valuta = async (giudizio: unknown, risposta = R) => (await giudica(req({ giudizio, domanda: D, risposta }))).json();
 
