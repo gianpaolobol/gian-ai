@@ -215,7 +215,7 @@ const DISEGNA = new Set(['linea', 'curva', 'cerchio', 'arco', 'ellisse', 'testo'
  */
 export function decimali(t: string): string {
   if (/^\s*unita\s+(mm|cm)/im.test(t) || !/(^|\s)-?\d+,\d\d,-?\d+,\d\d(?=\s|$)/m.test(t)) return t;
-  return t.split(/("[^"]*")/).map((x, i) => (i % 2 ? x : x.replace(/(^|\s)(-?\d+),(\d\d),(-?\d+),(\d\d)(?=\s|$)/gm, '$1$2.$3,$4.$5').replace(/(^|\s)(-?\d+),(\d\d),(-?\d+\.\d+|-?\d)(?=\s|$)/gm, '$1$2.$3,$4').replace(/(^|\s)(-?\d+\.\d+|-?\d),(-?\d+),(\d\d)(?=\s|$)/gm, '$1$2,$3.$4'))).join('');
+  return t.split(/("[^"]*")/).map((x, i) => (i % 2 ? x : x.replace(/(^|\s)(-?\d+),(\d\d),(-?\d+),(\d\d)(?=\s|$)/gm, '$1$2.$3,$4.$5').replace(/(^|\s)(-?\d+),(\d\d),(-?\d+\.\d+|-?\d)(?=\s|$)/gm, '$1$2.$3,$4').replace(/(^|\s)(-?\d+\.\d+|-?\d),(-?\d),(\d\d)(?=\s|$)/gm, '$1$2,$3.$4'))).join('');
 }
 /** Prova sul server, senza costruire nulla. Null = va bene. */
 export function erroreDisegno(sorgente: string, ritocco: boolean, conImmagine: boolean): string | null {
