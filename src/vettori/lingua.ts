@@ -88,8 +88,8 @@ function punti(t: string): string[] | null {
   const e = ['']; let f = 0; for (const c of n) { if (c === '(') f++; if (c === ')') f--; if (c === ',' && !f) e.push(''); else e[e.length - 1] += c; }
   return e.length === 2 && e.every((x) => x.trim()) ? e : null;
 }
-const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', fori: 'foro', hole: 'foro', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', appartamento: 'alloggio', casa: 'alloggio', locale: 'stanza', vano: 'stanza', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
-const COMANDI = 'unita layer linea poligono rettangolo cerchio foro arco ellisse curva testo quota campitura alloggio stanza muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
+const ALIAS: Record<string, string> = { polilinea: 'linea', linee: 'linea', segmento: 'linea', line: 'linea', esagono: 'regolare', fori: 'foro', hole: 'foro', cerchi: 'cerchio', circle: 'cerchio', rect: 'rettangolo', polygon: 'poligono', text: 'testo', scritta: 'testo', spline: 'curva', arc: 'arco', ellissi: 'ellisse', parete: 'muro', muri: 'muro', appartamento: 'alloggio', casa: 'alloggio', locale: 'stanza', vano: 'stanza', cancella: 'elimina', trasla: 'sposta', muovi: 'sposta', specchio: 'specchia', select: 'seleziona', unità: 'unita', unit: 'unita', dimensione: 'quota', riempimento: 'campitura', retino: 'campitura', nascondi: 'spegni', mostra: 'accendi' };
+const COMANDI = 'unita layer linea poligono rettangolo cerchio foro stella regolare arco ellisse curva testo quota campitura alloggio stanza muro porta finestra ambiente ricalca seleziona sposta copia ruota scala specchia elimina cambia sostituisci rinomina spegni accendi togli salva ripeti fine'.split(' ');
 
 export function leggiDisegno(sorgente: string): Passo[] {
   const righe = decimali(sorgente.replace(/\r/g, '').replace(/[“”«»]/g, '"')).split('\n');
@@ -99,7 +99,7 @@ export function leggiDisegno(sorgente: string): Passo[] {
     for (let i = da; i < a; i++) {
       const riga = i + 1;
       // Commenti, elenchi e punti e virgola: abitudini delle AI che non cambiano il senso. Un colore #rrggbb non è un commento.
-      const r = righe[i].replace(/("[^"]*")|(^|\s)(?:\/\/|#(?![0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\b)).*$/g, (_, v0?: string) => v0 ?? '').replace(/^\s*(?:[-*•]|\d+[.)])\s+(?=\p{L})/u, '').replace(/;\s*$/, '').replace(/,\s+(?=[-+(\d.\p{L}])/gu, (m, k: number, t: string) => ((t.slice(0, k).match(/"/g)?.length ?? 0) % 2 ? m : ',')).trim();
+      const r = righe[i].replace(/("[^"]*")|(^|\s)(?:\/\/|#(?![0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\b)).*$/g, (_, v0?: string) => v0 ?? '').replace(/^\s*(?:[-*•]|\d+[.)])\s+(?=\p{L})/u, '').replace(/;\s*$/, '').replace(/(^|\s)\[(\p{L}[^\[\],|]*)\](?=\s|$)/gu, '$1$2').replace(/,\s+(?=[-+(\d.\p{L}])/gu, (m, k: number, t: string) => ((t.slice(0, k).match(/"/g)?.length ?? 0) % 2 ? m : ',')).trim();
       if (!r || /^```/.test(r)) continue;
       const da1 = /^([\p{L}_][\p{L}\p{N}_]*)\s*=\s*([^="]+)$/u.exec(r);
       if (da1) { v.set(da1[1].toLowerCase(), calcola(da1[2], v, riga)); continue; }
@@ -130,6 +130,12 @@ export function leggiDisegno(sorgente: string): Passo[] {
           metti({ riga, c: 'linea', chiusa: true, p: [[x0 + r, y0], [x1 - r, y0], [x1, y0 + r], [x1, y1 - r], [x1 - r, y1], [x0 + r, y1], [x0, y1 - r], [x0, y0 + r]], curve: [0, k, 0, k, 0, k, 0, k] }); break;
         }
         case 'cerchio': { const d = voce('diametro') ?? voce('d'); metti({ riga, c, o: pos(nudi[0], 'il centro'), r: d === undefined ? positivo(voce('raggio') ?? voce('r') ?? nudi[1], 'il raggio') : positivo(d, 'il diametro') / 2 }); break; }
+        // Le punte le calcola la struttura: le AI, a mano, uniscono i vertici vicini e la stella diventa un pentagono.
+        case 'stella': case 'regolare': {
+          const o = pos(nudi[0], 'il centro'), k = primo.toLowerCase() === 'esagono' ? 6 : Math.round(n(voce(c === 'stella' ? 'punte' : 'lati') ?? nudi[1], c === 'stella' ? 'il numero di punte' : 'il numero di lati')), q = primo.toLowerCase() === 'esagono' ? 1 : 2, R = positivo(voce('raggio') ?? nudi[q], 'il raggio'); if (k < 3 || k > 200) throw new ErroreDisegno(`${c}: servono da 3 a 200 ${c === 'stella' ? 'punte' : 'lati'}`, riga);
+          const dentro = c === 'regolare' ? R : (voce('interno') ?? nudi[3]) !== undefined ? positivo(voce('interno') ?? nudi[3], 'il raggio interno') : k > 4 ? (R * Math.cos((2 * Math.PI) / k)) / Math.cos(Math.PI / k) : R * 0.4, m = c === 'stella' ? 2 * k : k;
+          metti({ riga, c: 'linea', chiusa: true, p: Array.from({ length: m }, (_, i): Punto => { const g = Math.PI / 2 + (2 * Math.PI * i) / m, r0 = c === 'stella' && i % 2 ? dentro : R; return [o[0] + r0 * Math.cos(g), o[1] + r0 * Math.sin(g)]; }) }); break;
+        }
         // Di un foro si dà sempre il diametro: nella prova reale un'AI ha scritto il diametro al posto del raggio e i fori erano doppi.
         case 'foro': metti({ riga, c: 'cerchio', o: pos(nudi[0], 'il centro'), r: voce('raggio') !== undefined ? positivo(voce('raggio'), 'il raggio') : positivo(voce('diametro') ?? voce('d') ?? nudi[1], 'il diametro') / 2 }); break;
         case 'arco': metti({ riga, c, o: pos(nudi[0], 'il centro'), r: positivo(nudi[1], 'il raggio'), da: n(nudi[2], 'l’angolo iniziale'), a: n(nudi[3], 'l’angolo finale') }); break;
@@ -144,7 +150,7 @@ export function leggiDisegno(sorgente: string): Passo[] {
         case 'campitura': { const s = resto.find((x) => /^\p{L}+$/u.test(x))?.toLowerCase(); metti({ riga, c, stile: s === 'righe' || s === 'incrocio' ? s : 'pieno', p: tanti(resto, 3) }); break; }
         case 'alloggio': {
           const f = { mm: 1000, cm: 100, m: 1 }[(esce.findLast((x) => x.c === 'unita') as { u: Unita } | undefined)?.u ?? 'm']; if (!esce.some((x) => x.c === 'unita')) metti({ riga, c: 'unita', u: 'm' });
-          const voci = [...r.matchAll(/("[^"]+"|[\p{L}][\p{L}\p{N}_]*)\s*=\s*([\d.]+)/gu)].map((x) => ({ nome: senza(x[1]).replace(/_/g, ' ').replace(/^./, (y) => y.toUpperCase()), mq: Number(x[2]) }));
+          const voci = [...r.matchAll(/("[^"]+"|[\p{L}][\p{L}\p{N}_]*)\s*=\s*(\d+(?:[.,]\d{1,2}(?!\d))?)/gu)].map((x) => ({ nome: senza(x[1]).replace(/_/g, ' ').replace(/^./, (y) => y.toUpperCase()), mq: Number(x[2].replace(',', '.')) }));
           if (!voci.length || voci.some((x) => !(x.mq >= 1 && x.mq <= 400)) || voci.length > 14) throw new ErroreDisegno('alloggio: si scrive Soggiorno=20 Cucina=8 Camera=14 Bagno=5, con le superfici in metri quadri', riga);
           const a = componiAlloggio(voci), P = (q: Punto): Punto => [q[0] * f + ox, q[1] * f + oy];
           for (const m of muriDi(a.stanze, 0.3, 0.1)) metti({ riga, c: 'muro', p: [P(m.a), P(m.b)], s: m.s * f });

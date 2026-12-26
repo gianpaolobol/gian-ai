@@ -53,6 +53,10 @@ describe('alloggi e stanze', () => {
     for (const t of ['linea 0,0 9,00,0', 'unita mm\nlinea 0,0 9,00,7,00', 'linea 0,0 9,00,7,00 4,50,12']) expect(erroreDisegno(t, false, false)).not.toBeNull();
     expect((leggiDisegno('linea 0,0 9,00,7,00\ntesto 0,0 1 "a 1,20,3,40 b"')[1] as any).t).toBe('a 1,20,3,40 b');
   });
+  it('stella e poligoni regolari: i vertici li calcola la struttura', () => {
+    const s = (leggiDisegno('stella 0,0 5 50')[0] as any).p as number[][]; expect(s).toHaveLength(10); expect(s[0].map(Math.round)).toEqual([0, 50]); expect(Math.hypot(s[1][0], s[1][1])).toBeCloseTo(19.1, 1); expect((leggiDisegno('esagono 0,0 10')[0] as any).p).toHaveLength(6); expect((leggiDisegno('regolare 0,0 8 10')[0] as any).p).toHaveLength(8);
+    expect(erroreDisegno('alloggio Sala=28,81 Bagno=5', false, false)).toBeNull(); expect(leggiDisegno('alloggio Sala=28,81')).toEqual(leggiDisegno('alloggio Sala=28.81'));
+  });
   it('una quota specchiata resta leggibile e dalla parte giusta', async () => {
     const { d, e } = await fai('unita m\nlinea 0,0 8,0\nquota 0,0 8,0 -1'); const r = await applica(A, d, leggiDisegno('seleziona tutto\nspecchia 0,0 0,1'), { K: async () => K }); expect(r.avvisi).toEqual([]); expect(r.aggiunti).toBe(0); void e;
     const q = enti(d, 'DIMENSION'); expect(q).toHaveLength(1); expect([q[0].firstPoint.x, q[0].secondPoint.x, q[0].definitionPoint.y].map(Math.round)).toEqual([0, -8, -1]); expect(ingombro(segni(d))!.flat()[0]).toBeGreaterThan(-9); expect(salva(A, d, 'dwg').persi).toBe(0);

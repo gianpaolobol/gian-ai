@@ -93,7 +93,7 @@ Dopo IMMAGINE scrivi quadrata, orizzontale o verticale. La descrizione va in ing
 /** Il pezzo pronto che risponde da solo alla richiesta: detto per nome, le AI lo usano invece di ridisegnarlo. */
 const PEZZI: [RegExp, string][] = [[/ingranagg/i, 'ingranaggio'], [/portachiav/i, 'portachiavi'], [/targhett/i, 'targhetta'], [/scatol|contenitore con coperchio/i, 'scatola'], [/\bganci/i, 'gancio'], [/\bstaff/i, 'staffa'], [/(supporto|porta|stand)[\s\S]{0,20}(telefon|cellular|smartphone|iphone)/i, 'supporto_telefono'], [/\bvas[oi]\b/i, 'vaso'], [/manopol/i, 'manopola'], [/distanzial/i, 'distanziale']];
 export const pezzoPronto = (domanda: string) => PEZZI.find(([r]) => r.test(domanda))?.[1] ?? null;
-const LINGUA = 'Una riga per comando, punti x,y senza spazi dopo la virgola, decimali con il punto, angoli in gradi antiorari, y verso l’alto. Si possono usare variabili (b = 4.5) e calcoli (b/2). Disegnare: layer NOME colore; linea x,y x,y …; poligono x,y x,y x,y; rettangolo x,y larghezza altezza [raggio=5 | smusso=5]; cerchio x,y raggio; foro x,y diametro; arco x,y raggio inizio fine; ellisse x,y rx ry; curva x,y x,y x,y; testo x,y altezza "scritta" [centro]; quota x,y x,y distanza (negativa = a destra del verso); campitura pieno|righe|incrocio x,y x,y x,y; alloggio Nome=mq Nome=mq …; stanza "Nome" x,y larghezza profondità; muro x,y x,y … spessore; porta x,y larghezza verso x,y; finestra x,y larghezza; ambiente "Nome" x,y; ripeti volte dx,dy … fine.';
+const LINGUA = 'Una riga per comando, punti x,y senza spazi dopo la virgola, decimali con il punto, angoli in gradi antiorari, y verso l’alto. Si possono usare variabili (b = 4.5) e calcoli (b/2). Disegnare: layer NOME colore; linea x,y x,y …; poligono x,y x,y x,y; rettangolo x,y larghezza altezza, con raggio=5 o smusso=5 in fondo per gli angoli; cerchio x,y diametro=20 (o raggio=10); foro x,y diametro; stella x,y punte raggio; regolare x,y lati raggio (esagoni e simili); arco x,y raggio inizio fine; ellisse x,y rx ry; curva x,y x,y x,y; testo x,y altezza "scritta", con centro in fondo per centrarla; quota x,y x,y distanza (negativa = a destra del verso); campitura pieno|righe|incrocio x,y x,y x,y; alloggio Nome=mq Nome=mq …; stanza "Nome" x,y larghezza profondità; muro x,y x,y … spessore; porta x,y larghezza verso x,y; finestra x,y larghezza; ambiente "Nome" x,y; ripeti volte dx,dy … fine.';
 for (const k of ['disegno', 'ritocco'] as const) ISTRUZIONI[k] = ISTRUZIONI[k].replace('@@LINGUA@@', LINGUA);
 /** Ciò che un'AI può prendere dal file allegato, secondo cosa si vuole ottenere. */
 const DA_ALLEGATO: Partial<Record<`${TipoAllegato} ${TipoOpera}`, string>> = {
@@ -103,11 +103,18 @@ const DA_ALLEGATO: Partial<Record<`${TipoAllegato} ${TipoOpera}`, string>> = {
   'solido solido': 'L’utente ha allegato un modello 3D. modello_allegato() è quel modello, centrato in x e y e appoggiato su z=0, con le misure scritte nella scheda. Si può scalare, ruotare, forare, tagliare e unire ad altre forme: usalo sempre, non ridisegnarlo.',
 };
 export const istruzioniCapacita = (t: TipoOpera, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
-  const aggiunta = !vocale && allegato ? DA_ALLEGATO[`${allegato} ${t}`] : undefined; if (aggiunta) return `${istruzioniBase(t, vocale)}\n${aggiunta}`;
-  const testo = istruzioniBase(t, vocale), pezzo = t === 'solido' && !vocale ? pezzoPronto(domanda) : null;
+  const aggiunta = !vocale && allegato ? DA_ALLEGATO[`${allegato} ${t}`] : undefined; if (aggiunta) return `${istruzioniBase(t, vocale, domanda, allegato)}\n${aggiunta}`;
+  const testo = istruzioniBase(t, vocale, domanda, allegato), pezzo = t === 'solido' && !vocale ? pezzoPronto(domanda) : null;
   return pezzo ? `${testo}\nPer questa richiesta parti dal pezzo pronto ${pezzo}(…): richiamalo con le misure chieste. Scrivi forme tue solo per ciò che il pezzo non copre.` : testo;
 };
-const istruzioniBase = (t: TipoOpera, vocale: boolean) => (vocale ? 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.' : ISTRUZIONI[t]);
+const EDIFICIO = /\b(piant[ae]|planimetri\w+|cas[ae]|appartament\w+|\w*local[ei]|stanz[ae]|camer[ae]|bagn[oi]|cucin[ae]|soggiorn\w+|uffic\w+|negozi\w*|vill\w+|garage|allogg\w+|edific\w+|laborator\w+|mq|m²|metri quadr\w+)\b/i;
+const ESEMPIO_CASA = 'alloggio Soggiorno=22 Cucina=8 "Camera matrimoniale"=14 Bagno=5 Disimpegno=4', ESEMPIO_PEZZO = 'unita mm\nlayer TAGLIO rosso\nrettangolo 0,0 90 60 raggio=6\nforo 12,30 8\nlayer INCISIONE blu\ntesto 45,30 9 "ESEMPIO" centro', ESEMPIO_STANZE = 'unita m\nstanza "Camera" 0,0 4.5 3.3\nstanza "Soggiorno" 4.5,0 4.5 3.3\nporta 4.5,1.2 0.8 verso 5.5,1.2\nfinestra 2,0 1.2';
+/** L'esempio pesa più delle regole: nella prova reale una piastra è uscita con un «alloggio» davanti. Si mostra solo quello del caso giusto. */
+const istruzioniBase = (t: TipoOpera, vocale: boolean, domanda = '', allegato: TipoAllegato | null = null) => {
+  if (vocale) return 'A voce non puoi consegnare file, immagini o modelli: di’ di chiederlo nella chat scritta.'; const testo = ISTRUZIONI[t]; if (t !== 'disegno') return testo;
+  if (allegato === 'immagine') return testo.replace(ESEMPIO_CASA, ESEMPIO_STANZE).replace(/alloggio Nome=mq Nome=mq …; /, '').replace(/^Piante di edifici:.*\n/m, '');
+  return EDIFICIO.test(domanda) ? testo : testo.replace(ESEMPIO_CASA, ESEMPIO_PEZZO).replace(/alloggio Nome=mq Nome=mq …;.*?(?=ripeti)/, '').replace(/^Piante di edifici:.*\n/m, '');
+};
 
 /** L'ultimo file allegato nella conversazione: è su quello che si lavora. */
 export const allegatoDi = (domande: string[]): Allegato | null => domande.map((d) => leggiAllegato(d).allegato).findLast(Boolean) ?? null;
@@ -135,11 +142,21 @@ export function rispostaDiretta(domanda: string, a: Allegato | null): string | n
   return null;
 }
 
+/** Nessuna AI ha saputo ridisegnare l'immagine: si consegna almeno il ricalco fedele, dicendolo. */
+export function ripiego(domanda: string, a: Allegato | null, opera: TipoOpera | null): string | null {
+  if (a?.tipo !== 'immagine' || opera !== 'disegno') return null; const pianta = EDIFICIO.test(leggiAllegato(domanda).testo), nome = a.nome.replace(/\.\w+$/, '').replace(/[<>\n]/g, ' ').slice(0, 50);
+  return `Non sono riuscito a ricavare dall’immagine un disegno nuovo e affidabile. Ti do il ricalco fedele, largo ${pianta ? '200 mm: la scala va impostata su una misura che conosci' : '200 mm'}.${pianta ? ' Se mi scrivi ambienti e misure dei lati, la ridisegno con i muri veri.' : ''}\n\n<<<DISEGNO ${nome}\nunita mm\nlayer LINEE\nricalca larghezza=200 modo=${pianta ? 'linee' : 'contorni colori=1'}\n<<<FINE`;
+}
+
 /** Alcune AI scrivono il modello in un normale riquadro di codice: lo si accetta lo stesso. */
 export function sistemaOpera(testo: string, attesa: TipoOpera): string {
   if ((attesa === 'disegno' || attesa === 'ritocco') && !/<<<(DISEGNO|RITOCCO)/.test(testo)) {
     const m = [...testo.matchAll(/^```\w*[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)].map((x) => { x[1] = x[1].replace(/^\s*(?:<<<)?(?:DISEGNO|RITOCCO)\b.*\n/i, '').replace(/^\s*<<<FINE.*$/gm, ''); return x; }).find((x) => !erroreDisegno(x[1], attesa === 'ritocco', true));
-    return m ? testo.replace(m[0], () => `<<<${attesa.toUpperCase()} ${attesa === 'disegno' ? 'Disegno' : 'Disegno modificato'}\n${m[1].trim()}\n<<<FINE`) : testo;
+    // Oppure i comandi scritti nudi, senza riquadro: si prende dal primo comando in poi.
+    const righe = testo.replace(/^```.*$/gm, '').split('\n'), da = righe.findIndex((x) => /^\s*(unita|layer|rettangolo|linea|poligono|cerchio|foro|alloggio|stanza|muro|seleziona|sostituisci|rinomina|spegni|accendi|togli|ricalca)\s/i.test(x)), nudo = da < 0 ? '' : righe.slice(da).join('\n').trim();
+    const titolo = attesa === 'disegno' ? 'Disegno' : 'Disegno modificato', metti = (c: string) => `<<<${attesa.toUpperCase()} ${titolo}\n${c}\n<<<FINE`;
+    if (m) return testo.replace(m[0], () => metti(m[1].trim()));
+    return nudo.includes('\n') && !erroreDisegno(nudo, attesa === 'ritocco', true) ? `${righe.slice(0, da).join('\n').trim()}\n\n${metti(nudo)}`.trim() : testo;
   }
   if (attesa !== 'solido' || /<<<SOLIDO/.test(testo)) return testo;
   const m = [...testo.matchAll(/^```(?:openscad|scad|c|cpp)?[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)].find((x) => /\w+\s*\([\s\S]*\)\s*[;{]/.test(x[1]));
@@ -159,6 +176,7 @@ export function operaGuasta(testo: string, attesa: TipoOpera | null = null, alle
       const e = erroreModello(o.corpo, allegato ?? undefined); if (e) return `modello non valido: ${e}`;
     }
     if (o.tipo === 'ritocco' && allegato !== 'disegno') return 'non c’è un disegno allegato da modificare: usa il blocco DISEGNO';
+    if (o.tipo === 'disegno' && allegato === 'immagine' && /^\s*(alloggio|appartamento|casa)\s/im.test(o.corpo)) return 'disegno non valido: alloggio inventa la disposizione: per ridisegnare l’immagine scrivi una riga stanza "Nome" x,y larghezza profondità per ogni ambiente, nelle posizioni che vedi';
     if (o.tipo === 'disegno' || o.tipo === 'ritocco') { const e = erroreDisegno(o.corpo, o.tipo === 'ritocco', allegato === 'immagine'); if (e) return `disegno non valido: ${e}`; }
     if (o.tipo === 'foglio' && !/^\s*\|?.*\|.*\n\s*\|?\s*:?-{2,}/m.test(o.corpo)) return 'foglio senza tabella';
   }
