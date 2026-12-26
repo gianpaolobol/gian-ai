@@ -198,3 +198,15 @@ Decisione di Gian: anche queste sono capacità dell'orchestratore, uguali per og
 
 - L'account Expo è sul piano Starter: i minuti dei workflow oltre quelli compresi si pagano. Prima di avviarne uno si guarda Billing e si chiede a Gian, dicendo il costo stimato. Vale anche per `Pubblica web` e per tutte le prove reali.
 - Tutto ciò che si può provare con servizi finti si prova in locale o su GitHub Actions, gratuito per le repo pubbliche.
+
+## [Claude] Abilità dalle altre app, sempre aggiornate — 2026-12-26
+
+Decisione di Gian: Gian AI riceve ciò che le altre app sanno fare e lo aggiorna da sola quando le app cambiano.
+
+- Un'abilità è un manifesto `abilita/<nome>.json` nel registro (privato): repo, parole che la attivano, istruzioni e file da leggere. Per aggiungerne una non si tocca questo codice e non si ripubblica.
+- `/api/abilita` controlla un'abilità per volta: se il manifesto o il commit dell'app è cambiato rilegge i file e sostituisce le voci in `public.abilita_voci`. La fa partire l'apertura dell'app; ogni abilità si ricontrolla dopo 30 minuti.
+- Solo dati e testi, mai codice: le costanti JavaScript si leggono con `leggiCostante`, senza eseguirle. Il codice delle app si porta con una pull request e si pubblica con la conferma di Gian.
+- Un file illeggibile, o un aggiornamento che toglie oltre il 30% delle voci, non entra: resta la versione di prima e decide Gian in Impostazioni, Abilità.
+- `GITHUB_TOKEN_ABILITA` è una chiave separata, in sola lettura (Contents). Questa repo è pubblica: qui mai nomi di repo private, percorsi o contenuti delle app, nemmeno nei test o nei log.
+- Le abilità sono del proprietario, salvo `"per": "tutti"`. Con un'abilità i fornitori con `usaDati` sono esclusi e la risposta porta `SEGNO_ABILITA`: la chat resta riservata anche dopo. Il giudice non la valuta.
+- `inizia_chat` porta le abilità senza richieste in più. La migrazione `0006_abilita.sql` si può eseguire prima di pubblicare.

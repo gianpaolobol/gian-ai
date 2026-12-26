@@ -1,3 +1,4 @@
+import type { AbilitaScelta, Voce } from './abilita';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -88,15 +89,23 @@ function accetta(esito: string): void {
  * Prenota l'uso e legge ciò che l'orchestratore ha imparato, in una sola richiesta.
  * Senza la migrazione 0005 torna a prenotare e basta: la chat funziona come prima, `classifica` è null.
  */
-export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[]): Promise<{ classifica: Classifica | null; richieste: number }> {
-  const r = await comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify({ p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti }) });
-  if (r.status === 404) { await prenotaUso(utente, secondi); return { classifica: null, richieste: 2 }; }
+export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null = null): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[] }> {
+  const base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti }, chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
+  let r = await chiedi(testo ? { ...base, p_testo: testo } : base), richieste = 1;
+  // Senza la migrazione 0006 le abilità mancano e il resto funziona.
+  if (r.status === 404 && testo) { r = await chiedi(base); richieste++; }
+  if (r.status === 404) { await prenotaUso(utente, secondi); return { classifica: null, richieste: richieste + 1, abilita: [] }; }
   if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
-  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica } | null;
+  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[] } | null;
   accetta(v?.esito ?? '');
-  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste: 1 };
+  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [] };
 }
 export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
+export const prossimaAbilita = (utente: string, elenco: { id: string; manifesto: string }[], forza: string | null) =>
+  rpc<{ id?: string; vista: string; voci: number; restano: number }>('prossima_abilita', { p_utente: utente, p_elenco: elenco, p_forza: forza });
+export const salvaAbilita = (p: { id: string; nome: string; per_tutti: boolean; con_nomi: boolean; istruzioni: string; quando: string[]; firma: string; voci: Voce[] }) => rpc<null>('salva_abilita', { p });
+export const trattieniAbilita = (id: string, nome: string, vista: string, motivo: string) => rpc<null>('trattieni_abilita', { p_id: id, p_nome: nome, p_vista: vista, p_motivo: motivo });
+export const elencaAbilita = () => rpc<{ id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number }[]>('elenca_abilita', {});
 /** Null = contrassegno già usato o giudice occupato. */
 export const prenotaGiudizio = (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
   rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });

@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -76,6 +76,7 @@ try {
   await p.getByRole('button', { name: 'Togli', exact: true }).first().click(); await premi('Togli nuova@esempio.it'); await p.getByText('nuova@esempio.it').first().waitFor({ state: 'detached' }); assert.deepEqual(stato.inviti, ['amico@esempio.it']);
   passo('il proprietario invita e toglie gli amici');
   await premi('Classifica per argomento'); await p.getByText('60 giudizi raccolti').waitFor(); await p.waitForTimeout(300); await foto('3c-classifica'); passo('classifica visibile al proprietario');
+  await p.goto(`${URL_APP}/impostazioni`); await premi('Abilità dalle altre app'); await p.getByText('40 voci · aggiornata').waitFor(); await p.getByText('Aggiornamento fermato: scende da 40 a 2 voci. Uso la versione precedente.').waitFor(); await p.waitForTimeout(300); await foto('3d-abilita'); passo('abilità dalle altre app, con quella fermata');
   stato.uso = 0; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await p.waitForTimeout(500); await foto('4-chat-vuota');
 
   await p.getByLabel('Messaggio').fill('Scrivi una mail di sollecito gentile e valuta il tono');

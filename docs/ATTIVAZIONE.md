@@ -22,6 +22,7 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
 | `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents e Pull requests in lettura e scrittura, senza il permesso Workflows (visibilità *Sensitive*) |
+| `GITHUB_TOKEN_ABILITA` | chiave GitHub *fine-grained* con il solo permesso Contents in lettura, sul registro e sulle app da cui vengono le abilità (visibilità *Sensitive*) |
 | `GITHUB_REPO_AMMESSI` | ID numerici delle repo ammesse. Per la prova solo `1511266629` (`test`) |
 | `EXPO_PUBLIC_API_URL` | l'indirizzo web dell'app, per iOS e Android |
 

@@ -11,7 +11,7 @@ import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, chiedi, consultaGithub, etichetta, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, etichetta, inviaModifica, nomeRepo, repoDisponibili, type Messaggio, type Repo } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
@@ -84,6 +84,8 @@ export default function Chat() {
     setElenco(await elencaConversazioni());
   }, []);
   useEffect(() => () => interruttore.current?.abort(), []);
+  // In disparte: ciò che è cambiato nelle altre app è già qui alla prima domanda.
+  useEffect(() => { aggiornaAbilita(); }, []);
   // Al ritorno dalla voce l'elenco comprende la conversazione appena fatta.
   useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { zitto(); annulla(); }; }, [caricaElenco, annulla]));
 

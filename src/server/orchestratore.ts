@@ -4,6 +4,7 @@ import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './can
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
 import { leggiAllegato } from '@/lib/opere';
+import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
@@ -32,6 +33,8 @@ export type Opzioni = {
   fonti?: string;
   /** Ricordi approvati dall'utente, uguali per tutte le AI. Assente = memoria spenta o non raggiunta. */
   ricordi?: Ricordo[];
+  /** Istruzioni e dati presi dalle altre app per questa domanda, uguali per tutte le AI. */
+  abilita?: AbilitaScelta[];
   /** Vero se in qualunque punto della conversazione c'è materiale letto da GitHub o dalla memoria. Solo `false` esplicito apre a chi addestra sui messaggi. */
   riservata?: boolean;
   /** Presente = in questa chat si può cercare sul web. Mai insieme a materiale di GitHub. */
@@ -46,7 +49,7 @@ export type Opzioni = {
   totaleMs?: number;
 };
 /** `web` = la risposta viene da una ricerca. `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; web: boolean; ricordi: RicordoProposto[] };
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; web: boolean; ricordi: RicordoProposto[]; abilita?: string[] };
 
 /** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
 export class Esaurito extends Error {
@@ -70,7 +73,7 @@ export function classifica(testo: string, vocale = false): Attitudine {
 export function disponibili(o: Opzioni): Modello[] {
   return MODELLI.filter((m) => {
     const f = FORNITORI[m.fornitore];
-    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && !o.ricordi?.length && o.riservata !== true));
+    return (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && (!f.soloProprietario || o.proprietario) && (!f.usaDati || (o.consensoDati && !o.fonti && !o.ricordi?.length && !o.abilita?.length && o.riservata !== true));
   });
 }
 
@@ -169,6 +172,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // 10 meno accesso, prenotazione dell'uso e correzione finale
   let esterne = o.esterne ?? 7;
   const fonti = o.fonti?.length ?? 0;
+  const app = o.fonti || o.soltanto ? '' : testoAbilita(o.abilita ?? []);
   const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
   const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(messaggi.at(-1)?.testo.length ?? 0, fonti, CARATTERI_CONTESTO));
   const memoria = scelti.length ? testoMemoria(scelti) : '';
@@ -179,7 +183,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   /** Perché l'opera di prima non andava: lo si dice all'AI che riprova. */
   let sbaglio = '';
   const opera = o.fonti || o.soltanto ? null : capacitaDi(chieste, messaggi.findLast((m) => m.ruolo === 'assistant')?.testo, tipoAllegato);
-  const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - (allegato ? allegato.scheda.length : 0) - (vedenti ? 5_500 : 0) - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
+  const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - (allegato ? allegato.scheda.length : 0) - (vedenti ? 5_500 : 0) - app.length - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   let restanti = metti(imp);
@@ -304,7 +308,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   };
   const banca = Boolean(web && !opera && (passatoDi(ultima) || temaDi(ultima)));
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
-  const incerta = Boolean(!opera && imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
+  const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
   if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
@@ -347,7 +351,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           model: m.modello,
           messages: [
             // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.`].filter(Boolean).join('\n\n') },
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.`].filter(Boolean).join('\n\n') },
             ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !(vedenti && m.vede) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
@@ -398,14 +402,14 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       if (opera) sbaglio = guasto;
       if (imp) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
       // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
-      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [] };
+      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [], ...(app && !trovati.length ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) };
       if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
       break;
     }
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
     if (testo) {
       const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
-      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi });
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     segnala('risposta vuota');
     if (imp && scartate.length < 3) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });

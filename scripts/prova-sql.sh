@@ -25,6 +25,7 @@ for f in server/supabase/migrations/000[12]*.sql; do "${P[@]}" -f "$f"; done
 "${P[@]}" -f server/supabase/migrations/0003_inviti.sql
 "${P[@]}" -f server/supabase/migrations/0004_ricerca.sql
 "${P[@]}" -f server/supabase/migrations/0005_apprendimento.sql
+"${P[@]}" -f server/supabase/migrations/0006_abilita.sql
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
@@ -113,6 +114,29 @@ rifiutato "il client non registra esiti" $A "select registra_esiti('$E')"
 rifiutato "il client non legge la classifica" $A "select leggi_classifica(null)"
 rifiutato "il client non prenota giudizi" $A "select prenota_giudizio('$G','$J')"
 rifiutato "il client non usa inizia_chat" $A "select inizia_chat('$A',1,'codice','[]')"
+# Abilità dalle altre app
+EL='[{"id":"piante","manifesto":"m1"},{"id":"cucina","manifesto":"m1"}]'
+pross() { srv "select prossima_abilita('$1','$2',$3)"; }
+uguale "si controlla un'abilità per volta" "$(pross $A "$EL" null; pross $A "$EL" null; pross $A "$EL" null)" $'{"id": "cucina", "voci": 0, "vista": "", "restano": 1}\n{"id": "piante", "voci": 0, "vista": "", "restano": 0}\n{}'
+srv "select salva_abilita('{\"id\":\"piante\",\"nome\":\"Piante\",\"per_tutti\":false,\"con_nomi\":true,\"istruzioni\":\"Usa le schede.\",\"quando\":[\"botanic*\",\"orto\"],\"firma\":\"m1:c1\",\"voci\":[{\"titolo\":\"Rosa canina\",\"nomi\":[\"rosa canina\",\"rosa selvatica\"],\"testo\":\"Fiori rosa, bacche rosse.\"},{\"titolo\":\"Salvia\",\"nomi\":[\"salvia\"],\"testo\":\"Foglie aromatiche.\"},{\"titolo\":\"Avviso\",\"nomi\":[],\"testo\":\"Non mangiare piante sconosciute.\",\"sempre\":true}]}')" >/dev/null
+abil() { srv "select coalesce(string_agg(v->>'titolo',',' order by o),'-') from jsonb_array_elements(leggi_abilita('$1','$2')) a, jsonb_array_elements(a->'voci') with ordinality v(v,o)"; }
+uguale "la parola attiva l'abilità e arrivano le voci giuste" "$(abil $A 'Nel mio orto le foglie aromatiche cosa sono?')" 'Avviso,Salvia'
+uguale "il prefisso con asterisco vale" "$(abil $A 'domanda di BOTANICA generale')" 'Avviso'
+uguale "basta il nome di una scheda, anche un sinonimo" "$(abil $A 'com’è la Rosa Selvatica?')" 'Avviso,Rosa canina'
+uguale "una parola dentro un'altra non attiva" "$(abil $A 'il portone è rotto, ortografia corretta')" '-'
+uguale "apici e simboli non rompono la ricerca" "$(abil $A "orto ''; drop table abilita; -- | & ! ( :*")" 'Avviso'
+uguale "un invitato non riceve ciò che è del proprietario" "$(abil $B 'il mio orto')" '-'
+uguale "la chat porta le abilità in una sola richiesta" "$(srv "select inizia_chat('$A',1,'natura','[]','orto')->'abilita'->0->>'nome'")" Piante
+srv "select trattieni_abilita('piante','Piante','m2:c2','scende da 3 a 1 voci')" >/dev/null
+uguale "versione fermata: resta quella di prima" "$(abil $A 'il mio orto'; "${P[@]}" -c "select firma||' '||vista||' '||motivo from abilita where id='piante'")" $'Avviso\nm1:c1 m2:c2 scende da 3 a 1 voci'
+uguale "il proprietario può forzare un controllo" "$(pross $A "$EL" "'piante'")" '{"id": "piante", "voci": 3, "vista": "m2:c2", "restano": 0}'
+"${P[@]}" -c "update abilita set controllata_il=now()-interval '2 minutes'"
+uguale "un manifesto cambiato si ricontrolla subito" "$(srv "select prossima_abilita('$A','[{\"id\":\"piante\",\"manifesto\":\"m3\"},{\"id\":\"cucina\",\"manifesto\":\"m1\"}]',null)->>'id'")" cucina
+uguale "tolta dal registro sparisce con le sue voci" "$(pross $A '[{"id":"cucina","manifesto":"m1"}]' null >/dev/null; "${P[@]}" -c 'select count(*) from abilita_voci')" 0
+rifiutato "il client non legge le abilità" $A "select * from abilita_voci"
+rifiutato "il client non salva abilità" $A "select salva_abilita('{}')"
+rifiutato "il client non chiede abilità altrui" $A "select leggi_abilita('$A','orto')"
+uguale "chi non è invitato non fa partire controlli" "$(pross 00000000-0000-0000-0000-0000000000ff "$EL" null)" '{}'
 # Ricerca sul web
 W='[{"id":"web-groq","fornitore":"groq","minuto":1000,"giorno":1000}]'; I=$(printf 'x' | sha256sum | cut -d' ' -f1)
 web() { srv "select prenota_ricerca('$1',$2,$3,'$W','{}')"; }

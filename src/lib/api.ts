@@ -48,17 +48,19 @@ export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string; modello?: 
 export const SEGNO_GITHUB = 'GitHub: ';
 /** Segna le risposte che hanno usato la memoria, o che la riguardano: valgono le stesse regole. */
 export const SEGNO_MEMORIA = 'Memoria';
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string; web?: boolean; memoria?: number; memoriaPersa?: boolean; ricordi?: RicordoProposto[]; /** Permesso di far valutare questa risposta, una volta sola. */ giudizio?: string };
+/** Segna le risposte nate dai dati di un'altra app: anche quelle restano lontane da chi addestra. */
+export const SEGNO_ABILITA = 'App: ';
+export type Risposta = { /** Le app da cui vengono i dati usati. */ abilita?: string[]; testo: string; modello: string; fornitore: string; id: string; web?: boolean; memoria?: number; memoriaPersa?: boolean; ricordi?: RicordoProposto[]; /** Permesso di far valutare questa risposta, una volta sola. */ giudizio?: string };
 /** L'etichetta salvata con la risposta. I segni di riservatezza stanno prima dei nomi lunghi, che possono essere tagliati. */
 export const etichetta = (r: Risposta, repo?: string | null) =>
-  [r.modello, r.fornitore, r.web && 'Web', r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
+  [r.modello, r.fornitore, r.web && 'Web', r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', r.abilita?.length && `${SEGNO_ABILITA}${r.abilita.join(', ')}`, repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
 
 export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; /** Copia ridotta dell'immagine allegata, da far vedere all'AI. */ immagine?: string; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
   const daGithub = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
-  const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA));
+  const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA) || m.modello?.includes(SEGNO_ABILITA));
   const r: Risposta = await (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, ...resto, riservata, web: !daGithub }), signal })).json();
   // In disparte: se non riesce non cambia nulla per chi sta leggendo.
   if (r.giudizio && !signal?.aborted) chiama('giudica', { body: JSON.stringify({ giudizio: r.giudizio, domanda: recenti.at(-1)?.testo, risposta: r.testo }) }).catch(() => {});
@@ -69,6 +71,17 @@ export type ModelloDisponibile = { id: string; etichetta: string; fornitore: str
 export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; modelli: ModelloDisponibile[] };
 export const leggiAccount = async (): Promise<Account> =>
   (await chiama('account', { method: 'GET' })).json();
+
+export type AbilitaApp = { id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number };
+let giro: Promise<string> | null = null;
+/** Rilegge dalle altre app ciò che è cambiato, un'abilità per volta. Una volta sola per apertura, salvo richiesta. Non disturba mai chi scrive. */
+export const aggiornaAbilita = (forza?: string | true): Promise<string> => (giro = !forza && giro ? giro : (async () => {
+  for (let i = 0; i < 40; i++) {
+    const r: { restano: number; errore?: string } = await (await chiama('abilita', { body: JSON.stringify(typeof forza === 'string' ? { forza } : {}) })).json();
+    if (r.errore) return r.errore; if (!r.restano || typeof forza === 'string') break;
+  }
+  return '';
+})().catch((e) => { giro = null; if (forza) throw e; return ''; }));
 
 export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
 /** Valore che indica l'elenco di tutti i repository. */

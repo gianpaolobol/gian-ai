@@ -20,6 +20,7 @@ const OGGI = [
   'Con la graffetta accanto alla casella si allega un file alla volta, fino a 30 MB: immagini, DWG, DXF, SVG, STL e 3MF. Dei disegni legge layer, blocchi, testi, misure ed elementi, li spiega e li modifica: sposta, copia, ruota, elimina, cambia colori, layer e testi, aggiunge parti e quote. L’originale non cambia. Toccando il nome del file allegato lo si vede e lo si converte. Gli elementi molto particolari di AutoCAD possono non essere modificabili.',
   'Da un’immagine ricava linee vettoriali, sagome da estrudere, litofanie e bassorilievi con la profondità stimata dalla foto, da stampare in 3D. Da una sola foto non nasce un oggetto completo a tutto tondo: il retro non si vede. Le misure ricavate da un’immagine vanno verificate. Di una foto allegata può anche dire cosa c’è.',
   'I file allegati restano sul dispositivo: riaprendo la chat altrove si vede il testo ma non il file.',
+  'Sotto alcune risposte compare «App» con un nome: usano regole e schede di un’altra app collegata da chi gestisce il progetto.',
   'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
   'Non può: ricevere PDF, Word, Excel, audio o video, mandare notifiche o promemoria, agire quando è chiusa, usare altre app del telefono.',
 ];

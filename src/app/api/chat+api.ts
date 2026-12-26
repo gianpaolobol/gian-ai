@@ -36,7 +36,7 @@ export const POST = rotta(async (req) => {
   const prima = corpo.rifai === true && typeof corpo.precedente === 'string' ? MODELLI.find((m) => corpo.precedente.startsWith(`${m.etichetta} · `))?.etichetta : undefined;
   const cambiata = prima && MODELLI.find((m) => m.id === corpo.modello)?.etichetta !== prima;
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: prima, voto: 0.2, peso: PESI.rifatta }] : [];
-  const [ricordi, inizio] = await Promise.all([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti)]);
+  const [ricordi, inizio] = await Promise.all([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000))]);
   const { classifica } = inizio;
   try {
     const r = await rispondi(messaggi, quote, {
@@ -47,6 +47,8 @@ export const POST = rotta(async (req) => {
       fonti,
       immagine,
       ricordi: ricordi ?? undefined,
+      // Per scrivere geometria lo spazio serve tutto al formato.
+      abilita: creato === 'solido' || creato === 'disegno' || creato === 'ritocco' ? undefined : inizio.abilita,
       esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1),
       impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti } : undefined,
       riservata: corpo.riservata !== false,
@@ -56,7 +58,7 @@ export const POST = rotta(async (req) => {
     });
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
-    const daGiudicare = classifica && r.id && !allegato && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = classifica && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
     const giudizio = daGiudicare ? await contrassegna(segretoServer(), { ia: r.modello, argomento: tipo.argomento, domanda, risposta: r.testo }) : undefined;
     return Response.json({ ...r, memoriaPersa: conMemoria && !ricordi, giudizio });
