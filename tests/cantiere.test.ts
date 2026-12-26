@@ -35,6 +35,17 @@ describe('comandi riconosciuti senza AI', () => {
     for (const [t, nome] of [['Crea una repo chiamata Orto Felice', 'orto-felice'], ['crea una nuova repository privata di nome "Caffè & Co"', 'caffe-co'], ['Gian AI, crea un repository', ''], ['Puoi creare una repo su GitHub chiamata prova1?', 'prova1'], ['apri una repo: orto pubblica', 'orto']])
       expect(comandoCantiere(t)).toEqual({ tipo: 'crea', nome });
   });
+  it('crea, detto come viene', () => {
+    for (const [t, nome] of [
+      ['crea una repo di prova', 'prova'], ['Crea una nuova repo su GitHub', ''], ['Crea repo testgian', 'testgian'], ['Aggiungi una nuova repo', ''], ['Ok, allora crea una nuova repo pubblica e chiamala TestGian.', 'testgian'],
+      ['Vorrei che tu creassi, anzi crea una repository che si chiama Test Gian, pubblica', 'test-gian'], ['Mi puoi aprire una nuova repo con nome TestGian?', 'testgian'], ['voglio creare una repo', ''], ['Voglio una nuova repo, nome: TestGian', 'testgian'],
+      ['Crea una repo chiamata orto e scrivici una pagina', 'orto'], ['Crea una ripo chiamata prova due', 'prova-due'], ['crea una repo per il mio nuovo sito di ricette', ''], ['Crea una repo privata chiamata diario su GitHub', 'diario'],
+    ]) expect(comandoCantiere(t), t).toEqual({ tipo: 'crea', nome });
+  });
+  it('non scambia altre richieste per una creazione', () => {
+    for (const t of ['Apri la repo orto', 'aggiungi la repo orto a questa chat', 'Non creare una repo', 'Come faccio a creare una repo?', 'Ho creato una repo ieri', 'Crea un documento sulla repo orto', 'Crea un file nella repo orto', 'Perché non riesci a creare una repo?', 'crea un report', 'Ok, va bene. Attendo il tasto, non lo vedo.'])
+      expect(comandoCantiere(t), t).toBeNull();
+  });
   it('pubblica', () => {
     for (const t of ['Pubblica la repo orto', 'pubblica orto su Expo', 'Pubblica il sito orto online', 'pubblica orto con GitHub Actions e con Expo'])
       expect(comandoCantiere(t)).toEqual({ tipo: 'pubblica', nome: 'orto' });

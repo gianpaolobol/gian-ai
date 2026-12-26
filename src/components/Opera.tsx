@@ -9,6 +9,7 @@ import { colori } from '@/lib/tema';
 import type { Maglia, Solido } from '@/solido/esporta';
 import type { Tavola as DatiTavola } from '@/vettori/nucleo';
 import { Avviso, Bottone, Testo } from './Base';
+import { Compila, PaginaLetta } from './Compila';
 import { Icona } from './Icona';
 import { Markdown } from './Markdown';
 import { Sfera } from './Sfera';
@@ -24,7 +25,7 @@ const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
 type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
-export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : <Carta {...p} />}</View>; }
+export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
   const [attesa, setAttesa] = useState(''), [errore, setErrore] = useState('');
@@ -123,7 +124,7 @@ function Tavola({ opera: o, onChiedi, base }: Props) {
 export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato: Allegato; aperto?: boolean }) {
   const [aperto, setAperto] = useState(subito), [t, setT] = useState<DatiTavola | null>(null), [m, setM] = useState<Maglia | null>(null), [foto, setFoto] = useState(''), [errore, setErrore] = useState('');
   useEffect(() => {
-    if (!aperto) return; let vivo = true, url = '';
+    if (!aperto || a.tipo === 'pagina') return; let vivo = true, url = '';
     (async () => {
       const f = await ritrovaAllegato(a.id); if (!f) throw new Error('Questo file non è più su questo dispositivo.');
       if (a.tipo === 'immagine') { url = URL.createObjectURL(new Blob([f.dati as BlobPart])); if (vivo) setFoto(url); }
@@ -135,7 +136,7 @@ export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato
   return (
     <View style={{ gap: 12 }}>
       <Pressable role="button" aria-expanded={aperto} aria-label={`${aperto ? 'Chiudi' : 'Apri'} ${a.nome}`} onPress={() => setAperto(!aperto)} style={s.file}><Icona nome="allega" misura={18} colore={colori.azzurro} /><Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{a.nome}</Testo></Pressable>
-      {aperto ? errore ? <Avviso>{errore}</Avviso> : foto ? <Image source={{ uri: foto }} accessibilityLabel={a.nome} alt={a.nome} resizeMode="contain" style={{ width: '100%', height: 260, borderRadius: 12 }} /> : m ? <Vista3D maglia={m} nome={a.nome} /> : t ? <><Vista2D segni={t.segni} nome={a.nome} /><Formati tavola={t} nome={a.nome.replace(/\.\w+$/, '')} /></> : attendi('Apro il file') : null}
+      {aperto ? a.tipo === 'pagina' ? <PaginaLetta allegato={a} /> : errore ? <Avviso>{errore}</Avviso> : foto ? <Image source={{ uri: foto }} accessibilityLabel={a.nome} alt={a.nome} resizeMode="contain" style={{ width: '100%', height: 260, borderRadius: 12 }} /> : m ? <Vista3D maglia={m} nome={a.nome} /> : t ? <><Vista2D segni={t.segni} nome={a.nome} /><Formati tavola={t} nome={a.nome.replace(/\.\w+$/, '')} /></> : attendi('Apro il file') : null}
     </View>
   );
 }
