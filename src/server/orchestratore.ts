@@ -10,8 +10,9 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
-import { puoRileggere, puoRispondere, type Perimetro } from './destinatari';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, oscuraLink, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import type { Consenso } from '@/lib/consenso';
+import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
@@ -25,7 +26,8 @@ export type Quote = {
 };
 export type Opzioni = {
   proprietario: boolean;
-  consensoDati: boolean;
+  /** Ciò che la persona ha permesso con il tasto. Mai dedotto dal ruolo. */
+  consenso: Consenso;
   scelto?: string;
   /** Collaudo: prova solo questo modello, senza riserve. */
   soltanto?: string;
@@ -76,8 +78,8 @@ export function classifica(testo: string, vocale = false): Attitudine {
 }
 
 /** Anche i ricordi solo disponibili chiudono: un'AI che li ha davanti può usarli nella risposta. */
-export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consensoDati' | 'fonti' | 'ricordi' | 'abilita' | 'riservata'>): Perimetro =>
-  ({ proprietario: o.proprietario, consensoDati: o.consensoDati, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
+export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consenso' | 'fonti' | 'ricordi' | 'abilita' | 'riservata'>): Perimetro =>
+  ({ proprietario: o.proprietario, consenso: o.consenso, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
 export function disponibili(o: Opzioni): Modello[] {
   const p = perimetroDi(o);
   return MODELLI.filter((m) => (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && puoRispondere(m.fornitore, p, o.env ?? process.env));
@@ -171,7 +173,10 @@ Cambia il minimo indispensabile, al massimo 2 file. Per un file nuovo lascia vuo
 /** Prova i modelli in ordine finché uno risponde. Non registra mai testi né chiavi. */
 export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni): Promise<Risposta> {
   // La scheda del file sta a parte: resta visibile all'AI anche in una chat lunga e non finisce mai nelle parole di una ricerca.
+  const chiesto = leggiAllegato(ricevuti.at(-1)?.testo ?? '').testo;
   const allegato = allegatoDi(ricevuti.filter((m) => m.ruolo === 'user').map((m) => m.testo)), tipoAllegato = allegato?.tipo ?? null;
+  // Un link con dentro una chiave si accorcia prima di qualunque invio, anche alle AI.
+  ricevuti = ricevuti.map((m) => ({ ...m, testo: oscuraLink(m.testo) }));
   const messaggi = ricevuti.map((m) => { const a = m.ruolo === 'user' ? leggiAllegato(m.testo) : null; return a?.allegato ? { ruolo: m.ruolo, testo: `${a.testo || 'Guarda questo file.'}\n[file allegato: ${a.allegato.nome}]` } : m; });
   // I file sono di chi li allega: niente ricerche sul web e nessun fornitore che addestra sui messaggi.
   // Un testo lunghissimo contiene già ciò che serve, e le sue parole farebbero partire ricerche a caso.
@@ -264,7 +269,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   };
 
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
-  const domandaUtente = messaggi.at(-1)?.testo ?? '', trattenuta = Boolean(o.ricerca && o.soloSeChiesta && !cercaChiesta(domandaUtente));
+  const domandaUtente = messaggi.at(-1)?.testo ?? '', trattenuta = Boolean(o.ricerca && ((o.soloSeChiesta || app) && !cercaChiesta(domandaUtente) || !puoCercare({ ...perimetroDi(o), chiuso: privata })));
   const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriAttivi(env) : [];
   let trovati: Fonte[] = [];
@@ -285,7 +290,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Senza risultati si dice, senza passare la domanda a un'AI che riempirebbe il vuoto. */
     const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
     // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
-    if (link && linkPrivato(ultima)) return nulla('Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.');
+    if (linkPrivato(chiesto)) return nulla('Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.');
     const passato = passatoDi(ultima);
     const trovato = passato || link ? null : temaDi(ultima);
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
@@ -302,7 +307,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // Con un tema riconosciuto Tavily parte per primo: accetta l'elenco dei siti da preferire.
     else if (tema?.domini) motori = [...motori].reverse();
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
-    const impronta = sola && web && !o.soloSeChiesta ? await improntaDi(web.ambito, ultima, new Date().toISOString().slice(0, 10)) : null;
+    // Con dati riservati niente riuso: né si conserva né si ripesca.
+    const impronta = sola && web && !privata ? await improntaDi(web.ambito, ultima, new Date().toISOString().slice(0, 10)) : null;
     let prima = true;
     avviso = 'Non sono riuscito a cercare sul web in questo momento.';
     // Tavily serve solo se restano due richieste per far scrivere la risposta.

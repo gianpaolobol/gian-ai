@@ -21,18 +21,19 @@ export const sculturaAttiva = () => Boolean(spazio() && process.env.HF_TOKEN_3D)
 const indirizzo = (n: string) => `https://${n.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.hf.space/gradio_api`;
 const testa = () => ({ authorization: `Bearer ${process.env.HF_TOKEN_3D}` });
 const enc = new TextEncoder(), b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const sigilla = async (segreto: string, utente: string, codice: string, scade: number) => {
+const sigilla = async (segreto: string, utente: string, codice: string, conto: string, scade: number) => {
   const k = await crypto.subtle.importKey('raw', enc.encode(`scultura|${segreto}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return b64(await crypto.subtle.sign('HMAC', k, enc.encode([utente, codice, spazio(), indirizzo(spazio() ?? ''), scade].join('\0'))));
+  return b64(await crypto.subtle.sign('HMAC', k, enc.encode([utente, codice, conto, spazio(), indirizzo(spazio() ?? ''), scade].join('\0'))));
 };
 /**
  * Dato solo dopo aver verificato lo Space e avviato il lavoro. Esito e file si chiedono solo con questo: valgono per quell'utente,
- * quel lavoro e quello Space. Se la configurazione cambia, o dopo due ore, la chiave non va più da nessuna parte.
+ * quel lavoro e quello Space. Se la configurazione cambia, o dopo un'ora come nel motore, la chiave non va più da nessuna parte.
  */
-export async function biglietto(segreto: string, utente: string, codice: string, adesso = Date.now()): Promise<string> { const s = adesso + 7_200_000; return `${s}.${await sigilla(segreto, utente, codice, s)}`; }
-export async function valido(segreto: string, utente: string, codice: string, b: unknown, adesso = Date.now()): Promise<boolean> {
-  const m = typeof b === 'string' ? /^(\d{13})\.([\w-]{43})$/.exec(b) : null; if (!m || Number(m[1]) < adesso || !spazio()) return false;
-  const atteso = await sigilla(segreto, utente, codice, Number(m[1])); let d = 0; for (let i = 0; i < atteso.length; i++) d |= atteso.charCodeAt(i) ^ m[2].charCodeAt(i); return d === 0;
+export async function biglietto(segreto: string, utente: string, codice: string, conto: string, adesso = Date.now()): Promise<string> { const s = adesso + 3_600_000; return `${s}.${conto}.${await sigilla(segreto, utente, codice, conto, s)}`; }
+/** Restituisce il conto Hugging Face con cui il lavoro è partito, da confrontare con quello di adesso. Null = non vale. */
+export async function valido(segreto: string, utente: string, codice: string, b: unknown, adesso = Date.now()): Promise<string | null> {
+  const m = typeof b === 'string' ? /^(\d{13})\.([\w-]{22})\.([\w-]{43})$/.exec(b) : null; if (!m || Number(m[1]) < adesso || !spazio()) return null;
+  const atteso = await sigilla(segreto, utente, codice, m[2], Number(m[1])); let d = 0; for (let i = 0; i < atteso.length; i++) d |= atteso.charCodeAt(i) ^ m[3].charCodeAt(i); return d === 0 ? m[2] : null;
 }
 /** Limiti dell'immagine, controllati prima di inoltrarla: gli stessi del contratto con il motore. */
 export const LATI = { minimo: 64, massimo: 4_096 };
@@ -110,36 +111,42 @@ function casaNostra(s: any, n: string, conto: string): void {
   if (s?.private !== true || String(s?.id ?? '').toLowerCase() !== n.toLowerCase() || n.split('/')[0].toLowerCase() !== conto.toLowerCase() || String(s?.host ?? '').replace(/\/$/, '') !== new URL(indirizzo(n)).origin) {
     console.warn('[scultura] BLOCCATO: Space non privato o non del conto'); throw new ErroreApi(503, 'riservatezza', 'Il motore 3D non risulta privato e tuo: non ho inviato nulla.');
   }
-  // Se la scheda dichiara già un hardware diverso ci si ferma subito.
-  const h = s?.runtime?.hardware?.current; if (h && !String(h).startsWith('zero-')) { console.warn('[scultura] BLOCCATO: scheda video non gratuita'); throw new ErroreApi(503, 'costo', 'Il motore 3D non è sulla scheda video gratuita: non ho inviato nulla.'); }
 }
-/** Prima di ogni esito e di ogni ritiro: dall'avvio lo Space può essere diventato pubblico o aver cambiato padrone. Una richiesta. */
-export async function ricontrolla(): Promise<void> {
-  const n = spazio(); if (!n) throw new ErroreApi(503, 'spento', 'Il motore 3D non è collegato.');
-  const r = await vai(`${HUB}/spaces/${n}`); if (!r.ok) throw muto();
-  casaNostra(await r.json().catch(() => null), n, n.split('/')[0]);
+const ACCENDE = ['BUILDING', 'APP_STARTING', 'RUNNING_BUILDING', 'RUNNING_APP_STARTING', 'STARTING'];
+const blocca = (motivo: string, codice: string, testo: string): never => { console.warn(`[scultura] BLOCCATO: ${motivo}`); throw new ErroreApi(503, codice, testo); };
+/** Conto gratuito, Space privato e nostro, scheda video gratuita: si legge tutto da Hugging Face, adesso. Ciò che manca vale come un no. Tre richieste. */
+async function verificaTutto(): Promise<{ n: string; conto: string; stage: string }> {
+  const n = spazio(); if (!n || !process.env.HF_TOKEN_3D) throw new ErroreApi(503, 'spento', 'Il motore 3D non è collegato.');
+  const [io, stato, scheda0] = await Promise.all([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`), vai(`${HUB}/spaces/${n}`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
+  if (io?.isPro !== false || io?.canPay !== false) blocca('il conto non risulta gratuito', 'costo', 'Non posso confermare che il conto Hugging Face sia gratuito: non ho inviato nulla.');
+  casaNostra(scheda0, n, String(io?.name ?? ''));
+  if (stato?.stage && !['RUNNING', 'SLEEPING', ...ACCENDE].includes(stato.stage)) { console.warn(`[scultura] Space non disponibile: ${String(stato.stage).slice(0, 30)}`); throw new ErroreApi(503, 'spento', 'Il motore 3D è fermo su Hugging Face. Va riavviato da lì.'); }
+  const h = stato?.hardware, zero = (x: unknown) => String(x ?? '').startsWith('zero-');
+  if (!zero(h?.requested) || (h?.current && !zero(h.current))) blocca('scheda video non gratuita', 'costo', 'Il motore 3D non è sulla scheda video gratuita: non ho inviato nulla.');
+  // Acceso: conta la scheda su cui gira adesso, non quella richiesta.
+  if (stato?.stage === 'RUNNING' && !h?.current) blocca('scheda video sconosciuta', 'costo', 'Non so su quale scheda video gira il motore 3D: non ho inviato nulla.');
+  return { n, conto: b64(await crypto.subtle.digest('SHA-256', enc.encode(`${io?.id ?? ''}|${io?.name}`))).slice(0, 22), stage: String(stato?.stage) };
+}
+/** Prima di ogni esito e di ogni ritiro: dall'avvio possono essere cambiati Space, conto, piano o scheda. `conto` viene dal biglietto firmato. */
+export async function ricontrolla(conto: string): Promise<void> {
+  const v = await verificaTutto();
+  if (v.conto !== conto) blocca('conto diverso da quello dell’avvio', 'riservatezza', 'Il motore 3D è passato a un altro conto: non chiedo più nulla di questo lavoro.');
+  if (v.stage !== 'RUNNING') throw new ErroreApi(503, 'motore', 'Il motore 3D si sta riavviando. Riprova fra poco.');
 }
 
-/** «pronto» = si può mandare la foto. «accensione» = lo Space dormiva e sta partendo. Tre richieste, quattro se va svegliato. */
-export async function preparaMotore(): Promise<'pronto' | 'accensione'> {
-  const n = spazio(); if (!n || !process.env.HF_TOKEN_3D) throw new ErroreApi(503, 'spento', 'Il motore 3D non è collegato.');
-  const [conto, stato, scheda0] = await Promise.all([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`), vai(`${HUB}/spaces/${n}`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
-  if (conto?.isPro !== false || conto?.canPay !== false) { console.warn('[scultura] BLOCCATO: il conto non risulta gratuito'); throw new ErroreApi(503, 'costo', 'Non posso confermare che il conto Hugging Face sia gratuito: non ho inviato nulla.'); }
-  casaNostra(scheda0, n, String(conto?.name ?? ''));
-  const scheda = [stato?.hardware?.current, stato?.hardware?.requested].filter(Boolean);
-  if (scheda.some((s) => !String(s).startsWith('zero-'))) { console.warn('[scultura] BLOCCATO: scheda video non gratuita'); throw new ErroreApi(503, 'costo', 'Il motore 3D non è sulla scheda video gratuita: non ho inviato nulla.'); }
-  // Acceso: conta la scheda su cui gira adesso, non quella richiesta.
-  if (stato?.stage === 'RUNNING' && !stato?.hardware?.current) { console.warn('[scultura] BLOCCATO: scheda video sconosciuta'); throw new ErroreApi(503, 'costo', 'Non so su quale scheda video gira il motore 3D: non ho inviato nulla.'); }
-  if (stato?.stage === 'RUNNING') return 'pronto';
-  if (['BUILDING', 'APP_STARTING', 'RUNNING_BUILDING', 'RUNNING_APP_STARTING', 'STARTING'].includes(stato?.stage)) return 'accensione';
-  if (stato?.stage === 'SLEEPING') { await vai(`${indirizzo(n)}/info`, {}, 8_000).catch(() => null); return 'accensione'; }
-  console.warn(`[scultura] Space non disponibile: ${String(stato?.stage).slice(0, 30)}`); throw new ErroreApi(503, 'spento', 'Il motore 3D è fermo su Hugging Face. Va riavviato da lì.');
+/** Con il conto si può mandare la foto. Null = lo Space dormiva e si sta accendendo. Tre richieste, quattro se va svegliato. */
+export async function preparaMotore(): Promise<string | null> {
+  const { n, conto, stage } = await verificaTutto();
+  if (stage === 'RUNNING') return conto;
+  if (stage === 'SLEEPING') await vai(`${indirizzo(n)}/info`, {}, 8_000).catch(() => null);
+  return null;
 }
 
 async function lancia(nome: string, dati: unknown[]): Promise<string> {
   const r = await vai(`${indirizzo(spazio()!)}/call/${nome}`, { method: 'POST', body: JSON.stringify({ data: dati }), headers: { 'content-type': 'application/json' } });
   const id = r.ok ? (await r.json().catch(() => null))?.event_id : null;
-  if (!r.ok) { console.warn(`[scultura] ${nome}: HTTP ${r.status}`); throw new ErroreApi(502, 'rifiuto', 'Il motore 3D non risponde. Riprova fra poco.'); }
+  // Solo questi codici dicono che la richiesta non è entrata. Un 5xx può arrivare da un intermediario dopo che il motore l'ha accettata: non si sa.
+  if (!r.ok) { console.warn(`[scultura] ${nome}: HTTP ${r.status}`); if ([400, 401, 403, 404, 405, 413, 415, 422, 429].includes(r.status)) throw new ErroreApi(502, 'rifiuto', 'Il motore 3D ha rifiutato la richiesta. Riprova fra poco.'); throw muto(); }
   if (typeof id !== 'string' || !/^[\w-]{8,64}$/.test(id)) { console.warn(`[scultura] ${nome}: risposta inattesa`); throw muto(); }
   return id;
 }

@@ -36,13 +36,13 @@ const DUBBIO = /\b3\s?-?\s?d\b|\btridimension|\btutto tondo\b|\bscultur|\bstatu(
 const NEGA = /\b(non|senza|mai|nessun\w*|evita\w*|vietat\w*)\b.{0,60}\b(invi\w*|mand\w*|condivid\w*|caric\w*|mostr\w*|ved\w*|legg\w*|guard\w*|us(a|are|arla)|pass(a|are|arla)|trasmett\w*|divulg\w*|altr[ei] (ai|ia)|privat\w*)\b|\b(riservat|privat|confidenzial)\w*/i;
 const GUARDA = /\b(descri\w+|analizz\w+|guard\w+|ved\w+|osserv\w+|legg\w+|riconosc\w+|identific\w+|foto\w*|immagin\w+|raffigur\w+|ritrat\w+|litofani\w*|(basso|alto)?rilievo|contorn\w*|ricalc\w*|vettorial\w*|disegn\w*|che cos|cos['’]è)\b/i;
 export type DestinoFoto = 'libera' | 'chiedi' | 'senza';
-/** Il permesso dato con il tasto: quale foto e quante domande c'erano. Un divieto scritto dopo lo annulla. */
-export const permesso = (foto: Allegato, domande: string[]) => `${foto.id}:${domande.length}`;
-const finoA = (p: unknown, foto: Allegato, domande: string[]) => { const n = typeof p === 'string' && p.startsWith(`${foto.id}:`) ? Number(p.slice(foto.id.length + 1)) : 0; return Number.isInteger(n) && n > 0 && n <= domande.length ? n : 0; };
+/** Quante domande copre un permesso: la firma la controlla il server (`src/server/permesso-foto.ts`), qui serve solo a non spedire a vuoto. */
+export const coperte = (p: unknown) => { const n = typeof p === 'string' ? Number(p.split('.')[0]) : 0; return Number.isInteger(n) && n > 0 ? n : 0; };
 /** `domande` = testi dell'utente da quando ha allegato la foto, l'ultimo è quello di adesso. */
-export function destinoFoto(foto: Allegato, domande: string[], dato?: unknown): DestinoFoto {
+export function destinoFoto(domande: string[], permesse = 0): DestinoFoto {
   const inDubbio = (t: string) => DUBBIO.test(t) || NEGA.test(t), adesso = domande.at(-1) ?? '';
-  const n = finoA(dato, foto, domande);
+  // Un divieto scritto dopo il tasto lo annulla.
+  const n = permesse <= domande.length ? permesse : 0;
   if ((n && !domande.slice(n).some((t) => NEGA.test(t))) || !domande.some(inDubbio)) return 'libera';
   return inDubbio(adesso) || GUARDA.test(adesso) ? 'chiedi' : 'senza';
 }

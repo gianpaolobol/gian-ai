@@ -1,4 +1,5 @@
 import type { AbilitaScelta, Voce } from './abilita';
+import { NESSUNO, VERSIONE, type Consenso } from '@/lib/consenso';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -39,10 +40,11 @@ export async function autentica(req: Request): Promise<Utente> {
 }
 
 /** Legge con l'accesso dell'utente: è il database a garantire che veda solo i propri. `null` = memoria non raggiunta. */
-export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
+/** `per` = solo se l'utente ha detto sì a quel destinatario: lo controlla il database, nella stessa richiesta. */
+export async function leggiRicordi(req: Request, per?: string): Promise<Ricordo[] | null> {
   const { url, pubblica } = config();
   try {
-    const r = await fetch(`${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
+    const r = await fetch(per ? `${url}/rest/v1/rpc/ricordi_per?p_destinatario=${encodeURIComponent(per)}` : `${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
       headers: { apikey: pubblica, authorization: req.headers.get('authorization') ?? '' },
       signal: AbortSignal.timeout(5_000),
     });
@@ -51,11 +53,11 @@ export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
   } catch { return null; }
 }
 
-function comeServer(percorso: string, init: RequestInit = {}) {
+function comeServer(percorso: string, init: RequestInit = {}, altre: Record<string, string> = {}) {
   const { url, segreta } = config();
   return fetch(`${url}${percorso}`, {
     ...init,
-    headers: { apikey: segreta, authorization: `Bearer ${segreta}`, 'content-type': 'application/json' },
+    headers: { apikey: segreta, authorization: `Bearer ${segreta}`, 'content-type': 'application/json', ...altre },
     signal: AbortSignal.timeout(8_000),
   });
 }
@@ -89,16 +91,26 @@ function accetta(esito: string): void {
  * Prenota l'uso e legge ciò che l'orchestratore ha imparato, in una sola richiesta.
  * Senza la migrazione 0005 torna a prenotare e basta: la chat funziona come prima, `classifica` è null.
  */
-export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null = null): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[] }> {
+export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null = null): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[]; consenso: Consenso }> {
   const base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti }, chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
   let r = await chiedi(testo ? { ...base, p_testo: testo } : base), richieste = 1;
   // Senza la migrazione 0006 le abilità mancano e il resto funziona.
   if (r.status === 404 && testo) { r = await chiedi(base); richieste++; }
-  if (r.status === 404) { await prenotaUso(utente, secondi); return { classifica: null, richieste: richieste + 1, abilita: [] }; }
+  if (r.status === 404) { await prenotaUso(utente, secondi); return { classifica: null, richieste: richieste + 1, abilita: [], consenso: NESSUNO }; }
   if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
-  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[] } | null;
+  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[]; consenso?: unknown } | null;
   accetta(v?.esito ?? '');
-  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [] };
+  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
+}
+/** Un sì dato a un testo diverso da quello di oggi non vale. */
+function capisciConsenso(v: any): Consenso {
+  const testi = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []);
+  return { destinatari: v?.versione === VERSIONE ? testi(v.destinatari) : [], addestra: testi(v?.addestra) };
+}
+export const leggiConsenso = async (utente: string) => capisciConsenso(await rpc('leggi_consenso', { p_utente: utente }));
+export async function salvaConsenso(utente: string, destinatari: string[], versione: number): Promise<void> {
+  const r = await comeServer('/rest/v1/consensi?on_conflict=utente', { method: 'POST', body: JSON.stringify({ utente, destinatari, versione, dato_il: new Date().toISOString() }) }, { prefer: 'resolution=merge-duplicates' });
+  if (!r.ok) throw new ErroreApi(502, 'consenso', 'Scelta non salvata. Riprova.');
 }
 export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
 export const prossimaAbilita = (utente: string, elenco: { id: string; manifesto: string }[], forza: string | null) =>
@@ -122,15 +134,15 @@ export const quote: Quote = {
   pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
 };
 
-/** 'nuovo' = prenotato ora, 'gia' = stesso lavoro già prenotato. Serve la migrazione 0008: senza, nessuna foto parte. */
-export async function prenotaScultura(utente: string, codice: string, impronta: string, secondi: number, c: { id: string; fornitore: string; minuto: number; giorno: number }): Promise<'nuovo' | 'gia'> {
+/** 'nuovo' e 'riprova' = tocca a questa richiesta spedire. 'attendi' = sta spedendo un'altra. 'gia' = il motore ce l'ha. Serve la migrazione 0008: senza, nessuna foto parte. */
+export async function prenotaScultura(utente: string, codice: string, impronta: string, secondi: number, c: { id: string; fornitore: string; minuto: number; giorno: number }): Promise<'nuovo' | 'riprova' | 'attendi' | 'gia'> {
   const esito = await rpc<string>('prenota_scultura', { p_utente: utente, p_codice: codice, p_impronta: impronta, p_secondi: secondi, p_candidato: { id: c.id, fornitore: c.fornitore, minuto: c.minuto, giorno: c.giorno } });
-  if (esito === 'nuovo' || esito === 'gia') return esito;
+  if (esito === 'nuovo' || esito === 'gia' || esito === 'riprova' || esito === 'attendi') return esito;
   if (esito === 'diverso') throw new ErroreApi(409, 'diverso', 'Questo lavoro era per un’altra foto o altre misure. Riprova.');
   if (esito === 'esaurito') throw new ErroreApi(429, 'esaurito', 'Per ora i modelli 3D da foto sono finiti. Riprova più tardi.');
   accetta(esito === 'ok' ? '' : esito); throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
 }
-export const annullaScultura = (utente: string, codice: string, secondi: number) => rpc<null>('annulla_scultura', { p_utente: utente, p_codice: codice, p_secondi: secondi });
+export const segnaScultura = (utente: string, codice: string, esito: 'avviato' | 'ignoto' | 'rifiutato', secondi: number) => rpc<null>('segna_scultura', { p_utente: utente, p_codice: codice, p_esito: esito, p_secondi: secondi });
 
 export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
   ambito: utente, riusa,

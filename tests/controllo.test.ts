@@ -1,3 +1,5 @@
+import { SI } from './aiuti/consenso';
+import { NESSUNO } from '@/lib/consenso';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
@@ -89,7 +91,7 @@ beforeEach(() => {
     esterne++; traccia.push(url.split('/').slice(-2).join('/'));
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
-    if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [] });
+    if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
     if (url.endsWith('registra_esiti')) { esiti.push(...a.p_esiti); return new Response(null, { status: 204 }); }
     if (url.endsWith('prenota_giudizio')) { const gia = usate.has(a.p_impronta); usate.add(a.p_impronta); return Response.json(gia ? null : a.p_candidati[0].id); }
     if (url.endsWith('prenota_modello')) { prenotati.push(a.p_candidati); return Response.json(a.p_candidati.find((c: any) => !occupati.includes(c.id))?.id ?? null); }
@@ -200,7 +202,7 @@ describe('la storia della chat è intera', () => {
     expect([...(await provenienza('s', 'altro', coda, seme)).origini]).toContain('?');
   });
   it('chi risponde quando il contenuto è riservato è un elenco scritto, che si può solo restringere', () => {
-    const p = { proprietario: true, consensoDati: true, chiuso: true }, tutti = Object.keys(FORNITORI) as (keyof typeof FORNITORI)[];
+    const p = { proprietario: true, consenso: SI, chiuso: true }, tutti = Object.keys(FORNITORI) as (keyof typeof FORNITORI)[];
     expect(tutti.filter((n) => puoRispondere(n, p, {}))).toEqual(expect.arrayContaining([...AUTORIZZATI])); expect(tutti.filter((n) => puoRispondere(n, p, {})).length).toBe(AUTORIZZATI.length);
     (FORNITORI as any).nuovo = { nome: 'Nuovo', usaDati: false, soloProprietario: false }; expect(puoRispondere('nuovo' as any, p, {})).toBe(false); expect(puoRispondere('nuovo' as any, { ...p, chiuso: false }, {})).toBe(true); delete (FORNITORI as any).nuovo;
     expect(tutti.filter((n) => puoRispondere(n, p, { DESTINATARI_RISERVATI: 'groq, gemini, inventato' }))).toEqual(['groq']);
@@ -272,8 +274,8 @@ describe('la qualità non allarga mai i destinatari', () => {
     for (const t of ['Fa 14.', '<<<WEB quanto fa', '<|x|>', '']) { fuori = []; risposte = Array(9).fill(t); await chat(req({ messaggi: [{ ruolo: 'user', testo: 'Quanto fa il 15% di 80?' }], web: true, riservata: false })); expect(usciti().filter((u) => /googleapis/.test(u))).toEqual([]); expect(usciti().filter((u) => /tavily|"tools"/.test(u) && u.includes(M))).toEqual([]); }
   });
   it('la regola è una sola', () => {
-    const p = { proprietario: true, consensoDati: true, chiuso: false };
-    expect(puoRispondere('gemini', p)).toBe(true); expect(puoRispondere('gemini', { ...p, chiuso: true })).toBe(false); expect(puoRispondere('gemini', { ...p, proprietario: false, consensoDati: false })).toBe(false); expect(puoRispondere('groq', { ...p, chiuso: true })).toBe(true);
+    const p = { proprietario: true, consenso: SI, chiuso: false };
+    expect(puoRispondere('gemini', p)).toBe(true); expect(puoRispondere('gemini', { ...p, chiuso: true })).toBe(false); expect(puoRispondere('gemini', { ...p, proprietario: false, consenso: NESSUNO })).toBe(false); expect(puoRispondere('groq', { ...p, chiuso: true })).toBe(true);
     expect(puoRileggere('groq', 'cloudflare', p, {})).toBe(true); expect(puoRileggere('gemini', 'groq', p, {})).toBe(false); expect(puoRileggere('groq', 'groq', { ...p, chiuso: true }, {})).toBe(false);
   });
 });

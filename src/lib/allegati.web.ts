@@ -27,7 +27,10 @@ async function quadro(dati: Uint8Array, lato: number): Promise<HTMLCanvasElement
 }
 export async function pixel(dati: Uint8Array, lato: number): Promise<Pixel> { const c = await quadro(dati, lato); return { dati: c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data, l: c.width, h: c.height }; }
 /** Copia per l'AI: bianca sotto, senza dati nascosti della foto (posizione compresa). */
-export async function perAI(id: string): Promise<string | null> { const f = await ritrovaAllegato(id); if (f?.tipo !== 'immagine') return null; const c = await quadro(f.dati, 1_024), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const g = b.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, b.width, b.height); g.drawImage(c, 0, 0); return b.toDataURL('image/jpeg', 0.85); }
+const copie = new Map<string, string>();
+/** Sempre la stessa copia finché l'app è aperta: Safari può cambiare qualche punto a ogni lettura, e il permesso vale per una copia precisa. */
+export async function perAI(id: string): Promise<string | null> { const c = copie.get(id) ?? (await copiaPerAI(id)); if (c) copie.set(id, c); return c; }
+async function copiaPerAI(id: string): Promise<string | null> { const f = await ritrovaAllegato(id); if (f?.tipo !== 'immagine') return null; const c = await quadro(f.dati, 1_024), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const g = b.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, b.width, b.height); g.drawImage(c, 0, 0); return b.toDataURL('image/jpeg', 0.85); }
 
 /** Copia per il motore 3D: senza dati nascosti della foto, con la trasparenza se c'è perché dice già qual è l'oggetto. */
 export async function perScultura(id: string): Promise<string | null> {

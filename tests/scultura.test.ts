@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { conAllegato, leggiOpere, type Allegato } from '@/lib/opere';
 import { capacitaDi, operaGuasta } from '@/server/capacita';
 import { guidaApp } from '@/server/guida';
 import { biglietto, pulisciFoto } from '@/server/scultura';
-import { FOTO_DA_CHIEDERE, SCULTURA_SPENTA, destinoFoto, permesso } from '@/lib/scultura-comando';
+import { FOTO_DA_CHIEDERE, SCULTURA_SPENTA, destinoFoto } from '@/lib/scultura-comando';
 import { POST as CHAT } from '@/app/api/chat+api';
 import { leggiMaglia } from '@/solido/scultura';
 import { stl } from '@/solido/esporta';
@@ -18,10 +19,10 @@ vi.mock('@/lib/api', () => ({ chiama: vi.fn() }));
 const MAGLIA = Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64');
 const CODICE = 'c'.repeat(48), FINTE = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')) as Record<'pulita' | 'conDati' | 'png', string>, FOTO = FINTE.pulita;
 let chiamate: { url: string; metodo: string; corpo: any; chiave: string | null; rinvio?: string }[] = [], email = 'io@x.it';
-let registro: Record<string, string> = {}, conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
+let lento = 0, prenotazioni = 0, registro: Record<string, { impronta: string; stato: string; fino: number }> = {}, conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
 const evento = (v: unknown, tipo = 'complete') => `event: heartbeat\ndata: null\n\nevent: ${tipo}\ndata: ${JSON.stringify(v)}\n\n`;
 beforeEach(() => {
-  registro = {}; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
+  lento = 0; registro = {}; prenotazioni = 0; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { id: 'id-1', name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -31,19 +32,22 @@ beforeEach(() => {
     if (via.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     if (via.endsWith('prenota_uso')) return Response.json('ok');
     if (via.endsWith('prenota_modello')) return Response.json(prenotato);
-    if (via.endsWith('prenota_scultura')) { const a = chiamate.at(-1)!.corpo, v = registro[a.p_codice]; if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); if (!prenotato) return Response.json('esaurito'); registro[a.p_codice] = a.p_impronta; return Response.json('nuovo'); }
-    if (via.endsWith('annulla_scultura')) { delete registro[chiamate.at(-1)!.corpo.p_codice]; return Response.json(null); }
+    if (via.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro[a.p_codice]; if (v) { if (v.impronta !== a.p_impronta) return Response.json('diverso'); if (v.stato === 'avviato') return Response.json('gia'); if (v.fino > Date.now()) return Response.json('attendi'); v.fino = Date.now() + 60_000; return Response.json('riprova'); } if (!prenotato) return Response.json('esaurito'); prenotazioni++; registro[a.p_codice] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000 }; return Response.json('nuovo'); }
+    if (via.endsWith('segna_scultura')) { const a = JSON.parse(String(init.body)); if (a.p_esito === 'rifiutato') delete registro[a.p_codice]; else if (registro[a.p_codice]) Object.assign(registro[a.p_codice], { stato: a.p_esito, fino: Date.now() + 15_000 }); return Response.json(null); }
     if (via === 'H/whoami-v2') return Response.json(conto);
     if (via === 'H/spaces/Gian_P/Officina-3D/runtime') return Response.json(spazio);
     if (via === 'H/spaces/Gian_P/Officina-3D') return Response.json(scheda);
     if (via === 'S/info') return Response.json({});
+    if (lento && via === 'S/call/avvia') await new Promise((ok) => setTimeout(ok, lento));
     const m = /^S\/call\/(\w+)(\/ev-12345678)?$/.exec(via);
     if (m) return m[2] ? new Response(evento(eventi[m[1]])) : Response.json({ event_id: 'ev-12345678' });
     if (via === `S/file=/tmp/officina-a1/${CODICE}.maglia`) return maglia();
     throw new Error(`rete vietata: ${url}`);
   });
 });
-const B = (utente = 'u', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, quando);
+/** Il conto finto, come lo riassume il server. */
+const CONTO = createHash('sha256').update('id-1|Gian_P').digest('base64url').slice(0, 22);
+const B = (utente = 'u', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, CONTO, quando);
 const manda = (corpo: object) => POST(new Request('http://app/api/scultura', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } }));
 const chiedi = async (corpo: object) => { const r = await manda(corpo); return { http: r.status, ...(await r.json()) }; };
 const avvia = (extra: object = {}) => chiedi({ azione: 'avvia', codice: CODICE, foto: FOTO, altezza_mm: 80, dettaglio: 'normale', seme: 1, ...extra });
@@ -51,7 +55,7 @@ const partite = () => chiamate.filter((c) => c.url === 'S/call/avvia');
 
 describe('avvio', () => {
   it('controlla il conto, prenota e manda la foto', async () => {
-    expect(await avvia()).toMatchObject({ http: 200, stato: 'lavoro', biglietto: expect.stringMatching(/^\d{13}\.[\w-]{43}$/) });
+    expect(await avvia()).toMatchObject({ http: 200, stato: 'lavoro', biglietto: expect.stringMatching(/^\d{13}\.[\w-]{22}\.[\w-]{43}$/) });
     expect(partite()[0].corpo).toEqual({ data: [CODICE, FOTO, { altezza_mm: 80, dettaglio: 'normale', seme: 1, base_piatta: true }] });
     expect(chiamate.length).toBeLessThanOrEqual(10);
     // La chiave va solo a Hugging Face e non segue mai un rinvio.
@@ -77,7 +81,7 @@ describe('avvio', () => {
   });
   it('quota finita o motore muto: l’uso torna indietro', async () => {
     prenotato = null; expect((await avvia()).http).toBe(429); expect(partite()).toHaveLength(0); expect(registro).toEqual({});
-    prenotato = 'hf-officina'; codici = { 'S/call/avvia': 503 }; expect((await avvia()).http).toBe(502); expect(chiamate.at(-1)!.url).toContain('annulla_scultura'); expect(registro).toEqual({});
+    prenotato = 'hf-officina'; for (const http of [400, 422, 429]) { codici = { 'S/call/avvia': http }; expect((await avvia()).codice).toBe('rifiuto'); expect(chiamate.at(-1)!).toMatchObject({ url: 'http://db/rest/v1/rpc/segna_scultura', corpo: { p_esito: 'rifiutato', p_secondi: expect.any(Number) } }); } expect(registro).toEqual({});
   });
   it('solo il proprietario, solo se collegato, solo richieste sensate', async () => {
     for (const c of [{ codice: 'corto' }, { codice: '../'.repeat(10) }, { foto: 'http://x/y.jpg' }, { foto: 'data:image/svg+xml;base64,AAAA' }, { altezza_mm: 2 }, { altezza_mm: '80' }, { dettaglio: 'max' }, { seme: 1.5 }, { azione: 'altro' }]) expect((await avvia(c)).http, JSON.stringify(c)).toBe(400);
@@ -90,7 +94,7 @@ describe('avvio', () => {
 describe('seguire e ritirare', () => {
   it('senza il biglietto di quel lavoro la chiave non va da nessuna parte', async () => {
     const altro = 'd'.repeat(48);
-    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('u', altro), await B('u', CODICE, Date.now() - 7_300_000), `${Date.now() + 9e6}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
+    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('u', altro), await B('u', CODICE, Date.now() - 3_700_000), `${Date.now() + 9e6}.${'a'.repeat(22)}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
     const b = await B(); vi.stubEnv('HF_SPAZIO_3D', 'altro/spazio'); expect((await chiedi({ azione: 'esito', codice: CODICE, biglietto: b })).codice).toBe('biglietto');
   });
   it('un rinvio o il file di un altro lavoro si rifiutano', async () => {
@@ -141,23 +145,37 @@ describe('richiesta riconosciuta senza AI', () => {
     expect(conAllegato('x', foto)).toContain('immagine');
   });
 });
-describe('un lavoro, una prenotazione', () => {
-  const prenotate = () => chiamate.filter((c) => c.url.endsWith('prenota_scultura')).length;
-  it('ripetere lo stesso avvio non riprenota e non rimanda la foto', async () => {
-    eventi.esito = [{ stato: 'lavoro', secondi: 1 }]; const r = await Promise.all([avvia(), avvia()]); expect(r.map((x) => x.http)).toEqual([200, 200]);
-    chiamate = []; expect((await avvia()).biglietto).toBeTruthy(); expect(partite()).toHaveLength(0); expect(prenotate()).toBe(1); expect(chiamate.some((c) => /correggi|prenota_(uso|modello)/.test(c.url))).toBe(false); expect(chiamate.length).toBeLessThanOrEqual(10);
+describe('un lavoro, una prenotazione, una spedizione', () => {
+  const passa = () => { registro[CODICE].fino = 0; };
+  it('dieci avvii insieme: spedisce uno solo, gli altri aspettano; poi nessuno rimanda la foto', async () => {
+    lento = 80; const r = await Promise.all(Array.from({ length: 10 }, () => avvia())); expect(r.map((x) => x.stato).sort()).toEqual([...Array(9).fill('attesa'), 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+    chiamate = []; expect((await avvia()).biglietto).toBeTruthy(); expect(partite()).toHaveLength(0); expect(chiamate.length).toBeLessThanOrEqual(10);
   });
-  it('se la richiesta si era persa la foto riparte, senza un’altra prenotazione', async () => {
-    codici = { 'S/call/avvia': 200 }; const r = await avvia(); expect(r.codice).toBe('motore'); expect(Object.keys(registro)).toHaveLength(1); codici = {}; chiamate = [];
-    eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; expect((await avvia()).http).toBe(200); expect(partite()).toHaveLength(1); expect(chiamate.length).toBeLessThanOrEqual(10);
+  it('errore dell’intermediario dopo che il motore ha accettato: si chiede al motore, senza rispedire', async () => {
+    for (const http of [200, 500, 502, 504]) {
+      registro = {}; prenotazioni = 0; chiamate = []; codici = { 'S/call/avvia': http }; expect((await avvia()).codice, String(http)).toBe('motore'); expect(registro[CODICE].stato).toBe('ignoto'); codici = {};
+      expect((await avvia()).stato).toBe('attesa'); passa(); chiamate = []; eventi.esito = [{ stato: 'lavoro', secondi: 1 }]; expect((await avvia()).stato).toBe('lavoro'); expect(partite()).toHaveLength(0); expect(prenotazioni).toBe(1); expect(chiamate.length).toBeLessThanOrEqual(10);
+    }
+  });
+  it('se il motore non ne sa nulla la foto riparte, una volta sola e senza un’altra prenotazione', async () => {
+    codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); chiamate = []; eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }];
+    lento = 80; const r = await Promise.all([avvia(), avvia(), avvia()]); expect(r.map((x) => x.stato).sort()).toEqual(['attesa', 'attesa', 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+  });
+  it('server caduto a metà: finché il turno è preso si aspetta, poi si chiede al motore', async () => {
+    await avvia(); Object.assign(registro[CODICE], { stato: 'invio', fino: Date.now() + 9e4 }); expect((await avvia()).stato).toBe('attesa');
+    passa(); chiamate = []; eventi.esito = [{ stato: 'lavoro', secondi: 1 }]; expect((await avvia()).stato).toBe('lavoro'); expect(partite()).toHaveLength(0); expect(registro[CODICE].stato).toBe('avviato');
+  });
+  it('se il motore non risponde alla domanda non si rispedisce', async () => {
+    codici = { 'S/call/avvia': 502 }; await avvia(); passa(); chiamate = []; codici = { 'S/call/esito': 502 }; expect((await avvia()).http).toBeGreaterThanOrEqual(502); expect(partite()).toHaveLength(0);
   });
   it('stesso codice con un’altra foto o altre misure: rifiutato', async () => {
     await avvia(); chiamate = []; for (const x of [{ altezza_mm: 81 }, { seme: 2 }, { dettaglio: 'fine' }, { foto: FINTE.png }]) expect((await avvia(x)).codice, JSON.stringify(x).slice(0, 40)).toBe('diverso'); expect(partite()).toHaveLength(0);
   });
-  it('se dopo l’avvio lo Space diventa pubblico o cambia scheda, la chiave non lo raggiunge più', async () => {
-    const b = (await avvia()).biglietto, giusta = scheda;
-    for (const [x, codice] of [[{ ...giusta, private: false }, 'riservatezza'], [{ ...giusta, host: 'https://altro.example' }, 'riservatezza'], [{ ...giusta, runtime: { hardware: { current: 'a10g-small' } } }, 'costo'], [null, 'riservatezza']] as const) for (const azione of ['esito', 'ritira']) { scheda = x; chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice).toBe(codice); expect(chiamate.some((c) => c.url.startsWith('S/'))).toBe(false); }
-    scheda = { ...giusta, runtime: { hardware: { current: 'zero-a10g' } } }; expect((await chiedi({ azione: 'esito', codice: CODICE, biglietto: b })).http).toBe(200);
+  it('se dopo l’avvio cambia qualcosa su Hugging Face, la chiave non raggiunge più lo Space', async () => {
+    const b = (await avvia()).biglietto, giusti = { scheda, conto, spazio }, gira = (hardware?: object, stage = 'RUNNING') => ({ spazio: { stage, hardware } });
+    const casi: [object, string][] = [[{ scheda: { ...scheda, private: false } }, 'riservatezza'], [{ scheda: { ...scheda, host: 'https://altro.example' } }, 'riservatezza'], [{ scheda: null }, 'riservatezza'], [{ conto: { ...conto, id: 'id-2' } }, 'riservatezza'], [{ conto: { ...conto, name: 'altro' } }, 'riservatezza'], [{ conto: null }, 'costo'], [{ conto: { ...conto, isPro: true } }, 'costo'], [{ conto: { ...conto, canPay: true } }, 'costo'], [{ spazio: null }, 'costo'], [gira(), 'costo'], [gira({ requested: 'zero-a10g' }), 'costo'], [gira({ current: 'zero-a10g', requested: 'a10g-small' }), 'costo'], [gira({ current: 'a10g-small', requested: 'zero-a10g' }), 'costo'], [gira({ current: 'zero-a10g' }), 'costo'], [gira({ current: null, requested: 'zero-a10g' }, 'SLEEPING'), 'motore']];
+    for (const [x, codice] of casi) for (const azione of ['esito', 'ritira']) { ({ scheda, conto, spazio } = { ...giusti, ...x } as any); chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, JSON.stringify(x)).toBe(codice); expect(chiamate.some((c) => c.url.startsWith('S/'))).toBe(false); }
+    ({ scheda, conto, spazio } = giusti); for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await manda({ azione, codice: CODICE, biglietto: b })).status).toBe(200); expect(chiamate.length).toBeLessThanOrEqual(10); }
   });
 });
 describe('foto protette', () => {
@@ -184,17 +202,15 @@ describe('foto protette', () => {
     }
   });
   it('nel dubbio la foto non parte: le parole non bastano, serve il tasto', () => {
-    const A1: Allegato = { id: 'a1', tipo: 'immagine', nome: 'vaso.jpg', scheda: '' };
     const R = 'Fai il modello 3D di questa foto', lunga = `${'Ti racconto prima la storia di questo oggetto. '.repeat(8)}Vorrei stamparlo in 3D.`;
-    for (const d of ['Non inviare la foto ad altre AI', 'Questa foto è privata, tienila qui', 'Dimmi che fungo è ma senza mandarla a nessuno', 'Come si fa un modello 3D di questa foto?', 'Fai un modello di questo vaso, alto 12 cm', lunga, 'Quanto costa stamparlo in 3D?']) expect(destinoFoto(A1, [d]), d).toBe('chiedi');
-    for (const d of ['Descrivi questa foto', 'Cosa vedi nell’immagine?', 'e questa foto com’è?', 'che cos’è?']) expect(destinoFoto(A1, [R, d]), d).toBe('chiedi');
-    for (const d of ['fallo più alto', 'grazie, e che materiale mi consigli?']) expect(destinoFoto(A1, [R, d]), d).toBe('senza');
+    for (const d of ['Non inviare la foto ad altre AI', 'Questa foto è privata, tienila qui', 'Dimmi che fungo è ma senza mandarla a nessuno', 'Come si fa un modello 3D di questa foto?', 'Fai un modello di questo vaso, alto 12 cm', lunga, 'Quanto costa stamparlo in 3D?']) expect(destinoFoto([d]), d).toBe('chiedi');
+    for (const d of ['Descrivi questa foto', 'Cosa vedi nell’immagine?', 'e questa foto com’è?', 'che cos’è?']) expect(destinoFoto([R, d]), d).toBe('chiedi');
+    for (const d of ['fallo più alto', 'grazie, e che materiale mi consigli?']) expect(destinoFoto([R, d]), d).toBe('senza');
     // Il tasto vale per quella foto; un divieto scritto dopo torna a chiudere.
-const P = 'Questa foto è privata. Che cos’è?', si = permesso(A1, [P]); expect(destinoFoto(A1, [P])).toBe('chiedi'); expect(destinoFoto(A1, [P], si)).toBe('libera'); expect(destinoFoto(A1, [P, 'e dove si trova?'], si)).toBe('libera');
-    expect(destinoFoto(A1, [P, 'ora non mandarla più a nessuno'], si)).toBe('chiedi'); expect(destinoFoto(A1, [P, 'ora non mandarla più a nessuno', 'grazie'], si)).toBe('senza');
-    for (const x of ['altra:1', 'a1', 'a1:0', 'a1:9', 'a1:-1', 'a1:x', true, 1, null]) expect(destinoFoto(A1, [P], x), String(x)).toBe('chiedi');
-    for (const d of ['Che fungo è?', 'Leggi lo scontrino', 'Traduci il cartello', 'Vettorializza questo logo']) expect(destinoFoto(A1, [d]), d).toBe('libera');
-    expect(destinoFoto(A1, ['Che fungo è?', 'e dove cresce?'])).toBe('libera');
+    const P = 'Questa foto è privata. Che cos’è?'; expect(destinoFoto([P])).toBe('chiedi'); expect(destinoFoto([P], 1)).toBe('libera'); expect(destinoFoto([P, 'e dove si trova?'], 1)).toBe('libera');
+    expect(destinoFoto([P, 'ora non mandarla più a nessuno'], 1)).toBe('chiedi'); expect(destinoFoto([P, 'ora non mandarla più a nessuno', 'grazie'], 1)).toBe('senza'); expect(destinoFoto([P], 9)).toBe('chiedi');
+    for (const d of ['Che fungo è?', 'Leggi lo scontrino', 'Traduci il cartello', 'Vettorializza questo logo']) expect(destinoFoto([d]), d).toBe('libera');
+    expect(destinoFoto(['Che fungo è?', 'e dove cresce?'])).toBe('libera');
   });
   it('il server applica la stessa regola, anche se l’app manda la foto lo stesso', async () => {
     const a: Allegato = { id: 'a1', tipo: 'immagine', nome: 'NOME-RISERVATO.jpg', scheda: 'SCHEDA-RISERVATA' }, chat = async (testi: string[], o = {}) => { chiamate = []; return (await CHAT(new Request('http://app/api/chat', { method: 'POST', body: JSON.stringify({ messaggi: testi.flatMap((t, i) => [...(i ? [{ ruolo: 'assistant', testo: 'NOME-RISERVATO: va bene.' }] : []), { ruolo: 'user', testo: i ? t : conAllegato(t, a) }]), immagine: FOTO, ...o }), headers: { authorization: 'Bearer t' } }))).json(); };

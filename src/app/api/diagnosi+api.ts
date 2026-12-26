@@ -28,7 +28,7 @@ export const POST = rotta(async (req) => {
   if (!s.attivo) return Response.json(s);
   const inizio = Date.now();
   try {
-    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consensoDati: true, soltanto: m.id });
+    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consenso: { destinatari: [], addestra: ['gemini'] }, soltanto: m.id });
     return Response.json({ ...s, esito: 'funziona', ms: Date.now() - inizio });
   } catch (e) {
     if (!(e instanceof Esaurito)) throw e;

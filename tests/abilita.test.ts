@@ -1,3 +1,4 @@
+import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/abilita+api';
 import { POST as chat } from '@/app/api/chat+api';
@@ -47,7 +48,7 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: chi, email_confirmed_at: '2026-01-01' });
     if (url.startsWith('https://api.github.com')) { expect((init!.headers as any).authorization).toBe('Bearer chiave-ab'); const k = Object.keys(git).find((x) => url.split('?')[0].endsWith(x)); return k ? git[k]() : Response.json({}, { status: 404 }); }
     const nome = url.split('/').at(-1)!;
-    if (nome === 'inizia_chat') { if (senza0006 && a.p_testo) return Response.json({}, { status: 404 }); db.push([nome, a]); return Response.json({ esito: 'ok', classifica: [], abilita: a.p_testo ? abil : undefined }); }
+    if (nome === 'inizia_chat') { if (senza0006 && a.p_testo) return Response.json({}, { status: 404 }); db.push([nome, a]); return Response.json({ esito: 'ok', classifica: [], consenso: SI, abilita: a.p_testo ? abil : undefined }); }
     if (nome === 'prenota_modello') return Response.json(a.p_candidati[0]?.id ?? null);
     if (/abilita$/.test(nome)) { db.push([nome, a]); return Response.json(nome === 'prossima_abilita' ? scelta : nome === 'elenca_abilita' ? [] : null); }
     if (url.startsWith('http://db')) return Response.json([]);

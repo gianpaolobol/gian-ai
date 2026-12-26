@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
+// Qui si prova altro: il permesso per i dati riservati è già dato.
+stato.consenso.destinatari = ['groq', 'cloudflare', 'openrouter', 'web'];
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
 const data = new Date().toISOString().slice(0, 10);

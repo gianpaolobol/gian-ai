@@ -64,8 +64,18 @@ export function linkIn(testo: string): string | null {
 
 /** L'utente ha chiesto proprio di cercare, o ha incollato lui un link: vale come consenso per quella domanda. */
 export const cercaChiesta = (testo: string) => !/\b(non cercare|senza cercare)\b/i.test(testo) && testo.length < 600 && (ORDINE.test(testo) || Boolean(linkIn(testo)));
-/** Un link con dentro una chiave o una firma apre qualcosa di privato: non si manda a nessuno. */
-export const linkPrivato = (testo: string) => { const l = linkIn(testo); return Boolean(l && [...new URL(l).searchParams.keys()].some((k) => /^(x-(amz|goog)-.*|.*(token|secret|signature|password|passwd|apikey|api_key|access_key|sessionid|session_id)|key|sig|auth|code|pwd|jwt)$/i.test(k))); };
+const CHIAVE = (k: string) => /^(x-(amz|goog)-.*|.*(token|secret|signature|password|passwd|apikey|api_key|access_key|sessionid|session_id)|key|sig|auth|code|pwd|jwt|share|invite|usp|resourcekey|accesskey|st|se|sp)$/i.test(k);
+/** Una sequenza lunga e casuale nel percorso o dopo il cancelletto: di solito è un indirizzo segreto di condivisione. */
+const CASUALE = (s: string) => /[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(s) || s.split(/[^A-Za-z0-9]/).some((p) => p.length >= 20 && /\d/.test(p) && /[a-z]/i.test(p));
+const nascosto = (u: URL) => Boolean(u.username || u.password) || [...u.searchParams.keys()].some(CHIAVE) || (!/^(www\.)?(github|gitlab)\.com$/.test(u.hostname) && CASUALE(u.pathname)) || CASUALE(u.hash.slice(1)) || CASUALE(u.search.slice(1));
+const LINK = /https?:\/\/[^\s<>"'«»]+/gi, apri = (g: string) => { try { return new URL(g.replace(/[).,;:!?»”’'\]]+$/, '')); } catch { return null; } };
+/**
+ * Un link che contiene una chiave, una firma o un codice casuale apre qualcosa di privato: non si manda a nessuno.
+ * Nel dubbio si trattiene. Non può riconoscerli tutti: un indirizzo privato fatto di parole normali sembra pubblico.
+ */
+export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && nascosto(u)); });
+/** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
+export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
 
 /** Regole della struttura, uguali per ogni AI. Ciò che sfugge può chiederlo l'AI con `<<<WEB`. */
 export function vaCercato(testo: string): boolean {

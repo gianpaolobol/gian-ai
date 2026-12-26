@@ -32,10 +32,13 @@ A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it'),('$B','b@x.it')"
 "${P[@]}" -c "insert into inviti values ('a@x.it',true)"
 n=0
+# 0009 dopo gli inviti: solo il proprietario nasce con la scelta già scritta di Gian su Gemini.
+"${P[@]}" -f server/supabase/migrations/0009_consensi.sql
 uguale() { if [ "$2" = "$3" ]; then n=$((n+1)); echo "ok  $1"; else echo "NO  $1: atteso '$3', ottenuto '$2'"; exit 1; fi; }
 utente() { "${P[@]}" -c "set role authenticated; set request.uid='$1'; $2" 2>&1; }
 rifiutato() { local r; r=$(utente "$2" "$3" || true); uguale "$1" "$(grep -cE 'permission denied|row-level security|foreign key' <<<"$r" || true)" 1; }
 
+uguale "nessuno nasce con il permesso per i dati riservati" "$("${P[@]}" -c "select sum(cardinality(destinatari))||' '||string_agg(right(utente::text,1)||addestra::text,',' order by utente)||' '||bool_and(i.proprietario) from consensi c join auth.users u on u.id=c.utente join inviti i on i.email=lower(u.email)")" "0 1{gemini},a{gemini} true"
 uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 3
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
@@ -57,6 +60,19 @@ utente $B "update ricordi set testo='rubato'; delete from ricordi" >/dev/null
 uguale "B non cambia né cancella i ricordi di A" "$(utente $A 'select testo from ricordi')" breve
 uguale "un anonimo non legge i ricordi" "$( ("${P[@]}" -c 'set role anon; select * from ricordi' 2>&1 || true) | grep -c 'permission denied')" 1
 utente $A "insert into ricordi (testo) select 'r'||n from generate_series(1,499) n" >/dev/null
+SRV="set role service_role;"
+uguale "senza permesso i ricordi non escono" "$(utente $A "select count(*) from ricordi_per('groq')")" 0
+uguale "senza permesso il server legge un no" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')") $("${P[@]}" -c "$SRV select inizia_chat('$A',1,'cultura','[]')->'consenso'->>'destinatari'")" "{} []"
+rifiutato "il client non si dà il permesso da solo" $A "insert into consensi (utente,destinatari) values ('$A','{groq}') on conflict (utente) do update set destinatari='{groq}'"
+rifiutato "il client non cambia il permesso" $A "update consensi set destinatari='{groq}'"
+rifiutato "il client non chiama leggi_consenso" $A "select leggi_consenso('$B')"
+"${P[@]}" -c "$SRV insert into consensi (utente,destinatari,versione) values ('$A','{groq,web}',1) on conflict (utente) do update set destinatari=excluded.destinatari, versione=excluded.versione"
+uguale "con il permesso escono solo verso chi è scritto" "$(utente $A "select (select count(*) from ricordi_per('groq')),(select count(*) from ricordi_per('openrouter'))")" "500|0"
+uguale "dare il permesso non cambia la scelta su Gemini" "$("${P[@]}" -c "$SRV select inizia_chat('$A',1,'cultura','[]')->'consenso'->>'addestra'")" '["gemini"]'
+uguale "B non vede il permesso di A" "$(utente $B "select count(*) from consensi") $(utente $B "select count(*) from ricordi_per('groq')")" "0 0"
+"${P[@]}" -c "$SRV update consensi set destinatari='{}' where utente='$A'"
+uguale "tolto il permesso non esce più nulla" "$(utente $A "select count(*) from ricordi_per('groq')")" 0
+"${P[@]}" -c "delete from uso_giornaliero" -c "update impostazioni set richieste=0"
 uguale "oltre 500 ricordi si rifiuta" "$( (utente $A "insert into ricordi (testo) values ('uno di troppo')" || true) | grep -c 'memoria piena')" 1
 rifiutato "nessuno cambia il proprio piano" $A "update profili set piano='plus'"
 rifiutato "nessuno azzera il proprio uso" $A "update uso_giornaliero set secondi=0"
@@ -100,7 +116,7 @@ uguale "una pausa breve non accorcia la lunga" "$(pre "[$P1]" '{"p":0}')" nessun
 uguale "fornitore bloccato: fermi tutti i suoi modelli" "$(pre '[{"id":"nuovo","fornitore":"y","minuto":10,"giorno":100}]' '{"fornitore:y":600}')" nessuno
 # Apprendimento
 E='[{"argomento":"codice","ia":"X","voto":0.8,"peso":1}]'
-uguale "la chat riceve uso e classifica insieme" "$(srv "select inizia_chat('$A',1,'codice','[]')")" '{"esito": "ok", "classifica": []}'
+uguale "la chat riceve uso e classifica insieme" "$(srv "select inizia_chat('$A',1,'codice','[]') - 'consenso'")" '{"esito": "ok", "classifica": []}'
 uguale "chi non può usare le AI non insegna nulla" "$(srv "select inizia_chat('00000000-0000-0000-0000-0000000000ff',1,'codice','$E')->>'esito'; select count(*) from esiti_ia")" $'non_invitato\n0'
 srv "select inizia_chat('$A',1,'codice','$E')" >/dev/null
 uguale "un esito vale per l'argomento e nel totale" "$("${P[@]}" -c "select string_agg(argomento||round(somma::numeric,2)||'/'||round(peso::numeric,2),' ' order by argomento) from esiti_ia")" '*0.80/1.00 codice0.80/1.00'
@@ -173,16 +189,25 @@ usati() { "${P[@]}" -c "select secondi from uso_giornaliero where utente='$A' an
 "${P[@]}" -c "update impostazioni set max_richieste_minuto_utente=1000,max_richieste_giorno=100000"
 "${P[@]}" -c "update uso_giornaliero set secondi=0 where utente='$A'"
 seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_scultura('$A','$K','$F1',30,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":50,\"giorno\":50}')" > "$D/sculture"
-uguale "venti avvii insieme: una sola prenotazione" "$(grep -c nuovo "$D/sculture") $(grep -c gia "$D/sculture") $(usati)" "1 19 30"
+segna() { srv "select segna_scultura('$A','$K','$1',30)" >/dev/null; }
+uguale "venti avvii insieme: una prenotazione e un solo mittente" "$(grep -c nuovo "$D/sculture") $(grep -c attendi "$D/sculture") $(usati)" "1 19 30"
 uguale "stesso codice, altra foto" "$(scu "$K" "$F2") $(usati)" "diverso 30"
 uguale "motore al limite: niente consumo" "$(scu "${K/k/j}" "$F1" 50 0) $(usati)" "esaurito 30"
-srv "select annulla_scultura('$A','$K',30); select annulla_scultura('$A','$K',30)" >/dev/null
-uguale "annullata due volte, rimborsata una" "$(usati)" 0
+segna ignoto; uguale "spedizione incerta: prima si aspetta" "$(scu "$K" "$F1")" attendi
+"${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second'"
+seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select prenota_scultura('$A','$K','$F1',30,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":50,\"giorno\":50}')" > "$D/sculture"
+uguale "poi riprova uno solo, senza un altro consumo" "$(grep -c riprova "$D/sculture") $(grep -c attendi "$D/sculture") $(usati)" "1 19 30"
+segna avviato; uguale "accettato: nessuno rispedisce" "$(scu "$K" "$F1")" gia
+segna ignoto; segna rifiutato; uguale "accettato resta accettato, niente rimborso" "$(scu "$K" "$F1") $(usati)" "gia 30"
+"${P[@]}" -c "update sculture set stato='invio'"; segna rifiutato; segna rifiutato
+uguale "rifiutato due volte, rimborsato una" "$(usati)" 0
 scu "$K" "$F1" >/dev/null; "${P[@]}" -c "update sculture set creato_il=now()-interval '61 minutes'"
 uguale "dopo un'ora il lavoro è nuovo" "$(scu "$K" "$F2")" nuovo
+"${P[@]}" -c "update sculture set creato_il=now()-interval '61 minutes'"; srv "select inizia_chat('00000000-0000-0000-0000-000000000001',1,'cultura','[]')" >/dev/null
+uguale "scaduto, sparisce anche con la chat di un altro" "$("${P[@]}" -c 'select count(*) from sculture')" 0
 rifiutato "il client non legge i lavori 3D" $A "select * from sculture"
 rifiutato "il client non prenota lavori 3D" $A "select prenota_scultura('$A','$K','$F1',30,'{}')"
-rifiutato "il client non annulla lavori 3D" $A "select annulla_scultura('$A','$K',30)"
+rifiutato "il client non segna lavori 3D" $A "select segna_scultura('$A','$K','rifiutato',30)"
 uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A','corto','$F1',1,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":90,\"giorno\":90}')" 2>&1 || true) | grep -c 'violates check')" 1
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
@@ -192,10 +217,10 @@ uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
 uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
 uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(*) from ricordi')" 0
 uguale "eliminando l'account spariscono i lavori 3D" "$("${P[@]}" -c 'select count(*) from sculture')" 0
-# Andata e ritorno delle ultime due migrazioni, con dati dentro: nulla di ciò che c'era si perde.
+# Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
-"${P[@]}" -f server/supabase/ritorno/0007-0008.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0008.sql 2>/dev/null
-uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname like '%scultura'")" "1 0 0"
-"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql; "${P[@]}" -f server/supabase/migrations/0008_sculture.sql
-uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='sculture'")" "1 t"
+"${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null
+uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'scultur|consenso|ricordi_per'") $("${P[@]}" -c "select count(*) from pg_proc where proname='inizia_chat' and prosrc ~ 'consenso|scultur'")" "1 0 0 0"
+"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql; "${P[@]}" -f server/supabase/migrations/0008_sculture.sql; "${P[@]}" -f server/supabase/migrations/0009_consensi.sql
+uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='consensi'")" "1 t"
 echo "$n controlli superati"

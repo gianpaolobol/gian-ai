@@ -1,3 +1,4 @@
+import { SI } from './aiuti/consenso';
 import { describe, expect, it, vi } from 'vitest';
 import { TEMI, conVoci, interroga, paroleTema, passatoDi, sfoglia, temaDi } from '@/server/canali';
 import { rispondi, type Quote } from '@/server/orchestratore';
@@ -53,7 +54,7 @@ describe('nel percorso della chat', () => {
     const quote: Quote = { prenota: async (c) => { rpc++; return c[0]?.id ?? null; }, pausa: async () => {} };
     const ricerca = { ambito: 'u', prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consensoDati: false, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
+    const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consenso: SI, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
     expect(rpc + f.mock.calls.length).toBeLessThanOrEqual(6);
     expect(JSON.stringify(f.mock.calls)).not.toContain('via Segreta');
     return { r, f, ricerca };

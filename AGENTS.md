@@ -344,3 +344,16 @@ Dalla revisione indipendente di ChatGPT sulla PR 31 (GA31-1, 2, 3), consegnata d
 - **Lavori 3D.** Si prenotano una volta con `prenota_scultura` (migrazione 0008): stesso codice con foto o misure diverse si rifiuta. Prima di ogni esito e ritiro `ricontrolla` verifica che lo Space sia ancora privato, di Gian e gratuito.
 - **Migrazioni.** 0007 e 0008 si eseguono insieme, prima di pubblicare. Il ritorno è in `server/supabase/ritorno/`, provato in locale con dati dentro.
 - **Limite.** Un testo privato scritto o incollato dall'utente non è riconoscibile come tale: va alle AI come ogni domanda, ed è scritto in `dati.tsx`.
+
+## [Claude] Rettifica: permesso, foto, link e spedizione unica — 2026-12-26
+
+Dalla terza revisione di ChatGPT sulla PR 31, consegnata da Gian. Prevale sulle sezioni precedenti.
+
+- **Permesso.** I dati chiusi vanno solo a chi sta in `AUTORIZZATI` **e** in `consensi.destinatari` della persona (migrazione 0009). Nessuna riga, tabella mancante o versione diversa da `VERSIONE` di `src/lib/consenso.ts` = nessuno. Essere il proprietario non conta. Chi cambia destinatari o testo alza la versione: tutti ripremono. Vale anche per rilettura, giudizio, nomi mandati alla trascrizione (`ricordi_per`) e web (voce `web`).
+- **Gemini.** La decisione di Gian per le sue chat ordinarie è una riga in `consensi.addestra`, scritta dalla migrazione e revocabile. Non apre mai dati riservati.
+- **Riuso delle ricerche.** Mai con dati riservati, ricordi compresi.
+- **Foto.** Il tasto diventa un permesso firmato (`src/server/permesso-foto.ts`): persona, foto, impronta della copia esatta, domande, dieci minuti. Limite dichiarato: il server non può sapere se ha premuto un dito.
+- **Link.** Quelli con chiavi, firme o codici casuali si tolgono da tutto ciò che esce, anche verso le AI. Un indirizzo privato fatto di parole normali non è riconoscibile.
+- **Lavori 3D.** Il turno di spedizione sta nel database: `prenota_scultura` lo dà a una sola richiesta. Solo un 4xx è un rifiuto certo; con 5xx o silenzio il lavoro è `ignoto` e prima di rispedire si chiede al motore. Se il motore non risponde non si rispedisce.
+- **Destinazione 3D.** `verificaTutto` rilegge conto, piano, Space e scheda prima di avvio, esito e ritiro; il biglietto porta il conto dell'avvio. Biglietto, registro e motore: un'ora. Fra controllo e invio resta un attimo che nessuno può chiudere.
+- **Migrazioni.** 0007, 0008 e 0009 insieme, prima di pubblicare. Ritorno in `server/supabase/ritorno/0007-0009.sql`.

@@ -4,7 +4,7 @@ import { Platform, Switch, View } from 'react-native';
 import { Amici } from '@/components/Amici';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
-import { chiama } from '@/lib/api';
+import { chiama, daiConsenso, leggiConsenso } from '@/lib/api';
 import { svuotaImmagini } from '@/lib/immagini';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
@@ -30,6 +30,9 @@ export default function Impostazioni() {
   const { sessione, preferenze, imposta, account } = useStato();
   const [uso, setUso] = useState<{ piano: string; usati: number; massimo: number } | null>(null);
   const [errore, setErrore] = useState('');
+  /** Null = non si riesce a leggere: meglio non mostrare un interruttore che mente. */
+  const [permesso, setPermesso] = useState<boolean | null>(null);
+  useEffect(() => { leggiConsenso().then(setPermesso).catch(() => {}); }, []);
   const [parlando, setParlando] = useState(false);
   const [collaudoAperto, setCollaudoAperto] = useState(false);
   const [conferma, setConferma] = useState(false);
@@ -96,6 +99,8 @@ export default function Impostazioni() {
       <Sezione titolo="Memoria">
         <Interruttore titolo="Usa la memoria" nota="Chi risponde riceve i ricordi utili."
           valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
+        {permesso === null ? null : <Interruttore titolo="Dati riservati alle AI" nota="Ricordi, file e altre app possono andare a Groq, Cloudflare e OpenRouter. Spento: non parte nulla."
+          valore={permesso} onChange={(v) => { setPermesso(v); daiConsenso(v).catch(() => setPermesso(!v)); }} />}
         <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
       </Sezione>
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>

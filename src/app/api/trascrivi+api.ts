@@ -11,7 +11,7 @@ const TIPI: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/m4a': 'm4a', '
 /**
  * Riceve l'audio come corpo binario e restituisce il testo.
  * La registrazione completa viene inviata a Groq; Gian AI non la conserva (docs/PRIVACY.md).
- * Con la memoria accesa Groq riceve anche i nomi propri presenti nei ricordi, per scriverli giusti.
+ * Con la memoria accesa, e solo se l'utente ha dato il permesso, Groq riceve anche i nomi propri presenti nei ricordi, per scriverli giusti.
  * Richieste esterne nel caso peggiore: accesso, ricordi, uso, due prenotazioni, due trascrizioni, un blocco, correzione = 9 su 10.
  */
 export const POST = rotta(async (req) => {
@@ -23,7 +23,7 @@ export const POST = rotta(async (req) => {
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');
 
   const conMemoria = new URL(req.url).searchParams.get('memoria') === '1';
-  const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA)]);
+  const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req, 'groq') : null, prenotaUso(utente.id, STIMA)]);
   const spunto = suggerimento(nomiDaRicordi(ricordi ?? []));
   let addebito = 0;
   const pause: Pause = {};

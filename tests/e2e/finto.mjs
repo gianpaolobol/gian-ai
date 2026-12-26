@@ -6,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { consenso: { destinatari: [], addestra: ['gemini'], versione: 1 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -49,21 +49,24 @@ export const server = createServer(async (req, res) => {
   }
   if (p === '/auth/v1/logout') return dai(null, 204);
   if (p.startsWith('/auth/v1/admin/users/')) { stato.eliminato = req.headers.apikey === 'sb_secret_prova'; return dai({}); }
+  if (p.endsWith('ricordi_per')) return dai(stato.consenso.destinatari.includes(u.searchParams.get('p_destinatario')) ? stato.ricordi : []);
+  if (p === '/rest/v1/consensi') { if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403); Object.assign(stato.consenso, j()); return dai(null, 201); }
   if (p.startsWith('/rest/v1/rpc/')) {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
-    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
+    if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);
     if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
     if (p.endsWith('leggi_classifica')) return dai(esperienza);
     if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
-    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) return dai(v === a.p_impronta ? 'gia' : 'diverso'); if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = a.p_impronta; stato.uso += a.p_secondi; return dai('nuovo'); }
-    if (p.endsWith('annulla_scultura')) { if (stato.sculture[a.p_codice]) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } return dai(null, 204); }
+    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) { if (v.impronta !== a.p_impronta) return dai('diverso'); if (v.stato === 'avviato') return dai('gia'); if (v.fino > Date.now()) return dai('attendi'); v.fino = Date.now() + 60_000; return dai('riprova'); } if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000 }; stato.uso += a.p_secondi; return dai('nuovo'); }
+    if (p.endsWith('segna_scultura')) { const v = stato.sculture[a.p_codice]; if (a.p_esito === 'rifiutato') { if (v) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } } else if (v) Object.assign(v, { stato: a.p_esito, fino: Date.now() + 1_000 }); return dai(null, 204); }
+    if (p.endsWith('leggi_consenso')) return dai(stato.consenso);
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
     if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
     if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }

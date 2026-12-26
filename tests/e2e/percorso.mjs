@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita', 'cantiere', 'scultura']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita', 'cantiere', 'scultura', 'consenso']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -171,7 +171,10 @@ try {
   await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Leggi da GitHub' }).click(); await p.getByRole('radio', { name: 'girello' }).waitFor(); await p.waitForTimeout(350); await foto('14b-github');
   await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 80 } });
   const quante = stato.conversazioni.length;
-  await p.getByLabel('Messaggio').fill('A che punto è la repo Penna Viva?'); await p.getByRole('button', { name: 'Invia' }).click();
+  { const ai = stato.chiamate.length; await p.getByLabel('Messaggio').fill('A che punto è la repo Penna Viva?'); await p.getByRole('button', { name: 'Invia' }).click();
+    // Primo contenuto riservato: nessuna AI finché la persona non preme il tasto, poi non si chiede più.
+    await p.getByRole('button', { name: 'Va bene, continua' }).waitFor(); await p.waitForTimeout(300); await foto('14b2-permesso'); assert.equal(stato.chiamate.length, ai, 'nessuna AI prima del permesso'); assert.deepEqual(stato.consenso.destinatari, []);
+    await p.getByRole('button', { name: 'Va bene, continua' }).click(); }
   await p.getByText('GitHub: penna-viva').waitFor(); await p.getByText('è in beta').waitFor(); await p.getByRole('button', { name: 'GitHub: penna-viva. Cambia' }).waitFor(); await foto('14c-github-risposta');
   await p.getByLabel('Messaggio').fill('Modifica STATO.md: la fase ora è pubblicata'); await p.getByRole('button', { name: 'Invia' }).click();
   await p.getByText('Modifica proposta a penna-viva').waitFor(); await p.getByText('+ Fase: pubblicata.').waitFor(); await p.waitForTimeout(400); await foto('14d-proposta');
@@ -237,7 +240,7 @@ try {
   // Nel dubbio la foto resta qui: la vede un'AI solo dopo il tasto, e riaprendo la chat si chiede di nuovo.
   await premi('Nuova chat'); await allega('dist/prove/logo.png'); { const ai = stato.chiamate.length, viste = stato.viste.length;
     await crea('Questa foto è privata. Che cos’è?'); await p.getByText('Non ho mandato la foto a nessuno.').waitFor(); await p.waitForTimeout(300); await foto('32-foto-in-dubbio'); assert.deepEqual([stato.chiamate.length, stato.viste.length], [ai, viste], 'nessuna AI prima del tasto');
-    await premi('Fai leggere la foto a un’AI'); await p.getByText('Tre passi').waitFor(); assert.equal(stato.viste.length, viste + 1); assert.equal(await p.getByText('Non ho mandato la foto a nessuno.').count(), 0); }
+    await premi('Fai leggere la foto a un’AI'); await p.getByText('Tre passi').waitFor(); assert.equal(await p.getByRole('button', { name: 'Va bene, continua' }).count(), 0); assert.equal(stato.viste.length, viste + 1); assert.equal(await p.getByText('Non ho mandato la foto a nessuno.').count(), 0); }
   passo('foto in dubbio: nessun invio finché non si preme il tasto');
 
   // Oggetto 3D intero da una foto: parte solo con un tocco, continua ad app chiusa, si ritrova sul dispositivo.
@@ -312,6 +315,8 @@ try {
   await p.goto(`${URL_APP}/memoria`); await p.getByText('La memoria è spenta').waitFor(); await p.getByRole('button', { name: 'Accendi la memoria' }).click();
   await p.getByRole('button', { name: 'Cancella tutto' }).click(); await p.getByRole('button', { name: 'Cancella definitivamente' }).click(); await p.getByText('Memoria cancellata.').waitFor(); assert.equal(stato.ricordi.length, 0);
   passo('memoria vista, aggiunta, corretta, copiata, spenta e cancellata');
+  await p.goto(`${URL_APP}/impostazioni`); { const i = p.getByRole('switch', { name: 'Dati riservati alle AI' }); await i.waitFor(); assert.equal(await i.isChecked(), true); await i.click(); for (let k = 0; k < 30 && stato.consenso.destinatari.length; k++) await p.waitForTimeout(100); assert.deepEqual(stato.consenso.destinatari, []); assert.deepEqual(stato.consenso.addestra, ['gemini']); await foto('19b-permesso-tolto'); }
+  passo('permesso per i dati riservati tolto dalle impostazioni');
 
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();

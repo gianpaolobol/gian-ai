@@ -1,3 +1,5 @@
+import { SI } from './aiuti/consenso';
+import { NESSUNO } from '@/lib/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { azzeraControlli } from '@/server/costi';
 import { MODELLI, fornitoreAttivo, gratuito, type Modello } from '@/server/modelli';
@@ -34,7 +36,7 @@ function banco(risposte: (modello: string) => Response | Promise<Response>, cont
     chiamate.push({ modello: corpo.model, url, corpo });
     return risposte(corpo.model);
   }) as unknown as typeof fetch;
-  const vai = (o = {}) => rispondi(domanda, quote, { proprietario: false, consensoDati: true, env, fetch: finta, ...o });
+  const vai = (o = {}) => rispondi(domanda, quote, { proprietario: false, consenso: SI, env, fetch: finta, ...o });
   return { chiamate, pause, quote, vai };
 }
 
@@ -45,7 +47,7 @@ describe('costo zero', () => {
     expect(gratuito({ ...m, modello: 'anthropic/claude' } as Modello)).toBe(false);
   });
   it('una chiave senza conferma dell’account gratuito non basta', () => {
-    const o = { proprietario: true, consensoDati: true };
+    const o = { proprietario: true, consenso: SI };
     expect(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: '' } })).toEqual([]);
     expect(new Set(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: verificati('groq') } }).map((m) => m.fornitore))).toEqual(new Set(['groq']));
   });
@@ -132,10 +134,10 @@ describe('costo zero', () => {
 
 describe('riservatezza', () => {
   it('Gemini solo al proprietario; chi addestra solo con consenso', () => {
-    const f = (o: object) => new Set(disponibili({ proprietario: false, consensoDati: false, env, ...o }).map((m) => m.fornitore));
+    const f = (o: object) => new Set(disponibili({ proprietario: false, consenso: NESSUNO, env, ...o }).map((m) => m.fornitore));
     expect(f({})).toEqual(new Set(['groq', 'openrouter']));
-    expect(f({ consensoDati: true })).toEqual(new Set(['groq', 'openrouter']));
-    expect(f({ proprietario: true, consensoDati: true }).has('gemini')).toBe(true);
+    expect(f({ consenso: SI })).toEqual(new Set(['groq', 'openrouter']));
+    expect(f({ proprietario: true, consenso: SI }).has('gemini')).toBe(true);
     expect(f({ proprietario: true }).has('gemini')).toBe(false);
   });
   it('OpenRouter esclude chi raccoglie dati', () => {
@@ -224,7 +226,7 @@ describe('scelta', () => {
 describe('messaggi lunghissimi', () => {
   const testo = `INIZIO ${'parola '.repeat(5_100)} FINE`;
   const conCf = { env: { ...env, ...cloudflare, FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'openrouter', 'cloudflare') } };
-  const manda = (b: ReturnType<typeof banco>, messaggi: { ruolo: 'user' | 'assistant'; testo: string }[]) => rispondi(messaggi, b.quote, { proprietario: false, consensoDati: false, fetch: (async (u: string, i: RequestInit) => { if (u.endsWith('/key')) return Response.json({ data: { is_free_tier: true } }); const c = JSON.parse(String(i.body)); b.chiamate.push({ modello: c.model, url: u, corpo: c }); return u.includes('groq') || !guasti ? ok('Letto tutto con attenzione.') : new Response('{}', { status: 500 }); }) as unknown as typeof fetch, ...conCf });
+  const manda = (b: ReturnType<typeof banco>, messaggi: { ruolo: 'user' | 'assistant'; testo: string }[]) => rispondi(messaggi, b.quote, { proprietario: false, consenso: NESSUNO, fetch: (async (u: string, i: RequestInit) => { if (u.endsWith('/key')) return Response.json({ data: { is_free_tier: true } }); const c = JSON.parse(String(i.body)); b.chiamate.push({ modello: c.model, url: u, corpo: c }); return u.includes('groq') || !guasti ? ok('Letto tutto con attenzione.') : new Response('{}', { status: 500 }); }) as unknown as typeof fetch, ...conCf });
   let guasti = false;
   beforeEach(() => { guasti = false; });
   it('li legge per intero chi può, mai Groq per primo', async () => {

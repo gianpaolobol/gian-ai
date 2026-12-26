@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-26 [Claude] PR 31 corretta dopo la terza revisione di ChatGPT: permesso esplicito e revocabile per i dati riservati, permesso firmato per le foto, link privati tolti prima di ogni invio, spedizione unica dei lavori 3D anche con risposte perse, conto e scheda video ricontrollati a ogni passo. Migrazioni 0007, 0008 e 0009 scritte e provate in locale, non eseguite su Supabase. Provato con servizi finti. Da riesaminare da un'altra AI.
 - 2026-12-26 [Claude] Candidato PR 31, corretto dopo la revisione indipendente di ChatGPT (GA31-1, 2, 3): elenco dei destinatari, prova su tutta la conversazione, ricerca solo su richiesta nelle chat riservate, tasto per far leggere una foto in dubbio, pulizia completa delle immagini, lavori 3D prenotati una volta. Migrazioni 0007 e 0008 scritte e provate in locale, non eseguite su Supabase. Provato con servizi finti. Da riesaminare da un'altra AI.
 - 2026-12-26 [Claude] Contratto scritto fra app e motore 3D e percorso intero provato contro il motore avviato davvero, con scheda video finta. Trovato e corretto nel motore: due modelli insieme, il secondo risultava perso.
 - 2026-12-24 [Codex] Passaggio di consegne: HANDOFF.md, docs/ARCHITECTURE.md, docs/VOICE.md.

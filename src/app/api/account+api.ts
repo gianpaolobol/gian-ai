@@ -1,3 +1,4 @@
+import { AUTORIZZATI } from '@/server/destinatari';
 import { autentica, eliminaUtente, rotta } from '@/server/contesto';
 import { githubAttivo } from '@/server/github';
 import { sculturaAttiva } from '@/server/scultura';
@@ -11,7 +12,7 @@ export const GET = rotta(async (req) => {
     vocePersonale: utente.proprietario && Boolean(process.env.VOCE_URL && process.env.VOCE_TOKEN),
     scultura: utente.proprietario && sculturaAttiva(),
     github: utente.proprietario && githubAttivo(),
-    modelli: sceltePer(disponibili({ proprietario: utente.proprietario, consensoDati: utente.proprietario })),
+    modelli: sceltePer(disponibili({ proprietario: utente.proprietario, consenso: { destinatari: [...AUTORIZZATI], addestra: utente.proprietario ? ['gemini'] : [] } })),
   });
 });
 

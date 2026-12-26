@@ -10,6 +10,9 @@ import { attesta, chiusa, classe, provenienza, type Origine } from '@/server/pro
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
 import { MODELLI } from '@/server/modelli';
+import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE } from '@/lib/consenso';
+import { qualcunoPuo } from '@/server/destinatari';
+import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
 
@@ -33,18 +36,21 @@ export const POST = rotta(async (req) => {
   let immagine = typeof corpo.immagine === 'string' ? corpo.immagine : undefined;
   if (immagine && !(immagine.length < 1_400_000 && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(immagine))) throw new ErroreApi(400, 'immagine', 'Questa immagine non si può inviare. Prova con una più piccola.');
   // Anche qui solo i punti dell'immagine: niente posizione, telefono o altro nascosto nel file.
+  const ricevuta = immagine;
   if (immagine) { const p = pulisciFoto(immagine, { minimo: 1, massimo: 4_096 }); if (!p) throw new ErroreApi(400, 'immagine', 'Questa immagine non si può inviare. Prova con un’altra.'); immagine = p; }
   // Decide il server, con le prove firmate delle risposte precedenti. L'app può solo chiudere di più, mai aprire.
   const storia = await provenienza(segretoServer(), utente.id, corpo.messaggi, corpo.seme), prima = storia.origini;
   if (corpo.riservata !== false) prima.add('?');
   if (fonti) prima.add('g');
-  // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il tasto premuto dall'utente per quella foto: nessuna parola lo sostituisce.
-  const locale = async (testo: string, altro: object = {}) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, ['f']), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
+  // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
+  const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
   const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), originale = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
   if (sulla) {
     const adesso = sulla.domande.at(-1)!;
     if (comandoScultura(adesso, sulla.foto)) return locale(SCULTURA_SPENTA);
-    const destino = destinoFoto(sulla.foto, sulla.domande, corpo.guarda);
+    // Il tasto: non si manda ancora la foto, solo la sua impronta. Torna il permesso, valido per quella e per poco.
+    if (typeof corpo.permetti === 'string' && /^[\w-]{43}$/.test(corpo.permetti)) return Response.json({ permesso: await firmaPermesso(segretoServer(), utente.id, sulla.foto.id, corpo.permetti, sulla.domande) });
+    const destino = destinoFoto(sulla.domande, await permessoValido(segretoServer(), utente.id, sulla.foto.id, ricevuta, sulla.domande, corpo.guarda));
     if (destino !== 'libera') {
       // Rilievi, litofanie e ricalchi li fa il dispositivo: non servono AI e non valgono come permesso.
       const diretta = corpo.vocale === true ? null : rispostaDiretta(messaggi.at(-1)!.testo, sulla.foto);
@@ -63,18 +69,23 @@ export const POST = rotta(async (req) => {
   const cambiata = scartata && MODELLI.find((m) => m.id === corpo.modello)?.etichetta !== scartata;
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
   const [ricordi, inizio] = await Promise.all([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000))]);
-  const { classifica } = inizio;
+  const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita;
   try {
+    // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
+    const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
+    if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso })) {
+      await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
+      return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: true }, []);
+    }
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
-      // Scelta fissa di Gian per il suo account. Per gli altri resta spento, qualunque cosa mandi l’app.
-      consensoDati: utente.proprietario,
+      consenso,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       immagine,
       ricordi: ricordi ?? undefined,
       // Per scrivere geometria lo spazio serve tutto al formato.
-      abilita: creato === 'solido' || creato === 'disegno' || creato === 'ritocco' ? undefined : inizio.abilita,
+      abilita,
       esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1),
       impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true } : undefined,
       riservata: chiusa(prima),
