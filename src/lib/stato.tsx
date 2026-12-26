@@ -74,9 +74,9 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
 
   const permetti = useCallback(async (concedi: Permesso[], togli: Permesso[] = []) => {
     const permessi = await cambiaPermessi({ concedi, togli });
-    setAccount((a) => a && { ...a, permessi });
-    // Con Gemini cambia anche l'elenco delle AI da scegliere.
-    if ([...concedi, ...togli].includes('gemini')) leggiAccount().then(setAccount).catch(() => {});
+    // Si rilegge l'account: con Gemini cambia l'elenco delle AI, e se non era ancora arrivato ora serve.
+    const nuovo = await leggiAccount().catch(() => null);
+    setAccount((a) => nuovo ?? (a && { ...a, permessi }));
   }, []);
 
   const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account, permetti }), [pronto, sessione, preferenze, imposta, account, permetti]);

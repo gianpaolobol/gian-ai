@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
-import { ErroreRete, SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, type Messaggio } from '@/lib/api';
+import { ErroreRete, SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, leggiAccount, type Messaggio } from '@/lib/api';
 import { altezza, creaAscolto } from '@/lib/ascolto';
 import { parla, sblocca, scarta, trascrivi, zitto } from '@/lib/audio';
 import { useMicrofono } from '@/lib/microfono';
@@ -133,9 +133,16 @@ export default function Voce() {
     return () => clearInterval(t);
   }, [fase, microfono, smetti]);
 
+  /** Account non ancora arrivato = nessun permesso: il microfono non si accende. */
+  const avvia = async () => {
+    sblocca();
+    const conto = account ?? await leggiAccount().catch(() => null);
+    if (!viva.current) return;
+    if (!conto?.permessi.includes('voce')) { setChiede(true); return; }
+    continua.current = true; inizia();
+  };
   const tocca = () => {
-    if (fase === 'riposo' && account && !account.permessi.includes('voce')) setChiede(true);
-    else if (fase === 'riposo') { sblocca(); continua.current = true; inizia(); }
+    if (fase === 'riposo') void avvia();
     else if (fase === 'ascolto') concludi();
     else if (fase === 'parla') zitto();
   };

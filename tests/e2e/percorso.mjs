@@ -128,6 +128,9 @@ try {
   // Dettatura: il microfono avvia e ferma, il testo resta nella casella; la freccia ferma e invia.
   const detta = p.getByRole('button', { name: 'Registra la voce' }), freccia = p.getByRole('button', { name: 'Invia', exact: true });
   const ascolta = p.getByLabel('Ti ascolto', { exact: true });
+  // Account che non si riesce a leggere: vale come nessun permesso, il microfono non si accende.
+  await p.route('**/api/account', (r) => r.fulfill({ status: 503, json: { errore: 'x' } })); await p.goto(`${URL_APP}/chat`); await detta.click(); await p.getByText('il microfono resta spento').waitFor(); assert.equal(await ascolta.count(), 0);
+  await p.goto(`${URL_APP}/voce`); await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByText('il microfono resta spento').waitFor(); assert.equal(await p.getByText('Ti ascolto').count(), 0); await p.unroute('**/api/account'); await p.goto(`${URL_APP}/chat`); await detta.waitFor();
   // La prima volta si chiede il permesso: fino al tasto niente microfono e niente trascrizione.
   await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await p.getByText('il microfono resta spento').waitFor(); await p.waitForTimeout(300); await foto('9a-permesso-voce'); assert.equal(await ascolta.count(), 0);
   await premi('No'); await p.getByText('il microfono resta spento').waitFor({ state: 'detached' }); assert.deepEqual(stato.consenso.permessi, ['gemini']);

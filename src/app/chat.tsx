@@ -338,7 +338,8 @@ export default function Chat() {
     setChiedeVoce(false);
     if (dettatura.sospesa) usaDettato(dettatura.riprova(), false); else setNota('Va bene. Tocca il microfono e parla.');
   };
-  const avviaDettatura = () => { if (account && !account.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  /** Account non ancora arrivato = nessun permesso: prima si legge, poi semmai si accende il microfono. */
+  const avviaDettatura = async () => { const mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {

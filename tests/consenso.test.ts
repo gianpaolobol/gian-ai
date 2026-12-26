@@ -126,7 +126,7 @@ describe('Gemini', () => {
 });
 
 describe('segreti', () => {
-  const K = `ghp_${'A1'.repeat(15)}`, P = 'Pippo2024x', L = 'https://x.it/a?token=zzTOKENzz', SOLI = `chiave ${K}, password: ${P}`, TUTTO = `${SOLI}, file ${L}`, no = /A1A1A1|Pippo2024x|zzTOKENzz/;
+  const K = `ghp_${'A1'.repeat(15)}`, P = 'Pippo2024x', S = 'La mia password è NuvolaVerde', L = 'https://x.it/a?token=zzTOKENzz', SOLI = `chiave ${K}, password: ${P}. ${S}`, TUTTO = `${SOLI}, file ${L}`, no = /A1A1A1|Pippo2024x|NuvolaVerde|zzTOKENzz/;
   const libero = 'Spiegami la fotosintesi';
   /** Ogni via d'ingresso, con il primo fornitore guasto: anche la riserva deve ricevere il testo pulito. */
   const VIE: [string, () => Promise<any>][] = [
@@ -149,8 +149,8 @@ describe('segreti', () => {
     risposta = `La fotosintesi trasforma la luce. ${TUTTO}`; const r = await chat([`${libero} alle superiori`]); expect(r.giudizio).toBeUndefined(); for (const f of fuori) expect(f.corpo).not.toMatch(no);
   });
   it('riconosce le forme comuni e lascia stare il resto', () => {
-    for (const t of [`hf_${'a'.repeat(30)}`, `tvly-dev-${'a'.repeat(20)}`, `sk-proj-${'a'.repeat(30)}`, `AIza${'b'.repeat(35)}`, 'La password è Casa2024!', 'pwd=abc123', '"password": "abc123"', 'x.it/a?token=abcd']) expect(redigi(t), t).not.toBe(t);
-    for (const t of ['password: string', 'getPassword()', 'Ho dimenticato la password: come la cambio?', 'src/lib/api.ts', 'and/or 3.5/2', 'x.it/articolo-lungo-con-molte-parole', 'Il PIN: è di 5 cifre?']) expect(redigi(t), t).toBe(t);
+    for (const t of [`hf_${'a'.repeat(30)}`, `tvly-dev-${'a'.repeat(20)}`, `sk-proj-${'a'.repeat(30)}`, `AIza${'b'.repeat(35)}`, 'La password è Casa2024!', 'pwd=abc123', S, 'la password è pippo.', 'password: "segretissima"', 'passphrase = cavallo-batteria', '"password": "abc123"', 'x.it/a?token=abcd']) expect(redigi(t), t).not.toBe(t);
+    for (const t of ['password: string', 'getPassword()', 'Ho dimenticato la password: come la cambio?', 'src/lib/api.ts', 'and/or 3.5/2', 'x.it/articolo-lungo-con-molte-parole', 'Il PIN: è di 5 cifre?', 'La password è sbagliata.', 'la password è troppo corta', 'password: process.env.DB_PASS', 'password = getPassword()', 'password: z.string()', 'pin: rosso', 'La password è scaduta: come la cambio?', '<input type="password" name="x">', 'const password: string = leggi()']) expect(redigi(t), t).toBe(t);
     expect(corpoSicuro({ a: [{ image_url: { url: FOTO } }], b: K })).toBe(JSON.stringify({ a: [{ image_url: { url: FOTO } }], b: '[segreto nascosto]' })); expect(corpoSicuro({ url: K })).not.toContain(K);
     const t0 = Date.now(); redigi('a-'.repeat(18_000)); redigi('a.'.repeat(18_000)); expect(Date.now() - t0).toBeLessThan(1_500);
   });
