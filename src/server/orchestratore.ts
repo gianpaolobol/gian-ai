@@ -3,6 +3,7 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
+import { capacitaDi, istruzioniCapacita, operaGuasta } from './capacita';
 import { guidaApp } from './guida';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
@@ -52,6 +53,8 @@ export class Esaurito extends Error {
 const GIORNO = 86_400;
 const CARATTERI_CONTESTO = 14_000; // circa 4.000 token: sotto gli 8.000/minuto di Groq insieme alla risposta
 const TOKEN_RISPOSTA = 2_000;
+/** Un documento o un modello è più lungo di una risposta: si accorcia la cronologia per restare negli 8.000 token al minuto di Groq. */
+const TOKEN_OPERA = 4_000, CARATTERI_CONTESTO_OPERA = 9_000;
 
 export function classifica(testo: string, vocale = false): Attitudine {
   if (vocale) return 'veloce';
@@ -154,7 +157,9 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const memoria = scelti.length ? testoMemoria(scelti) : '';
   /** A voce e con testo letto da fuori un'AI non propone ricordi. */
   const propone = Boolean(o.ricordi) && !o.vocale && !o.fonti;
-  const contesto = taglia(messaggi, CARATTERI_CONTESTO - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
+  /** Cosa chiede di creare l'utente: file, immagine o modello 3D. Lo decide la struttura, vale per ogni AI. */
+  const opera = o.fonti || o.soltanto ? null : capacitaDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo), messaggi.findLast((m) => m.ruolo === 'assistant')?.testo);
+  const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   let restanti = metti(imp);
@@ -162,7 +167,7 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
   const riordina = () => { if (imp && trovati.length) { const si = new Set(restanti); restanti = metti({ ...imp, argomento: 'ricerca' }).filter((m) => si.has(m)); } };
   /** Risposte scartate per un difetto certo: insegnano, ma si registrano una volta sola alla fine. */
   const scartate: Esito[] = [];
-  let diScorta: Risposta | null = null;
+  let diScorta: Risposta | null = null, scarti = 0;
   const chiudi = async (r: Risposta): Promise<Risposta> => {
     if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
     return r;
@@ -199,7 +204,8 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       if (r.voci.length) { voci = r.voci; trovati = r.voci; avviso = ''; return null; }
       if (passato) return nulla(`La Wayback Machine non ha copie leggibili di ${passato.sito} o in questo momento non risponde. Puoi controllare qui: https://web.archive.org/web/*/${passato.sito}`);
     }
-    if (mirata) motori = motori.filter((m) => m.id === 'web-tavily');
+    // Groq risponde da sé e non consegnerebbe il file: con Tavily scrive l'AI di turno, nel formato giusto.
+    if (mirata || opera) motori = motori.filter((m) => m.id === 'web-tavily');
     // Con un tema riconosciuto Tavily parte per primo: accetta l'elenco dei siti da preferire.
     else if (tema?.domini) motori = [...motori].reverse();
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
@@ -274,9 +280,9 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       return { ...salvata, memoria: 0, web: true, ricordi: [] };
     }
   };
-  const banca = Boolean(web && (passatoDi(ultima) || temaDi(ultima)));
+  const banca = Boolean(web && !opera && (passatoDi(ultima) || temaDi(ultima)));
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
-  const incerta = Boolean(imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
+  const incerta = Boolean(!opera && imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
   if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
@@ -319,12 +325,12 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
           model: m.modello,
           messages: [
             // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && propone && ISTRUZIONI_RICORDO].filter(Boolean).join('\n\n') },
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : ''), !trovati.length && guidaApp(domande), !trovati.length && memoria, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale))].filter(Boolean).join('\n\n') },
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
             ...(trovati.length ? taglia(messaggi, 6_000) : contesto).map((x) => ({ role: x.ruolo, content: x.testo })),
           ],
-          [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: TOKEN_RISPOSTA,
+          [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: opera && !o.vocale ? TOKEN_OPERA : TOKEN_RISPOSTA,
           ...m.parametri,
         }),
         signal: AbortSignal.timeout(tempo),
@@ -362,13 +368,13 @@ export async function rispondi(messaggi: Messaggio[], quote: Quote, o: Opzioni):
       restanti = [m, ...restanti];
       continue;
     }
-    const guasto = imp && testo ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null;
+    const guasto = testo ? (opera && operaGuasta(testo)) || (imp ? difetto(ultima, testo, corpo?.choices?.[0]?.finish_reason) : null) : null;
     if (guasto) {
       segnala(`risposta scartata: ${guasto}`);
-      scartate.push({ argomento: trovati.length ? 'ricerca' : imp!.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
+      if (imp) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
       // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
       if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(testo, trovati.map((x) => x.url)) : testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [] };
-      if (restanti.length && esterne >= 2 && scartate.length < 3) continue;
+      if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
       break;
     }
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });

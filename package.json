@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:reale": "vitest run --config vitest.reale.mts fornitori",
     "test:esame": "vitest run --config vitest.reale.mts esame",
+    "test:creazioni": "vitest run --config vitest.reale.mts creazioni",
     "test:sql": "bash scripts/prova-sql.sh",
     "test:e2e": "node tests/e2e/percorso.mjs",
     "test:stress": "node tests/e2e/stress.mjs"
@@ -18,9 +19,11 @@
   "dependencies": {
     "@expo-google-fonts/instrument-sans": "^0.4.2",
     "@expo-google-fonts/syne": "^0.4.2",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@supabase/supabase-js": "^2.121.0",
     "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
@@ -34,6 +37,9 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "^58.0.5",
     "expo-system-ui": "~58.0.7",
+    "fflate": "^0.8.4",
+    "opentype.js": "^2.0.2",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-native": "^0.88.2",
@@ -47,7 +53,9 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/opentype.js": "^1.3.10",
     "@types/react": "~19.2",
+    "manifold-3d": "^4.0.0",
     "playwright-core": "^1.66.1",
     "typescript": "~5.9",
     "vitest": "^5.1.2"

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Supabase e fornitori AI finti, solo per le prove. Nessuna chiamata esce dal computer.
 import { createServer } from 'node:http';
 
@@ -5,7 +6,7 @@ const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -98,6 +99,7 @@ export const server = createServer(async (req, res) => {
     if (stato.whisperRotto) return dai({}, 500);
     return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
   if (p === '/search') { stato.ricerche.push(['tavily', j().query]); return dai({ results: [{ title: 'Meteo Modena', url: 'https://meteo.example.it/modena', content: 'Domani nuvoloso, massima 9 gradi' }] }); }
+  if (p.includes('/ai/run/')) { stato.disegni.push(p.split('/').at(-1)); return dai({ result: { image: readFileSync('assets/icona.png').toString('base64') } }); }
   if (p.endsWith('/chat/completions')) {
     const c = j();
     if (c.tools) {
@@ -116,6 +118,9 @@ export const server = createServer(async (req, res) => {
     if (JSON.stringify(c.messages).includes('CONTENUTO-REPO')) return dai({ choices: [{ message: { content: 'Penna Viva è in beta, secondo `STATO.md`.' } }] });
     if (c.messages.at(-1).content.startsWith('Da gennaio')) return dai({ choices: [{ message: { content: 'Buon lavoro nella nuova sede.\n\n<<<RICORDA fatto: Da gennaio il laboratorio è in via Emilia' } }] });
     if (c.messages.at(-1).content.startsWith('Racconta')) return dai({ choices: [{ message: { content: `INIZIO della storia.\n\n${Array.from({ length: 30 }, (_, i) => `Capitolo ${i + 1}: succede qualcosa che occupa almeno una riga intera sullo schermo.`).join('\n\n')}\n\nFINE della storia.` } }] });
+    const opere = [[/^Crea un documento/, '<<<DOCUMENTO Verbale di cantiere\n# Verbale di cantiere\n\nPresenti: [da completare]\n\n| Voce | Importo |\n|---|---|\n| Scavo | € 120,00 |\n<<<FINE'], [/^Prepara un foglio/, '<<<FOGLIO Spese\n# Spese\n| Voce | Importo € |\n|---|---|\n| Pane | 3,50 |\n| Latte | 1,20 |\n| Totale | =SOMMA(B2:B3) |\n<<<FINE'],
+      [/^Crea un modello 3D/, '<<<SOLIDO Targhetta\nlargo = 60; // mm\ndifference(){ cube([largo,20,4]); translate([6,10,-1]) cylinder(d=4,h=6); translate([34,10,2.5]) linear_extrude(3) text("Gian", size=9, halign="center", valign="center"); }\n<<<FINE'], [/^Il modello 3D .* Correggilo/, 'Corretto.\n<<<SOLIDO Cubo\ncube(10);\n<<<FINE'], [/^Crea un pezzo sbagliato/, '<<<SOLIDO Cubo\ncubo(10);\n<<<FINE'], [/^Disegna/, '<<<IMMAGINE quadrata Bosco\nA quiet forest\n<<<FINE']];
+    const opera = opere.find(([r]) => r.test(c.messages.at(-1).content)); if (opera) return dai({ choices: [{ message: { content: `Ecco fatto.\n\n${opera[1]}` } }] });
     const voce = c.messages[0].content.includes('ad alta voce');
     return dai({ choices: [{ message: { content: voce ? 'Di solito fa freddo e umido, con nebbia frequente e massime sotto i dieci gradi.'
       : '## Tre passi\n\nPer un **sollecito gentile** conviene:\n\n- ricordare la data della fattura\n- chiedere se manca qualcosa\n- proporre una nuova scadenza\n\n| Quando | Tono |\n|---|---|\n| Primo invio | **Cordiale** |\n| Dopo 15 giorni | Fermo |\n\nVedi la [guida](https://example.com/guida).\n\n```\nOggetto: Fattura 12, un promemoria\n```' } }] });

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
+import { Opera } from '@/components/Opera';
 import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
@@ -15,16 +16,17 @@ import { parla, sblocca, zitto } from '@/lib/audio';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { MASSIMO_DETTATURA_MS, useDettatura } from '@/lib/dettatura';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
+import { leggiOpere } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
 /** `repo` resta solo in memoria: una proposta riaperta dalla cronologia si legge ma non si approva. */
-type Voce = Messaggio & { chiave: string; id?: number; repo?: string; ricordi?: RicordoProposto[] };
+type Voce = Messaggio & { chiave: string; id?: number; repo?: string; ricordi?: RicordoProposto[]; /** Arrivata adesso, non riaperta dalla cronologia. */ fresca?: boolean };
 type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
-const daLeggere = (t: string) => leggiProposta(t).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+const daLeggere = (t: string) => leggiProposta(leggiOpere(t).testo).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
 /** Il bordo del focus va sul riquadro arrotondato, non sul campo al suo interno. */
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 /** Riga aggiunta dal server in fondo alle risposte nate da una ricerca. */
@@ -128,7 +130,7 @@ export default function Chat() {
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
       });
-      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi });
+      const risposta = voce({ ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo), repo: letto && letto.repo !== TUTTI ? letto.repo : undefined, ricordi: r.ricordi, fresca: true });
       if (c.signal.aborted) throw new Error('interrotta');
       porta('domanda');
       setMessaggi([...cronologia, risposta]);
@@ -299,7 +301,7 @@ export default function Chat() {
           )}
           renderItem={({ item, index }) => item.ruolo === 'user'
             ? <View style={s.mio}><Testo selectable style={{ fontSize: 17 }}>{item.testo}</Testo></View>
-            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} />
+            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} onChiedi={invia} />
                 {item.ricordi?.length ? <RicordiProposti ricordi={item.ricordi} onFatto={(r) => setMessaggi((m) => m.map((x) => (x.chiave === item.chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x)))} /> : null}
                 <View style={s.azioni}>
                   <Tasto nome={copiato === item.chiave ? 'fatto' : 'copia'} etichetta={copiato === item.chiave ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiato === item.chiave ? colori.azzurro : colori.tenue} onPress={() => copia(item)} />
@@ -397,14 +399,16 @@ export default function Chat() {
   );
 }
 
-function Risposta({ voce: v, attiva, onApprova }: { voce: Voce; attiva: boolean; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
+function Risposta({ voce: v, attiva, onApprova, onChiedi }: { voce: Voce; attiva: boolean; onChiedi: (testo: string) => void; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
   const [testo, elencoFonti] = v.testo.split(FONTI);
-  const p = leggiProposta(testo);
+  const { testo: discorso, opere } = leggiOpere(testo);
+  const p = leggiProposta(discorso);
   const fonti = [...(elencoFonti ?? '').matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)];
   const { repo } = v;
   return (
     <>
       {p.testo ? <Markdown testo={p.testo} /> : null}
+      {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? onChiedi : undefined} />)}
       {fonti.length ? (
         <View aria-label="Fonti" style={s.fonti}>
           {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}

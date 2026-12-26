@@ -87,7 +87,7 @@ export function difetto(domanda: string, risposta: string, fine?: string | null)
   if (!t) return 'vuota';
   if (fine === 'length' && t.length < 400) return 'troncata';
   if (/<\/?(think|tool_call|function)\b|<\|[a-z_]+\|>/i.test(t)) return 'segni interni';
-  const senzaCodice = t.replace(/```[\s\S]*?(```|$)/g, ' ');
+  const senzaCodice = t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^<<<(DOCUMENTO|FOGLIO|SOLIDO|IMMAGINE)[\s\S]*?(^<<<FINE.*$|(?![\s\S]))/gm, ' ');
   if (quante(ITALIANE, domanda) >= 2 && quante(ITALIANE, domanda) > quante(INGLESI, domanda) && senzaCodice.length > 200 && !/\b(ingles|english|traduc)/i.test(domanda) && quante(INGLESI, senzaCodice) > 3 * (quante(ITALIANE, senzaCodice) + 1)) return 'lingua sbagliata';
   const righe = senzaCodice.split(/\n+|(?<=[.!?])\s+/).map((r) => r.trim()).filter((r) => r.length > 25);
   if (righe.length >= 6 && new Set(righe).size < righe.length / 2) return 'ripetuta';

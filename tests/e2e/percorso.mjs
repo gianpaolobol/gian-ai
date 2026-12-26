@@ -34,7 +34,7 @@ const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('conso
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const passo = (t) => console.log('ok ', t);
 try {
-  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
+  for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
@@ -191,6 +191,17 @@ try {
   stato.groqWebEsaurito = true; await p.getByLabel('Messaggio').fill('Che tempo fa domani a Modena?'); await premi('Invia'); await p.getByText('massima 9 gradi').waitFor(); await p.getByRole('link', { name: 'meteo.example.it' }).waitFor();
   assert.deepEqual(stato.ricerche.map((r) => r[0]), ['groq', 'groq', 'tavily']); assert.match(stato.messaggi.at(-1).testo, /Fonti: \[meteo/); stato.groqWebEsaurito = false; stato.pause = {};
   passo('ricerca sul web con Groq, poi con Tavily quando Groq è esaurito; fonti con collegamento');
+
+  // Creazioni: file veri, scaricati dal browser.
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();
+  const crea = async (t) => { await p.getByLabel('Messaggio').fill(t); await premi('Invia'); }, scarica = async (tasto) => { const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: tasto, exact: true }).last().click()]); await d.saveAs(`dist/prove/${d.suggestedFilename()}`); return d.suggestedFilename(); };
+  await crea('Crea un documento Word con il verbale'); assert.equal(await scarica('Scarica Word'), 'Verbale di cantiere.docx'); assert.equal(await scarica('Scarica PDF'), 'Verbale di cantiere.pdf'); await p.waitForTimeout(300); await foto('20-documento'); assert.equal(await p.getByText('<<<').count(), 0);
+  await crea('Prepara un foglio Excel delle spese'); await p.getByRole('button', { name: 'Scarica Excel' }).waitFor(); assert.equal(await scarica('Scarica Excel'), 'Spese.xlsx'); await foto('21-foglio');
+  await crea('Crea un modello 3D di una targhetta'); await p.getByText('60 × 20 × 4 mm').waitFor(); assert.equal(await scarica('Scarica 3MF'), 'Targhetta.3mf'); assert.equal(await scarica('Scarica STL'), 'Targhetta.stl'); await p.waitForTimeout(400); await foto('22-solido');
+  passo('documento Word e PDF, foglio Excel, modello 3D in 3MF e STL scaricati');
+  await crea('Crea un pezzo sbagliato in 3D'); await p.getByText('«cubo» non esiste').waitFor(); await premi('Fallo correggere'); await p.getByText('10 × 10 × 10 mm').waitFor(); passo('un modello sbagliato si fa correggere con un tocco');
+  await crea('Disegna un bosco'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
+  await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Crea un documento Word').first().click(); await p.getByRole('img', { name: 'Bosco' }).waitFor(); assert.equal(stato.disegni.length, 1); passo('immagine creata una volta sola e ritrovata sul dispositivo');
 
   // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();

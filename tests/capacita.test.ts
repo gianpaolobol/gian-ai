@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as chat } from '@/app/api/chat+api';
+import { POST as immagine } from '@/app/api/immagine+api';
+import { leggiOpere, nomeFile } from '@/lib/opere';
+import { capacitaDi, operaGuasta } from '@/server/capacita';
+
+describe('riconosce cosa creare', () => {
+  it.each([
+    ['Crea un documento Word con il verbale di cantiere', 'documento'], ['Fammi un PDF di questo testo', 'documento'], ['trasforma la risposta in pdf', 'documento'], ['Vorrei un preventivo in Word', 'documento'],
+    ['Preparami un foglio Excel per le spese', 'foglio'], ['mettilo in un foglio di calcolo', 'foglio'], ['Genera un modello 3D di un portachiavi con scritto Gian', 'solido'], ['Mi serve un gancio da parete da stampare in 3D', 'solido'], ['Crea un STL di un ingranaggio da 20 denti', 'solido'],
+    ['Disegna un pezzo in 3D', 'solido'], ['Genera un’immagine di un bosco in autunno', 'immagine'], ['Disegna un gatto che legge', 'immagine'], ['Fammi una locandina per la festa', 'immagine'], ['Crea un logo per il laboratorio', 'immagine'],
+  ])('%s → %s', (t, a) => expect(capacitaDi([t])).toBe(a));
+  it.each(['Trova un modello 3D di un vaso', 'Come si crea un file STL?', 'A che temperatura stampo il PLA?', 'Cos’è un PDF?', 'Descrivi la foto della Gioconda', 'Scrivi una mail al cliente', 'Quanto costa stampare in 3D?', 'Spiegami come fare un foglio Excel', 'Che foto ha fatto Ghirri?', 'fai un riassunto'])('%s → niente', (t) => expect(capacitaDi([t])).toBeNull());
+  it('continua l’opera appena consegnata, non quelle vecchie', () => {
+    const r = 'Ecco.\n<<<SOLIDO Gancio\ncube(10);\n<<<FINE'; expect(capacitaDi(['x', 'fallo più alto di 2 cm'], r)).toBe('solido'); expect(capacitaDi(['grazie'], 'Prego')).toBeNull();
+  });
+});
+describe('legge le opere', () => {
+  it('anche se l’AI sbaglia un po’ il formato', () => {
+    const o = leggiOpere('Ecco il file.\n\n<<<DOCUMENTO **Verbale: n. 1**\n# Verbale\nTesto\n<<<FINE\n\nFine.\n```\n<<<SOLIDO Cubo\n```openscad\ncube(1);\n```\n<<<FINE\n```\n<<<IMMAGINE Orizzontale Bosco\nA forest\n<<<FINE');
+    expect(o.testo).toBe('Ecco il file.\n\nFine.'); expect(o.opere.map((x) => [x.tipo, x.titolo, x.corpo, x.incompleta])).toEqual([['documento', 'Verbale: n. 1', '# Verbale\nTesto', false], ['solido', 'Cubo', 'cube(1);', false], ['immagine', 'Bosco', 'A forest', false]]); expect(o.opere[2].forma).toBe('orizzontale');
+    expect(leggiOpere('<<<DOCUMENTO A\n# x\ntaglia').opere[0]).toMatchObject({ corpo: '# x\ntaglia', incompleta: true }); expect(leggiOpere('ciao').opere).toEqual([]);
+  });
+  it('nomi di file sicuri', () => { expect(nomeFile('Verbale: n. 1/2 è "ok"', 'pdf')).toBe('Verbale n. 1 2 è ok.pdf'); expect(nomeFile('../..', 'stl')).toBe('Gian AI.stl'); });
+  it('scarta ciò che non si può costruire', () => {
+    expect(operaGuasta('<<<SOLIDO a\ncube(10\n<<<FINE')).toBe('modello non valido'); expect(operaGuasta('<<<SOLIDO a\ncube(10);')).toBe('opera incompleta'); expect(operaGuasta('<<<SOLIDO a\ncube(10);\n<<<FINE')).toBeNull(); expect(operaGuasta('<<<FOGLIO a\nciao\n<<<FINE')).toBe('foglio senza tabella'); expect(operaGuasta('ciao')).toBeNull();
+  });
+});
+
+let ai: ((c: any) => string)[], richieste: any[], img: (url: string) => Response, uso: number, esterne: number;
+beforeEach(() => {
+  ai = []; richieste = []; uso = 0; esterne = 0; img = () => Response.json({ result: { image: `/9j/${'A'.repeat(2_000)}` } });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare'].map((x) => `${x}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    esterne++;
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.includes('/ai/run/')) { richieste.push([url, init?.body]); return img(url); }
+    const a = init?.body ? JSON.parse(String(init.body)) : {};
+    if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [] }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (url.endsWith('correggi_uso')) uso += a.p_delta;
+    if (url.endsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
+    if (url.startsWith('http://db')) return url.includes('/rpc/') ? new Response(null, { status: 204 }) : Response.json([]);
+    richieste.push(a); return Response.json({ choices: [{ message: { content: (ai.shift() ?? (() => 'ok'))(a) } }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
+  });
+});
+const post = (b: unknown) => new Request('http://app/api/x', { method: 'POST', body: JSON.stringify(b), headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
+const chiedi = async (testo: string, o = {}) => (await chat(post({ messaggi: [{ ruolo: 'user', testo }], web: true, ...o }))).json();
+
+describe('nell’orchestratore', () => {
+  it('le istruzioni arrivano a qualunque AI, solo quando servono', async () => {
+    for (const modello of ['groq-20b', 'cloudflare-gemma']) { richieste = []; await chiedi('Crea un modello 3D di un cubo', { modello }); expect(richieste[0].messages[0].content).toContain('<<<SOLIDO'); }
+    richieste = []; await chiedi('Quanto fa due più due?'); expect(JSON.stringify(richieste)).not.toContain('<<<SOLIDO');
+    richieste = []; await chiedi('Crea un modello 3D di un cubo', { vocale: true }); expect(richieste[0].messages[0].content).toContain('nella chat scritta'); expect(richieste[0].messages[0].content).not.toContain('<<<SOLIDO');
+  });
+  it('un modello con errori si fa rifare a un’altra AI', async () => {
+    ai = [() => 'Ecco.\n<<<SOLIDO Cubo\ncube(10\n<<<FINE', () => 'Ecco.\n<<<SOLIDO Cubo\ncube(10);\n<<<FINE'];
+    const r = await chiedi('Crea un modello 3D di un cubo'); expect(r.testo).toContain('cube(10);'); expect(r.giudizio).toBeUndefined(); expect(richieste[0].model).not.toBe(richieste[1].model); expect(esterne).toBeLessThanOrEqual(10);
+  });
+});
+describe('immagini', () => {
+  const d = (o = {}) => immagine(post({ descrizione: 'A quiet forest in autumn', forma: 'orizzontale', seme: 7, ...o }));
+  it('disegna con FLUX.2 nella misura chiesta', async () => {
+    const r = await d(); expect(r.status).toBe(200); expect(await r.json()).toMatchObject({ tipo: 'image/jpeg', autore: 'FLUX.2 klein' });
+    const [url, f] = richieste[0]; expect(url).toBe(`https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`); expect(Object.fromEntries((f as any).entries())).toEqual({ prompt: 'A quiet forest in autumn', width: '1344', height: '768', seed: '7' }); expect(uso).toBe(30);
+  });
+  it('se il primo è occupato usa l’altro; se falliscono entrambi rimborsa', async () => {
+    img = (u) => (u.includes('flux-2') ? Response.json({}, { status: 429 }) : Response.json({ result: { image: `/9j/${'A'.repeat(2_000)}` } })); expect((await (await d()).json()).autore).toBe('FLUX.1 schnell');
+    uso = 0; esterne = 0; img = () => Response.json({}, { status: 500 }); expect((await d()).status).toBe(503); expect(uso).toBe(0); expect(esterne).toBeLessThanOrEqual(10);
+  });
+  it('rifiuta richieste sbagliate o vietate senza spendere', async () => {
+    expect((await d({ descrizione: 'nude woman' })).status).toBe(422); expect((await d({ forma: 'tonda' })).status).toBe(400); expect((await d({ forma: 'constructor' })).status).toBe(400); expect(richieste).toEqual([]); expect(uso).toBe(0);
+  });
+});
