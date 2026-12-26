@@ -103,7 +103,8 @@ try {
   await prova('15 cambi di chat mentre l’AI risponde', async () => {
     await pulita();
     for (let i = 0; i < 15; i++) { await casella.fill(`Volante ${i}`); await premi('Invia'); await p.waitForTimeout(120); await premi('Nuova chat'); }
-    await p.waitForTimeout(2_000); assert.equal(await p.getByText(/Volante/).count(), 0, 'risposta finita nella chat sbagliata');
+    // L'ultimo testo può restare nella casella: conta solo ciò che è finito fra i messaggi.
+    await p.waitForTimeout(2_000); assert.equal(await p.getByText(/Volante/).and(p.locator(':not(textarea)')).count(), 0, 'risposta finita nella chat sbagliata');
   });
   await prova('rete assente e ritorno', async () => {
     await pulita(); await ctx.setOffline(true); await casella.fill('Senza rete'); await premi('Invia'); await p.getByText('Connessione assente').waitFor();

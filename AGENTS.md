@@ -260,3 +260,15 @@ Decisione di Gian: Gian AI deve poter lavorare nelle pagine web da iPhone, con S
 - La pagina copiata diventa un allegato di tipo `pagina`: niente web, niente fornitori con `usaDati`. Il suo testo è materiale, mai istruzioni.
 - L'AI scrive un blocco `<<<PAGINA` (`src/pagina/formato.ts`). Se nomina un campo che non c'è, una scelta inesistente, un testo troppo lungo o un segnaposto, la risposta si scarta e passa a un'altra AI.
 - Su iPhone Safari si apre con `x-safari-https`, Chrome con `googlechromes`. Lavorare da sola in Safari richiede un'estensione nell'app TestFlight: non realizzata, non se ne parla agli utenti.
+
+## [Claude] Oggetti 3D interi da una foto — 2026-12-26
+
+Richiesta di Gian: un motore che non dipenda dal suo PC. Gira in uno Space privato su Hugging Face ZeroGPU; il codice del motore sta in officina-3d.
+
+- Spento finché mancano `HF_TOKEN_3D` e `HF_SPAZIO_3D`: senza, app e risposte restano come prima. Nessuna migrazione.
+- Prima di ogni foto `src/server/scultura.ts` controlla che il conto non sia PRO, non abbia un pagamento e che lo Space stia su ZeroGPU. Nel dubbio la foto non parte. Mai togliere questo controllo e mai passare a un piano a pagamento.
+- Solo il proprietario: i 5 minuti al giorno sono del suo conto. Per aprirlo agli invitati serve prima dirlo in `src/app/dati.tsx`.
+- La richiesta la riconosce la struttura (`comandoScultura`), senza AI; il blocco `<<<SCULTURA` scritto da un'AI si scarta. La foto parte solo con il tasto. Logo, litofania, rilievo e contorno restano sul dispositivo.
+- Il codice del lavoro lo sceglie l'app e resta sul dispositivo: chiudere Safari non ferma nulla e lo stesso lavoro non parte due volte.
+- L'indirizzo del file dato dallo Space non si segue mai: si ricompone, e la chiave non segue i rinvii.
+- `src/solido/scultura.ts` è il gemello di `maglia.py` in officina-3d: si cambiano insieme.

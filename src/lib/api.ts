@@ -68,7 +68,7 @@ export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocal
 }
 
 export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
-export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; modelli: ModelloDisponibile[] };
+export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; /** Oggetti 3D interi da una foto. */ scultura?: boolean; modelli: ModelloDisponibile[] };
 export const leggiAccount = async (): Promise<Account> =>
   (await chiama('account', { method: 'GET' })).json();
 

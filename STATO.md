@@ -17,6 +17,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
+- Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
 
 ## Componenti condivisi
@@ -95,3 +96,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-26 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 26, che contiene 24 e 25, senza un'altra revisione. Vale solo per queste PR. Pubblicata `main` (c632b7b): pagina di accesso aperta e `/api/abilita` risponde «Accedi» a chi non è entrato. Non ancora provati online: aggiornamento delle abilità, creazione di una repo, pubblicazione di un sito, dettatura lunga, iPhone.
 - 2026-12-26 [Claude] Ripubblicata `main` (f056308) con la chiave GitHub nuova. Prima prova di Gian su iPhone: la richiesta di creare una repo non veniva riconosciuta e un'AI prometteva un tasto. Corretto il riconoscimento e le istruzioni alle AI; provato con servizi finti, non ancora pubblicato né provato online.
 - 2026-12-26 [Claude] Compilare i siti, chiesto da Gian: segnalibro per Safari e Chrome che legge la pagina aperta e la compila, proposta campo per campo in chat, tasti per copiare e aprire il browser. Provato con siti finti, 1.050 moduli a caso e siti ostili: nessun invio, nessun campo riservato toccato. Non provato su un iPhone vero né con siti veri; alcuni potrebbero bloccare il segnalibro. Non pubblicato. Revisione indipendente non fatta.
+- 2026-12-26 [Claude] PR 28 pubblicata (f1355c1): frasi per creare una repo e pagine web dal browser. Non ancora provata da Gian su iPhone.
+- 2026-12-26 [Claude] Collegamento a un motore 3D da foto su Hugging Face, chiesto da Gian: riquadro con altezza e dettaglio, consenso con il tasto, ripresa dopo la chiusura, 3MF e STL. Implementato e provato con uno Space simulato, spento finché il motore non esiste. Corretta una prova di carico che scambiava il testo nella casella per una risposta. Revisione indipendente non fatta.

@@ -29,6 +29,13 @@ export async function pixel(dati: Uint8Array, lato: number): Promise<Pixel> { co
 /** Copia per l'AI: bianca sotto, senza dati nascosti della foto (posizione compresa). */
 export async function perAI(id: string): Promise<string | null> { const f = await ritrovaAllegato(id); if (f?.tipo !== 'immagine') return null; const c = await quadro(f.dati, 1_024), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const g = b.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, b.width, b.height); g.drawImage(c, 0, 0); return b.toDataURL('image/jpeg', 0.85); }
 
+/** Copia per il motore 3D: senza dati nascosti della foto, con la trasparenza se c'è perché dice già qual è l'oggetto. */
+export async function perScultura(id: string): Promise<string | null> {
+  const f = await ritrovaAllegato(id); if (f?.tipo !== 'immagine') return null; const c = await quadro(f.dati, 1_280), d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+  let vuoti = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 16) vuoti++;
+  return vuoti > d.length / 400 ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92);
+}
+
 const n = (x: number) => String(Number(x.toFixed(2)));
 /** Legge il file, lo descrive in poche righe e lo conserva qui. */
 export async function allega(file: File): Promise<Allegato> {

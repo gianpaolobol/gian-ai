@@ -23,6 +23,7 @@ import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { estraiPagina } from '@/pagina/formato';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
+import { comandoScultura } from '@/lib/scultura';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
@@ -197,6 +198,13 @@ export default function Chat() {
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
+  /** Un oggetto 3D intero dalla foto: la struttura prepara il riquadro, la foto parte solo con il tasto. */
+  const modella = async (testo: string, cronologia: Voce[], conversazione: string | null) => {
+    const esito = voce({ ruolo: 'assistant', testo, modello: 'Gian AI' });
+    porta('domanda'); setMessaggi([...cronologia, esito]); setAttesa(false);
+    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+  };
+
   /** Creare una repo o pubblicare un sito: la struttura mostra cosa farà e aspetta il tasto. */
   const prepara = async (lavoro: Lavoro, cronologia: Voce[], conversazione: string | null) => {
     const esito = voce({ ruolo: 'assistant', testo: lavoro.tipo === 'crea' ? 'Controlla il nome e scegli chi può vederla.' : 'Controlla e approva: poi il sito va online.', modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80), lavoro });
@@ -273,7 +281,8 @@ export default function Chat() {
     if (mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
     const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
-    if (ordine) await ricorda(ordine, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
+    const scultura = account?.scultura ? comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null) : null;
+    if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
   };
 
   const scegli = async () => {
