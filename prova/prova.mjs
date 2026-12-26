@@ -7,8 +7,9 @@ const giri = [
   ['bologna', 'Bologna', 'piedi', ['Piazza Maggiore', 'Porta Saragozza', 'Arco del Meloncello', 'Santuario di San Luca', 'Parco Talon, Casalecchio di Reno', 'Piazza Maggiore']],
   ['appennino', 'Lizzano in Belvedere, Bologna', 'piedi', ['Chiesa di Lizzano in Belvedere', 'Vidiciatico', 'La Cà', 'Rifugio Cavone', 'Corno alle Scale']],
   ['savigno', 'Savigno, Valsamoggia, Bologna', 'bici', ['Piazza XV Agosto', 'Via Marconi', 'Tolè', 'Cereglio', 'Bar Inesistente Zibaldone']],
-  ['tenerife', 'Adeje, Tenerife', 'auto', ['Playa Paraíso', 'Puerto de la Cruz', 'Teide']],
-  ['firenze', 'Firenze', 'piedi', ['Ponte Vecchio', 'Piazzale Michelangelo']],
+  ['tenerife', 'Adeje, Tenerife', 'auto', ['Playa Paraíso', 'Puerto de la Cruz', 'Teide', 'Los Gigantes']],
+  ['firenze', 'Firenze', 'piedi', ['Ponte Vecchio', 'Piazzale Michelangelo', 'San Miniato al Monte', 'Via XX Settembre']],
+  ['italia', 'Italia', 'auto', ['Bologna', 'Arezzo', 'Roma']],
   ['cusco', 'Machu Picchu, Perù', 'nessuno', ['Machu Picchu']],
 ];
 const esito = [];
