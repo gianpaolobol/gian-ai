@@ -6,7 +6,7 @@
  */
 const OGGI = [
   'È un sito che si può aggiungere alla schermata Home del telefono. Si usa su invito, con email e password.',
-  'Dettatura: un tocco sul microfono registra, al massimo due minuti; un altro tocco ferma e scrive il testo nella casella; la freccia lo invia subito.',
+  'Dettatura: un tocco sul microfono registra, al massimo dieci minuti; un altro tocco ferma e scrive il testo nella casella; la freccia lo invia subito. Dettando ancora, il testo si aggiunge. Un messaggio arriva a 36.000 caratteri.',
   'Conversazione a voce: si apre toccando la sfera nella chat vuota. Ascolta, risponde ad alta voce e torna ad ascoltare.',
   'Il microfono è acceso solo mentre l’utente detta o parla con la sfera e tiene Gian AI aperta davanti. Se passa a un’altra app o blocca il telefono la registrazione si ferma: ciò che dice dopo non viene registrato, ciò che ha detto prima viene trascritto al ritorno oppure compare «Riprova». Per continuare tocca di nuovo il microfono.',
   'Non ascolta mai di nascosto e non conserva le registrazioni: restano solo i testi.',

@@ -6,7 +6,7 @@ import { chiama } from './api';
 
 /** Voce parlata: mono e leggera, così un minuto resta ben sotto il limite di caricamento. */
 export const REGISTRAZIONE: RecordingOptions = {
-  ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000, isMeteringEnabled: true,
+  ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 48_000, isMeteringEnabled: true,
 };
 
 /** `memoria`: il server può usare i nomi propri dei ricordi per scriverli giusti. */
@@ -19,7 +19,7 @@ export async function trascrivi(uri: string, memoria: boolean): Promise<string> 
   } else {
     corpo = (await new File(uri).bytes()) as Uint8Array<ArrayBuffer>;
   }
-  return (await (await chiama(`trascrivi?memoria=${memoria ? 1 : 0}`, { body: corpo, tipo })).json()).testo;
+  return (await (await chiama(`trascrivi?memoria=${memoria ? 1 : 0}`, { body: corpo, tipo, attesa: 180_000 })).json()).testo;
 }
 
 /** La registrazione si butta solo quando non serve più: se la rete cade si può riprovare senza ripetere. */

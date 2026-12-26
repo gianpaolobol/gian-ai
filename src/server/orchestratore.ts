@@ -112,6 +112,11 @@ export function taglia(messaggi: Messaggio[], limite = CARATTERI_CONTESTO): Mess
   return esito;
 }
 
+/** Oltre questa misura Groq rifiuta: concede 8.000 token al minuto. Gli altri fornitori leggono il testo intero. */
+const LUNGO = 12_000, CARATTERI_CONTESTO_LUNGO = 44_000;
+/** Di un testo troppo lungo restano l'inizio e la fine: di solito la richiesta sta in uno dei due. */
+export const accorcia = (t: string, limite: number) => (t.length <= limite ? t : `${t.slice(0, Math.floor(limite * 0.55))}\n\n[…parte centrale non letta…]\n\n${t.slice(-Math.floor(limite * 0.4))}`);
+
 export function attesaDa(r: Response): number {
   const v = r.headers.get('retry-after');
   if (!v) return 60;
@@ -162,7 +167,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const allegato = allegatoDi(ricevuti.filter((m) => m.ruolo === 'user').map((m) => m.testo)), tipoAllegato = allegato?.tipo ?? null;
   const messaggi = ricevuti.map((m) => { const a = m.ruolo === 'user' ? leggiAllegato(m.testo) : null; return a?.allegato ? { ruolo: m.ruolo, testo: `${a.testo || 'Guarda questo file.'}\n[file allegato: ${a.allegato.nome}]` } : m; });
   // I file sono di chi li allega: niente ricerche sul web e nessun fornitore che addestra sui messaggi.
-  const o: Opzioni = allegato ? { ...o0, ricerca: undefined, riservata: true } : o0;
+  // Un testo lunghissimo contiene già ciò che serve, e le sue parole farebbero partire ricerche a caso.
+  const lungo = messaggi.slice(-5).some((m) => m.testo.length > LUNGO);
+  const o: Opzioni = allegato ? { ...o0, ricerca: undefined, riservata: true } : (messaggi.at(-1)?.testo.length ?? 0) > LUNGO ? { ...o0, ricerca: undefined } : o0;
   const diretta = !o.vocale && !o.fonti && !o.soltanto && !o.scelto ? rispostaDiretta(ricevuti.at(-1)?.testo ?? '', allegato) : null;
   if (diretta) return { testo: diretta, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
   const vedenti = Boolean(o.immagine && allegato?.tipo === 'immagine');
@@ -174,7 +181,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const fonti = o.fonti?.length ?? 0;
   const app = o.fonti || o.soltanto ? '' : testoAbilita(o.abilita ?? []);
   const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
-  const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(messaggi.at(-1)?.testo.length ?? 0, fonti, CARATTERI_CONTESTO));
+  const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(Math.min(LUNGO, messaggi.at(-1)?.testo.length ?? 0), fonti, CARATTERI_CONTESTO));
   const memoria = scelti.length ? testoMemoria(scelti) : '';
   /** A voce e con testo letto da fuori un'AI non propone ricordi. */
   const propone = Boolean(o.ricordi) && !o.vocale && !o.fonti;
@@ -183,12 +190,20 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   /** Perché l'opera di prima non andava: lo si dice all'AI che riprova. */
   let sbaglio = '';
   const opera = o.fonti || o.soltanto ? null : capacitaDi(chieste, messaggi.findLast((m) => m.ruolo === 'assistant')?.testo, tipoAllegato);
-  const contesto = taglia(messaggi, (opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO) - (allegato ? allegato.scheda.length : 0) - (vedenti ? 5_500 : 0) - app.length - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
+  const spazioDi = (totale: number) => Math.max(2_000, totale - (allegato ? allegato.scheda.length : 0) - (vedenti ? 5_500 : 0) - app.length - fonti - scelti.reduce((n, r) => n + r.testo.length + 12, 0));
+  const breve = spazioDi(opera ? CARATTERI_CONTESTO_OPERA : CARATTERI_CONTESTO), contesto = taglia(lungo ? messaggi.map((m) => ({ ...m, testo: accorcia(m.testo, breve) })) : messaggi, breve);
+  const intero = lungo ? taglia(messaggi, spazioDi(CARATTERI_CONTESTO_LUNGO)) : contesto;
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   let restanti = metti(imp);
   // Con un'immagine rispondono prima le AI che la vedono; le altre solo se c'è comunque da creare qualcosa.
   if (vedenti) restanti = [...restanti.filter((m) => m.vede), ...(opera ? restanti.filter((m) => !m.vede) : [])];
+  // Prima chi può leggere tutto; Groq resta come riserva, con il testo accorciato e detto all'utente.
+  // Prima si provano due fornitori diversi: con dieci richieste in tutto, tre tentativi sullo stesso guasto lascerebbero senza risposta.
+  if (lungo) {
+    const capaci = restanti.filter((m, i) => m.fornitore !== 'groq' && restanti.findIndex((x) => x.fornitore === m.fornitore) === i).slice(0, 2);
+    restanti = [...capaci, ...restanti.filter((m) => m.fornitore === 'groq'), ...restanti.filter((m) => m.fornitore !== 'groq' && !capaci.includes(m))];
+  }
   /** Per scrivere partendo dai risultati conta chi lo fa meglio, qualunque sia il tema. Chi è già escluso resta fuori. */
   const riordina = () => { if (imp && trovati.length) { const si = new Set(restanti); restanti = metti({ ...imp, argomento: 'ricerca' }).filter((m) => si.has(m)); } };
   /** Risposte scartate per un difetto certo: insegnano, ma si registrano una volta sola alla fine. */
@@ -316,7 +331,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   }
 
   while (restanti.length && esterne >= 2) {
-    const tempo = Math.min(o.attesaMs ?? 22_000, fine - Date.now());
+    const tempo = Math.min(o.attesaMs ?? (lungo ? 35_000 : 22_000), fine - Date.now());
     if (tempo < 1_000 && !o.attesaMs) break;
     esterne--;
     const id = await quote.prenota(restanti, pause);
@@ -355,7 +370,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !(vedenti && m.vede) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
-            ...(trovati.length ? taglia(messaggi, 6_000) : contesto).map((x, i, t) => ({ role: x.ruolo, content: vedenti && m.vede && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
+            ...(trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero).map((x, i, t) => ({ role: x.ruolo, content: vedenti && m.vede && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
           ],
           [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: opera && !o.vocale ? TOKEN_OPERA : TOKEN_RISPOSTA,
           ...m.parametri,
@@ -409,7 +424,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
     if (testo) {
       const p = propone ? estraiProposte(testo, o.ricordi ?? []) : { testo, ricordi: [] };
-      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     segnala('risposta vuota');
     if (imp && scartate.length < 3) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });

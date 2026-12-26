@@ -1,6 +1,7 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
 import { ErroreApi, autentica, correggiUso, iniziaChat, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
 import { allegatoDi, capacitaDi } from '@/server/capacita';
 import { ESAME } from '@/server/esame';
@@ -15,7 +16,7 @@ function valida(v: any): Messaggio[] {
   const ok = Array.isArray(v) && v.length > 0 && v.length <= 60 && v.at(-1)?.ruolo === 'user' &&
     v.every((m) => (m?.ruolo === 'user' || m?.ruolo === 'assistant') && typeof m.testo === 'string' && m.testo.trim());
   if (!ok) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
-  if (v.at(-1).testo.length > 12_000) throw new ErroreApi(413, 'dimensione', 'Il messaggio è troppo lungo: massimo 12.000 caratteri.');
+  if (v.at(-1).testo.length > TESTO_MAX) throw new ErroreApi(413, 'dimensione', `Il messaggio è troppo lungo: massimo ${TESTO_MAX.toLocaleString('it-IT')} caratteri.`);
   return v.map((m: Messaggio) => ({ ruolo: m.ruolo, testo: m.testo }));
 }
 

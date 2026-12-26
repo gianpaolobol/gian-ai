@@ -53,6 +53,11 @@ function misuratore(flusso: MediaStream, c: AudioContext | null): { livello: () 
   } catch { return { livello: () => undefined, stacca: () => {} }; }
 }
 
+/** Con lo schermo spento iOS toglie il microfono: mentre si registra il telefono resta sveglio, dove il browser lo permette. */
+async function vegliaSchermo(): Promise<() => void> {
+  try { const v = await (navigator as unknown as { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen'); return () => { v?.release().catch(() => {}); }; } catch { return () => {}; }
+}
+
 const spegni = (f: MediaStream) => f.getTracks().forEach((t) => t.stop());
 
 export function creaMicrofono(): Microfono {
@@ -96,7 +101,7 @@ export function creaMicrofono(): Microfono {
 
       const { livello, stacca } = misuratore(flusso, c);
       try {
-        const registratore = new MediaRecorder(flusso, { ...(MediaRecorder.isTypeSupported('audio/webm') ? { mimeType: 'audio/webm' } : {}), audioBitsPerSecond: 64_000 });
+        const registratore = new MediaRecorder(flusso, { ...(MediaRecorder.isTypeSupported('audio/webm') ? { mimeType: 'audio/webm' } : {}), audioBitsPerSecond: 48_000 });
         const pezzi: Blob[] = [], livelli: number[] = [];
         registratore.addEventListener('dataavailable', (e) => { if (e.data.size) pezzi.push(e.data); });
         const finita = new Promise<void>((r) => { registratore.addEventListener('stop', () => r()); });
@@ -112,7 +117,9 @@ export function creaMicrofono(): Microfono {
         finita.then(avvisa);
         registratore.start();
         const orologio = setInterval(() => { misura = livello(); if (misura !== undefined) livelli.push(misura); }, PASSO_MS);
+        const veglia = vegliaSchermo();
         const libera = () => {
+          veglia.then((basta) => basta());
           clearInterval(orologio); clearTimeout(muta); stacca();
           traccia?.removeEventListener('ended', avvisa); traccia?.removeEventListener('mute', ammutolita); traccia?.removeEventListener('unmute', tornata);
           spegni(flusso);

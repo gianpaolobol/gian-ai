@@ -13,14 +13,14 @@ export class ErroreRete extends Error {
   constructor(messaggio: string, readonly codice = 'rete') { super(messaggio); }
 }
 
-export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal } = {}): Promise<Response> {
+export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number } = {}): Promise<Response> {
   const { data } = await supabase().auth.getSession();
   // Una rete che non risponde non deve lasciare lo schermo in attesa per sempre.
   const limite = new AbortController();
   const interrompi = () => limite.abort();
   if (init.signal?.aborted) interrompi();
   init.signal?.addEventListener('abort', interrompi);
-  const scadenza = setTimeout(interrompi, SCADENZA_MS);
+  const scadenza = setTimeout(interrompi, init.attesa ?? SCADENZA_MS);
   let r: Response;
   try {
     r = (await (Platform.OS === 'web' ? fetch : (fetchExpo as unknown as typeof fetch))(`${base}/api/${percorso}`, {

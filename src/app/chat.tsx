@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Linking, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
@@ -17,7 +17,8 @@ import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
-import { MASSIMO_DETTATURA_MS, useDettatura } from '@/lib/dettatura';
+import { useDettatura } from '@/lib/dettatura';
+import { DETTATURA_MS, TESTO_MAX } from '@/lib/limiti';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
@@ -34,6 +35,8 @@ const daLeggere = (t: string) => leggiProposta(leggiOpere(t).testo).testo.replac
 const INTERNO = Platform.OS === 'web' ? ({ dataSet: { interno: '1' } } as object) : {};
 /** Riga aggiunta dal server in fondo alle risposte nate da una ricerca. */
 const FONTI = /\n+Fonti: (?=\[[^\n]*$)/;
+/** Quanti messaggi si disegnano all'apertura: gli altri si chiedono con un tasto. */
+const VISIBILI = 20;
 let contatore = 0;
 const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++contatore}` });
 
@@ -46,6 +49,7 @@ export default function Chat() {
   const [messaggi, setMessaggi] = useState<Voce[]>([]);
   const [bozza, setBozza] = useState('');
   const [attesa, setAttesa] = useState(false);
+  const [nota, setNota] = useState('');
   const [allegato, setAllegato] = useState<Allegato | null>(null);
   const [apre, setApre] = useState(false);
   const [errore, setErrore] = useState('');
@@ -59,7 +63,9 @@ export default function Chat() {
   const [inLettura, setInLettura] = useState('');
   const [repo, setRepo] = useState<Repo[] | null>(null);
   const [fonte, setFonte] = useState<string | null>(null);
-  const lista = useRef<FlatList<Voce>>(null);
+  /** Primo messaggio disegnato. Non avanza da solo: togliere messaggi in alto sposterebbe chi legge. */
+  const [dal, setDal] = useState(0);
+  const lista = useRef<ComponentRef<typeof ScrollView>>(null), foglio = useRef<ComponentRef<typeof View>>(null), domanda = useRef<ComponentRef<typeof View>>(null);
   /** Dove portare la vista al prossimo cambio: in fondo, o sulla domanda quando arriva la risposta, che si legge dall'inizio. */
   const meta = useRef<{ dove: 'fondo' | 'domanda'; fino: number } | null>(null);
   /** Una chat lunga si disegna a pezzi: per un attimo si resta in fondo, poi comanda chi legge. */
@@ -73,8 +79,17 @@ export default function Chat() {
     if (Date.now() > m.fino) { meta.current = null; return; }
     if (m.dove === 'fondo') { lista.current?.scrollToEnd({ animated: attesa }); return; }
     meta.current = null;
-    lista.current?.scrollToIndex({ index: messaggi.findLastIndex((x) => x.ruolo === 'user'), viewOffset: 12, animated: true });
+    if (foglio.current) domanda.current?.measureLayout(foglio.current, (_, y) => lista.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), () => {});
   };
+  /** Appena chi legge tocca lo schermo la vista è sua: nessuno spostamento automatico in sospeso deve più scattare. */
+  const lascia = useCallback(() => { meta.current = null; }, []);
+  const TOCCO = { onScrollBeginDrag: lascia, onTouchMove: lascia, onWheel: lascia } as object;
+  /** Aggiungere messaggi sopra non deve muovere ciò che si sta leggendo: Safari non lo corregge da solo. */
+  const daSopra = useRef<{ y: number; tutto: number } | null>(null);
+  const nodo = () => (Platform.OS === 'web' ? (lista.current as unknown as { getScrollableNode(): HTMLElement } | null)?.getScrollableNode() : null);
+  const altri = () => { const e = nodo(); meta.current = null; daSopra.current = e ? { y: e.scrollTop, tutto: e.scrollHeight } : { y: vista.current.y, tutto: vista.current.tutto }; setDal((n) => Math.max(0, n - VISIBILI)); };
+  // Sul web si corregge prima che lo schermo si ridisegni, così non si vede nemmeno un lampo.
+  useLayoutEffect(() => { const e = nodo(), sopra = daSopra.current; if (e && sopra) { daSopra.current = null; e.scrollTop = sopra.y + e.scrollHeight - sopra.tutto; } }, [dal]);
   const aperta = useRef<string | null>(null);
   /** Cambia quando si passa a un'altra chat: ciò che era in corso non deve più toccare lo schermo. */
   const turno = useRef(0);
@@ -96,14 +111,14 @@ export default function Chat() {
   const nuova = () => {
     interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; zitto(); annulla();
     setAttesa(false);
-    setAttuale(null); setMessaggi([]); setFonte(null); setAllegato(null); setErrore(''); setPannello(null);
+    setAttuale(null); setMessaggi([]); setDal(0); daSopra.current = null; setFonte(null); setAllegato(null); setErrore(''); setPannello(null);
   };
   const apri = async (id: string) => {
     nuova(); setAttuale(id);
     aperta.current = id;
     try {
       const letti = await leggiMessaggi(id);
-      if (aperta.current === id) { porta('fondo'); setMessaggi(letti.map(voce)); }
+      if (aperta.current === id) { porta('fondo'); setDal(Math.max(0, letti.length - VISIBILI)); setMessaggi(letti.map(voce)); }
     } catch { setErrore('Non riesco ad aprire questa chat. Riprova.'); }
   };
   const gestisci = (c: Conversazione) => { setScelta(c); setCerto(false); setTitolo(c.titolo); setPannello('conversazione'); };
@@ -240,6 +255,9 @@ export default function Chat() {
     const testo = contenuto.trim() || (allegato ? 'Guarda questo file e dimmi cosa contiene.' : '');
     // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
     if (!testo || attesa || apre || inviando.current) return;
+    // Dettando si può superare il limite: il testo resta nella casella, con l'avviso.
+    if (conAllegato(testo, allegato).length > TESTO_MAX) { setBozza(testo); return; }
+    setNota('');
     inviando.current = true; setTimeout(() => { inviando.current = false; }, 400);
     const intero = conAllegato(testo, allegato), cronologia = [...messaggi, voce({ ruolo: 'user', testo: intero })];
     setBozza(''); setAllegato(null); porta('fondo'); setMessaggi(cronologia); setErrore(''); setAttesa(true);
@@ -267,7 +285,7 @@ export default function Chat() {
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
   const adesso = useRef({ invia, bozza });
   adesso.current = { invia, bozza };
-  const avviaDettatura = () => { setErrore(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  const avviaDettatura = () => { setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -283,11 +301,26 @@ export default function Chat() {
   chiudi.current = chiudiDettatura;
   useEffect(() => {
     if (dettatura.fase !== 'ascolto') return;
-    const t = setTimeout(() => chiudi.current(false), MASSIMO_DETTATURA_MS);
+    const t = setTimeout(() => { chiudi.current(false).then(() => setNota('Registrazione di 10 minuti: è il massimo per volta. Tocca di nuovo il microfono per continuare, il testo si aggiunge.')); }, DETTATURA_MS);
     return () => clearTimeout(t);
   }, [dettatura.fase]);
   const ascoltando = dettatura.fase === 'ascolto', occupata = dettatura.fase === 'avvio' || dettatura.fase === 'trascrive';
-  const inviabile = !occupata && !apre && (ascoltando || Boolean(bozza.trim()) || Boolean(allegato));
+  const lunghezza = bozza.length > 20_000 || allegato ? conAllegato(bozza, allegato).length : 0, troppo = lunghezza > TESTO_MAX;
+  const inviabile = !occupata && !apre && !troppo && (ascoltando || Boolean(bozza.trim()) || Boolean(allegato));
+
+  /** Il file su cui lavora ogni risposta. Si ricalcola solo quando cambia la chat. */
+  const basi = useMemo(() => (messaggi.some((m) => m.ruolo === 'user' && m.testo.includes('<<<ALLEGATO')) ? messaggi.map((_, i) => baseDi(messaggi, i)) : []), [messaggi]);
+  const ultimaMia = messaggi.findLastIndex((m) => m.ruolo === 'user');
+  // Le azioni restano le stesse a ogni disegno: così scrivere nella casella non ridisegna le risposte già lette.
+  const ora = useRef({} as Azioni);
+  ora.current = {
+    approva, esegui, invia, copia, ascolta, rifai: () => setPannello('rifai'),
+    tolto: (chiave, r) => setMessaggi((m) => m.map((x) => (x.chiave === chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x))),
+  };
+  const fare = useMemo<Azioni>(() => ({
+    approva: (...a) => ora.current.approva(...a), esegui: (...a) => ora.current.esegui(...a), invia: (t) => ora.current.invia(t), copia: (v) => ora.current.copia(v),
+    ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), tolto: (...a) => ora.current.tolto(...a),
+  }), []);
 
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
   const cronologia = (
@@ -334,37 +367,37 @@ export default function Chat() {
         </View>
 
         <View style={{ flex: 1 }}>
-        <FlatList ref={lista} data={messaggi} keyExtractor={(m) => m.chiave} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20, gap: 26 }, !messaggi.length && { justifyContent: 'center' }]}
+        {/* Niente elenco virtuale: smontava e rimisurava le risposte lunghe durante lo scorrimento, e su iPhone il testo saltava. */}
+        <ScrollView ref={lista} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" {...TOCCO}
+          contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20 }, !messaggi.length && { justifyContent: 'center' }]}
           onLayout={(e) => { vista.current.alta = e.nativeEvent.layout.height; misura(); }}
           onScroll={({ nativeEvent: n }) => { vista.current = { y: n.contentOffset.y, alta: n.layoutMeasurement.height, tutto: n.contentSize.height }; misura(); }}
           scrollEventThrottle={100}
           onContentSizeChange={(_, tutto) => {
+            const sopra = daSopra.current; daSopra.current = null;
+            if (sopra) lista.current?.scrollTo({ y: sopra.y + tutto - sopra.tutto, animated: false });
             vista.current.tutto = tutto; misura();
-            // L'elenco conosce le misure nuove solo dopo aver disegnato.
             if (meta.current) setTimeout(() => sposta.current(), 40);
-          }}
-          onScrollToIndexFailed={() => lista.current?.scrollToEnd({ animated: false })}
-          ListEmptyComponent={attuale ? undefined : (
+          }}>
+          <View ref={foglio} collapsable={false} style={{ gap: 26 }}>
+          {!messaggi.length && !attuale ? (
             <View style={{ alignItems: 'center' }}><Pressable role="button" aria-label="Conversazione a voce" onPress={() => router.push('/voce')} style={({ pressed }) => [{ borderRadius: 999 }, pressed && { opacity: 0.7 }]}><Sfera dimensione={220} /></Pressable></View>
-          )}
-          renderItem={({ item, index }) => item.ruolo === 'user'
-            ? <Mio voce={item} />
-            : <View style={{ gap: 10 }}><Risposta voce={item} attiva={index === messaggi.length - 1 && !attesa} onApprova={approva} onEsegui={esegui} onChiedi={invia} base={baseDi(messaggi, index)} />
-                {item.ricordi?.length ? <RicordiProposti ricordi={item.ricordi} onFatto={(r) => setMessaggi((m) => m.map((x) => (x.chiave === item.chiave ? { ...x, ricordi: x.ricordi?.filter((y) => y !== r) } : x)))} /> : null}
-                <View style={s.azioni}>
-                  <Tasto nome={copiato === item.chiave ? 'fatto' : 'copia'} etichetta={copiato === item.chiave ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiato === item.chiave ? colori.azzurro : colori.tenue} onPress={() => copia(item)} />
-                  <Tasto nome={inLettura === item.chiave ? 'ferma' : 'ascolta'} etichetta={inLettura === item.chiave ? 'Ferma la lettura' : 'Ascolta la risposta'} misura={20} colore={inLettura === item.chiave ? colori.azzurro : colori.tenue} onPress={() => ascolta(item)} />
-                  {index === messaggi.length - 1 && !attesa && item.modello?.includes(' · ') ? <Tasto nome="rifai" etichetta="Rifai con un’altra AI" misura={19} colore={colori.tenue} onPress={() => setPannello('rifai')} /> : null}
-                  {item.modello ? <Testo tipo="nota" numberOfLines={1} style={{ fontSize: 13, flexShrink: 1, marginLeft: 6 }}>{item.modello}</Testo> : null}
-                </View></View>}
-          ListFooterComponent={
+          ) : null}
+          {dal > 0 && messaggi.length ? <Bottone testo="Mostra i messaggi precedenti" variante="testo" onPress={altri} /> : null}
+          {messaggi.slice(dal).map((m, k) => {
+            const index = dal + k;
+            return m.ruolo === 'user'
+              ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
+              : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} fare={fare} />;
+          })}
             <View style={{ gap: 12 }}>
               {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
                 <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => { const o = comandoRicorda(leggiAllegato(messaggi.at(-1)!.testo).testo); if (o) { setAttesa(true); setErrore(''); ricorda(o, messaggi, attuale); } else genera(messaggi, attuale); }} /></View>)}</> : null}
               {!attesa && !errore && messaggi.length ? <Testo tipo="nota" style={{ fontSize: 12 }}>Gian AI può sbagliare: verifica le informazioni importanti.</Testo> : null}
-            </View>} />
+            </View>
+          </View>
+        </ScrollView>
           {lontano && messaggi.length ? <Pressable role="button" aria-label="Vai in fondo" onPress={() => lista.current?.scrollToEnd({ animated: true })} style={s.fondo}><Icona nome="fondo" misura={20} /></Pressable> : null}
         </View>
 
@@ -391,13 +424,14 @@ export default function Chat() {
               {allegato ? <Tasto nome="chiudi" etichetta="Togli il file" misura={16} colore={colori.tenue} onPress={() => setAllegato(null)} /> : null}
             </View>
           ) : null}
+          {troppo ? <Avviso>{`Il testo è troppo lungo: ${lunghezza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>
-            {ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
+            {dettatura.fase === 'trascrive' ? <Tasto nome="chiudi" etichetta="Smetti di aspettare la trascrizione" misura={20} colore={colori.tenue} onPress={dettatura.lascia} /> : ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
               : account?.github && !fonte && !occupata ? <Tasto nome="codice" etichetta="Leggi da GitHub" misura={20} colore={colori.tenue} onPress={apriGithub} /> : allegatiDisponibili && !occupata ? null : <View style={{ width: 14 }} />}
             {allegatiDisponibili && !ascoltando && !occupata ? <Tasto nome="allega" etichetta="Allega un file" misura={20} colore={colori.tenue} onPress={scegli} /> : null}
             {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
                           <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
-                multiline maxLength={12_000} style={s.ingresso}
+                multiline style={s.ingresso}
                 onKeyPress={(e) => {
                   const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
                   if (Platform.OS === 'web' && larga && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
@@ -455,32 +489,44 @@ export default function Chat() {
   );
 }
 
-function Mio({ voce: v }: { voce: Voce }) {
+type Azioni = {
+  approva: (repo: string, titolo: string, m: Modifica[]) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
+  invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; tolto: (chiave: string, r: RicordoProposto) => void;
+};
+const Mio = memo(function Mio({ voce: v }: { voce: Voce }) {
   const { testo, allegato } = leggiAllegato(v.testo);
   return <View style={[s.mio, allegato && { width: '86%', gap: 8 }]}>{allegato ? <FileAllegato allegato={allegato} /> : null}<Testo selectable style={{ fontSize: 17 }}>{testo}</Testo></View>;
-}
+});
 
-function Risposta({ voce: v, attiva, onApprova, onEsegui, onChiedi, base }: { onEsegui: (l: Lavoro, privata: boolean) => Promise<void>; voce: Voce; attiva: boolean; base: Base | null; onChiedi: (testo: string) => void; onApprova: (repo: string, titolo: string, m: Modifica[]) => Promise<void> }) {
-  const [testo, elencoFonti] = v.testo.split(FONTI);
-  const { testo: discorso, opere } = leggiOpere(testo);
-  const p = leggiProposta(discorso);
-  const fonti = [...(elencoFonti ?? '').matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)];
+const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base = null, fare }: { voce: Voce; attiva: boolean; copiata: boolean; letta: boolean; base?: Base | null; fare: Azioni }) {
+  const { p, opere, fonti } = useMemo(() => {
+    const [testo, elencoFonti] = v.testo.split(FONTI);
+    const letto = leggiOpere(testo);
+    return { p: leggiProposta(letto.testo), opere: letto.opere, fonti: [...(elencoFonti ?? '').matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)] };
+  }, [v.testo]);
   const { repo } = v;
   return (
-    <>
+    <View style={{ gap: 10 }}>
       {p.testo ? <Markdown testo={p.testo} /> : null}
-      {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? onChiedi : undefined} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
+      {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
       {fonti.length ? (
         <View aria-label="Fonti" style={s.fonti}>
           {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}
         </View>
       ) : null}
-      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => onApprova(repo, t, p.modifiche) : undefined} /> : null}
-      {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? onEsegui : undefined} /> : null}
+      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} /> : null}
+      {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? fare.esegui : undefined} /> : null}
       {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
-    </>
+      {v.ricordi?.length ? <RicordiProposti ricordi={v.ricordi} onFatto={(r) => fare.tolto(v.chiave, r)} /> : null}
+      <View style={s.azioni}>
+        <Tasto nome={copiata ? 'fatto' : 'copia'} etichetta={copiata ? 'Copiato' : 'Copia la risposta'} misura={19} colore={copiata ? colori.azzurro : colori.tenue} onPress={() => fare.copia(v)} />
+        <Tasto nome={letta ? 'ferma' : 'ascolta'} etichetta={letta ? 'Ferma la lettura' : 'Ascolta la risposta'} misura={20} colore={letta ? colori.azzurro : colori.tenue} onPress={() => fare.ascolta(v)} />
+        {attiva && v.modello?.includes(' · ') ? <Tasto nome="rifai" etichetta="Rifai con un’altra AI" misura={19} colore={colori.tenue} onPress={fare.rifai} /> : null}
+        {v.modello ? <Testo tipo="nota" numberOfLines={1} style={{ fontSize: 13, flexShrink: 1, marginLeft: 6 }}>{v.modello}</Testo> : null}
+      </View>
+    </View>
   );
-}
+});
 
 function Tasto({ nome, etichetta, onPress, colore, misura }: { nome: Parameters<typeof Icona>[0]['nome']; etichetta: string; onPress: () => void; colore?: string; misura?: number }) {
   return <Pressable role="button" aria-label={etichetta} onPress={onPress} style={({ pressed }) => [s.tasto, pressed && { opacity: 0.6 }]}><Icona nome={nome} colore={colore} misura={misura} /></Pressable>;

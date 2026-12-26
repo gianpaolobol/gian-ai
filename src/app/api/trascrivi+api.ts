@@ -1,3 +1,4 @@
+import { AUDIO_MAX } from '@/lib/limiti';
 import { ErroreApi, autentica, correggiUso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
 import { rilevaCosto } from '@/server/costi';
 import { FORNITORI, TRASCRIZIONI, fornitoreAttivo } from '@/server/modelli';
@@ -18,7 +19,7 @@ export const POST = rotta(async (req) => {
   const estensione = TIPI[(req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()];
   if (!estensione) throw new ErroreApi(415, 'formato', 'Formato audio non supportato.');
   if (!fornitoreAttivo('groq')) throw new ErroreApi(503, 'esaurito', 'La trascrizione vocale non è attiva.');
-  const audio = await leggiCorpo(req, 4_000_000);
+  const audio = await leggiCorpo(req, AUDIO_MAX);
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');
 
   const conMemoria = new URL(req.url).searchParams.get('memoria') === '1';
@@ -45,7 +46,7 @@ export const POST = rotta(async (req) => {
         method: 'POST',
         headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}` },
         body: modulo,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(audio.byteLength > 1_000_000 ? 70_000 : 20_000),
       }).catch(() => null);
       const esito = (await r?.json().catch(() => null)) as { text?: string; duration?: number; segments?: Segmento[] } | null;
       if (r && (await rilevaCosto('groq', r, esito, quote))) {

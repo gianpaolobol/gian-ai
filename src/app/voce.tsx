@@ -20,7 +20,7 @@ const GUIDA: Record<FaseSfera, string> = {
   pensa: 'Un attimo…',
   parla: 'Tocca per rispondere subito',
 };
-const MASSIMO_MS = 60_000;
+const MASSIMO_MS = 180_000;
 
 export default function Voce() {
   const router = useRouter();

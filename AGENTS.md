@@ -222,3 +222,14 @@ Richiesta di Gian: Gian AI crea repository sul suo account e pubblica con GitHub
 - Una repo creata da qui finisce con «Creata con Gian AI» nella descrizione: quel testo, sulle sole repo del proprietario, la collega senza toccare `GITHUB_REPO_AMMESSI`.
 - Si pubblicano solo repo pubbliche: i minuti di GitHub Actions sono gratuiti e i registri sono visibili a tutti. Solo siti statici.
 - `pubblica-web.yml` pubblica Gian AI da GitHub senza minuti a pagamento di Expo. Va provato una volta; fino ad allora resta quello in `.eas/workflows/`.
+
+## [Claude] Limiti di voce e testo, scorrimento — 2026-12-26
+
+Segnalato da Gian: la dettatura si fermava a due minuti bloccando la casella, e le risposte lunghe scattavano o si spostavano da sole.
+
+- I limiti stanno solo in `src/lib/limiti.ts`: 10 minuti di dettatura, 36.000 caratteri a messaggio, 12 MB di audio. La casella non ha `maxLength`: oltre il limite lo dice e resta modificabile. Il database accetta al massimo 40.000 caratteri.
+- Groq trascrive gratis 30 minuti di audio all'ora per modello: chi alza la durata rifà il conto.
+- Oltre 12.000 caratteri Groq non legge tutto (8.000 token al minuto): rispondono prima Cloudflare, Gemini o OpenRouter. Se resta solo Groq legge inizio e fine e la risposta lo dice. Un testo così lungo non fa partire ricerche sul web.
+- La chat non usa `FlatList`: smontava le risposte lunghe durante lo scorrimento. Si disegnano 20 messaggi e gli altri con un tasto. `Mio` e `Risposta` sono in `memo` e ricevono solo azioni stabili (`fare`): chi aggiunge una funzione inline a quelle righe fa tornare la scrittura lenta.
+- Nessuno spostamento automatico dopo che l'utente tocca o scorre (`lascia`).
+- Safari non corregge i salti del contenuto: `test:stress` spegne la correzione di Chrome per imitarlo. Chi tocca la chat lo esegue.
