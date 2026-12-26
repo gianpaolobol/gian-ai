@@ -17,7 +17,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 5. Risposte in tempo reale (streaming).
 
 ## Blocchi
-- GitHub: prima di collegare altre repo, rigenerare `GITHUB_TOKEN_REPO` (Gian) e far revisionare la scrittura da un'altra AI.
+- GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
 
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
@@ -92,3 +92,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-26 [Claude] `0006_abilita.sql` eseguita su Supabase con la conferma di Gian: le sei funzioni coincidono con il file e le usa solo il server.
 - 2026-12-26 [Claude] Creazione di repo e pubblicazione dei siti da Gian AI, chieste da Gian. Provate con GitHub simulato, nel browser; script del sito provato in locale. Non provati: chiavi vere, workflow `pubblica-app.yml` e `pubblica-web.yml` su GitHub, primo indirizzo assegnato da Expo. Revisione indipendente non fatta.
 - 2026-12-26 [Claude] Dettatura da 2 a 10 minuti, conversazione a voce da 1 a 3 minuti a frase, messaggi da 12.000 a 36.000 caratteri, scorrimento riscritto. Sulla versione di prima le prove nuove fallivano: 8 blocchi fino a 218 ms, 320 ms per lettera scritta, ultimo messaggio non raggiunto. Ora: nessun salto, 12 ms per lettera, uso intensivo 21 su 21. Provato in Chrome rallentato quattro volte con servizi finti; non provato su iPhone né con una registrazione vera di dieci minuti.
+- 2026-12-26 [Claude] Gian ha confermato in chat unione e pubblicazione della PR 26, che contiene 24 e 25, senza un'altra revisione. Vale solo per queste PR. Pubblicata `main` (c632b7b): pagina di accesso aperta e `/api/abilita` risponde «Accedi» a chi non è entrato. Non ancora provati online: aggiornamento delle abilità, creazione di una repo, pubblicazione di un sito, dettatura lunga, iPhone.
