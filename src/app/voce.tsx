@@ -96,7 +96,7 @@ export default function Voce() {
       if (letto) repo.current = letto.repo;
       const r = await chiedi(finora, { fonti: letto?.lettura.fonti, memoria: preferenze.memoria, vocale: true, signal: c.signal });
       if (!viva.current) return;
-      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, modello: etichetta(r, letto?.repo) };
+      const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, prova: r.prova, modello: etichetta(r, letto?.repo) };
       setScambi([...finora, risposta]);
       // Lo scambio si ritrova tra le chat. Se il salvataggio fallisce la conversazione continua.
       (async () => {

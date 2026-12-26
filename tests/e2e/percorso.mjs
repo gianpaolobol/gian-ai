@@ -102,7 +102,7 @@ try {
   passo('risposta rifatta con un’altra AI; se fallisce resta quella di prima');
   for (let i = 0; i < 40 && !stato.esiti.some((e) => e.ia === 'GPT-OSS 20B'); i++) await p.waitForTimeout(100);
   assert.deepEqual(stato.esiti.find((e) => e.voto === 0.2), { argomento: 'scrittura', ia: 'GPT-OSS 120B', voto: 0.2, peso: 1.5 });
-  assert.match(stato.giudizi.at(-1), /sollecito gentile/); assert.doesNotMatch(stato.giudizi.at(-1), /GPT-OSS/); assert(stato.esiti.some((e) => e.ia === 'GPT-OSS 20B' && e.voto === 0.8 && e.peso === 1));
+  const valutate = [...stato.giudizi, ...stato.riletture]; assert(valutate.some((x) => /sollecito gentile/.test(x))); assert.doesNotMatch(valutate.join(' '), /GPT-OSS/); assert(stato.esiti.some((e) => e.ia === 'GPT-OSS 20B' && e.voto === 0.8));
   passo('l’orchestratore impara: rifare pesa contro, il giudice valuta senza sapere chi ha risposto');
 
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Scrivi una mail di sollecito').first().waitFor(); await p.waitForTimeout(350); await foto('7-cronologia');
@@ -277,6 +277,12 @@ try {
   await p.getByRole('button', { name: 'Annulla' }).click(); await p.getByRole('button', { name: 'Copia tutto' }).click(); await p.getByText('Memoria copiata.').waitFor(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Regole\n- Preferisco/);
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('switch', { name: 'Usa la memoria' }).click();
   await p.goto(`${URL_APP}/chat`); await scrivi('Come si scrive un sollecito?'); await p.getByText('Tre passi').waitFor(); assert.doesNotMatch(JSON.stringify(stato.richiesteAi.at(-1)), /via Emilia|RICORDA/);
+  await p.goto(`${URL_APP}/chat`); const lette = stato.riletture.length, provate = stato.chiamate.length;
+  await scrivi('Quanto dura una bobina da 1 kg?'); await p.getByText('dura circa 330 metri').waitFor(); await p.waitForTimeout(400); await foto('19b-rilettura');
+  assert.equal(await p.getByText('Risposta scarsa').count(), 0); assert.equal(stato.riletture.length, lette + 1); assert.equal(stato.chiamate.length, provate + 2); assert.doesNotMatch(stato.riletture.at(-1), /GPT-OSS|Qwen|Gemma/);
+  for (let i = 0; i < 40 && !stato.esiti.some((e) => e.voto === 0.2 && e.peso !== 1.5); i++) await p.waitForTimeout(100);
+  assert(stato.esiti.some((e) => e.voto === 0.2 && e.peso !== 1.5), 'il voto della risposta scartata insegna');
+  passo('risposta insufficiente riconosciuta e rifatta prima di mostrarla');
   await p.goto(`${URL_APP}/memoria`); await p.getByText('La memoria è spenta').waitFor(); await p.getByRole('button', { name: 'Accendi la memoria' }).click();
   await p.getByRole('button', { name: 'Cancella tutto' }).click(); await p.getByRole('button', { name: 'Cancella definitivamente' }).click(); await p.getByText('Memoria cancellata.').waitFor(); assert.equal(stato.ricordi.length, 0);
   passo('memoria vista, aggiunta, corretta, copiata, spenta e cancellata');

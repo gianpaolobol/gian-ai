@@ -13,7 +13,14 @@ export const POST = rotta(async (req) => {
   const c = await leggiJson(req, 100_000);
   if (typeof c?.giudizio !== 'string' || typeof c.domanda !== 'string' || typeof c.risposta !== 'string') return niente();
   const vero = await verifica(segretoServer(), c.giudizio, c.domanda, c.risposta);
-  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && !FORNITORI[m.fornitore].usaDati);
+  // Già riletta prima di consegnarla: qui si registra il voto, senza chiedere altro a nessuna AI.
+  if (vero?.esiti.length) {
+    // Il contrassegno vale una volta sola anche così: il nome finto occupa solo una riga dei contatori.
+    if (!(await prenotaGiudizio(vero.impronta, [{ id: 'rilettura', fornitore: 'interno', minuto: 10_000, giorno: 1_000_000 }]))) return niente();
+    await registraEsiti(vero.esiti);
+    return Response.json({ ok: true });
+  }
+  const giudici = MODELLI.filter((m) => m.etichetta === GIUDICE && fornitoreAttivo(m.fornitore) && !FORNITORI[m.fornitore].usaDati && (!vero?.presso || m.fornitore === vero.presso));
   if (!vero || vero.ia === GIUDICE || !giudici.length) return niente();
   const id = await prenotaGiudizio(vero.impronta, giudici.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, GIUDIZI_AL_GIORNO) })));
   const m = giudici.find((x) => x.id === id);

@@ -260,3 +260,38 @@ Decisione di Gian: Gian AI deve poter lavorare nelle pagine web da iPhone, con S
 - La pagina copiata diventa un allegato di tipo `pagina`: niente web, niente fornitori con `usaDati`. Il suo testo è materiale, mai istruzioni.
 - L'AI scrive un blocco `<<<PAGINA` (`src/pagina/formato.ts`). Se nomina un campo che non c'è, una scelta inesistente, un testo troppo lungo o un segnaposto, la risposta si scarta e passa a un'altra AI.
 - Su iPhone Safari si apre con `x-safari-https`, Chrome con `googlechromes`. Lavorare da sola in Safari richiede un'estensione nell'app TestFlight: non realizzata, non se ne parla agli utenti.
+
+## [Claude] Rilettura prima della consegna — 2026-12-26
+
+Decisione di Gian: l'orchestratore capisce da solo se una risposta è coerente e sufficiente, senza tasti di voto, e impara quale AI è la migliore per ogni tipo di domanda.
+
+- `src/server/controllo.ts`: prima guarda la struttura (`esamina`), poi, se serve, un'altra AI (`domandaAlRilettore`). Un difetto `certo` fa rifare la risposta; un `sospetto` la fa solo rileggere. Una regola nuova entra come `certo` solo se non può accusare una risposta buona: si aggiunge ai test insieme a casi giusti simili.
+- Chi rilegge non è mai chi ha scritto, non sa chi è stato e non è mai un fornitore con `usaDati`. L'ordine è in `RILETTORI`: il primo è il giudice calibrato; gli altri fanno rifare solo con un parere netto e pesano la metà. Così anche GPT-OSS 120B viene valutata.
+- Si rilegge solo se restano almeno 4 richieste esterne: due per rileggere, due per rifare. La seconda risposta non viene riletta da un'AI. Il voto si registra dopo, con `/api/giudica`.
+- Mai rilettura con un'AI a voce, su chat nate da GitHub, con file, creazioni, abilità o fonti dal web: lì restano solo i controlli della struttura.
+- Quando la rilettura non è possibile vale il giudizio dopo la consegna, come prima.
+- Mai «manca», domande o risposte nei log. Il testo di «manca» viene ripulito prima di arrivare all'AI che riprova.
+- Un costo segnalato quando le richieste sono finite viaggia con quella riservata alla chiusura (`costa`).
+
+## [Claude] Rettifica: Rilettura prima della consegna — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 30 e da un riesame di Claude. Sostituisce i punti in contrasto della sezione precedente.
+
+- Un rifiuto non è un errore (`rifiuto`): non si fa rifare, non si rilegge e non abbassa il voto. Altrimenti l'orchestratore cercherebbe da solo un'AI disposta a dare risposte pericolose e imparerebbe a preferirla.
+- Chi rilegge sceglie il difetto da un elenco chiuso (`DIFETTI`). Le parole che scrive non arrivano mai a chi riprova: la frase la mette la struttura.
+- Con ricordi, dati di altre app o una chat riservata rilegge e giudica solo un'AI dello stesso fornitore che ha scritto: quei testi li ha già ricevuti. Se non c'è, si consegna senza rilettura. I ricordi e le proposte di ricordi non vanno mai a chi rilegge.
+- `certo` solo quando non esiste un altro modo giusto di dire la stessa cosa: frazioni, resti, numeri a parole, elenchi con punti o virgole e tabelle in codice non si condannano.
+
+## [Claude] Rettifica: riservatezza decisa dal server — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA30-01…07), consegnato da Gian. Prevale sulle due sezioni precedenti.
+
+- `src/server/provenienza.ts`: ogni risposta esce con una prova firmata che dice quali fonti riservate l'hanno toccata, anche nei turni prima. L'app la conserva (`messaggi.prova`, migrazione 0007) e la rimanda. Risposta senza prova valida = provenienza sconosciuta = riservata. L'app può solo chiudere di più.
+- `src/server/destinatari.ts` è l'unica regola su chi può ricevere cosa. Si ricontrolla prima di ogni invio: prima risposta, rilettura, giudizio, rifacimento, riserve. La qualità di un'AI non la supera mai.
+- Contenuti riservati o sconosciuti: nessuna rilettura con un'AI. `RILETTURA_RISERVATA=stesso-fornitore` la permette presso chi ha appena risposto: la accende solo Gian.
+- Chi rilegge riceve la domanda e la risposta, più i due turni prima solo se la domanda non si capisce da sola, e solo da ciò che ha ricevuto chi ha scritto (`inviati`).
+- Le proposte di ricordi si tolgono subito dopo la risposta. Se non resta altro non si rilegge: mai tornare al testo grezzo.
+- In una chat riservata al motore di ricerca va solo l'ultima domanda dell'utente, mai lo storico né parole scritte da un'AI.
+- Voti e disponibilità sono separati: risposta vuota, errore o attesa mettono in pausa il modello e non toccano il voto. Quota e pause stanno in `uso_modelli`, la qualità in `esiti_ia`. La latenza non si registra.
+- La migrazione 0007 si può eseguire prima di pubblicare. Senza, tutto funziona, ma le chat riaperte valgono come riservate.
+- Limiti: il testo che l'utente copia a mano da una chat riservata nella domanda non è riconoscibile. La calibrazione dei rilettori è simulata, non provata con AI vere.
