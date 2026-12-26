@@ -1,12 +1,17 @@
 name: Prova mappe
 on: { push: { branches: [prova/mappe] } }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   prova:
+    if: ${{ !contains(github.event.head_commit.message, '[esito]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: node prova-mappe.mjs
-      - uses: actions/upload-artifact@v4
-        with: { name: uscita, path: uscita, retention-days: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx --yes esbuild@0.25 prova/entrata.ts --bundle --format=iife --global-name=M --alias:@=./src --loader:.png=dataurl --outfile=prova/m.js
+      - run: node prova/prova.mjs
+        env: { CHROME: /usr/bin/google-chrome }
+      - run: git config user.name Claude && git config user.email noreply@anthropic.com && git add -A prova && git commit -qm "[esito]" && git push -q
