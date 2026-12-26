@@ -14,6 +14,7 @@ import type { Tavola as DatiTavola } from '@/vettori/nucleo';
 import { Avviso, Bottone, Testo } from './Base';
 import { Compila, PaginaLetta } from './Compila';
 import { Icona } from './Icona';
+import { Mappa } from './Mappa';
 import { Markdown } from './Markdown';
 import { Scultura } from './Scultura';
 import { Sfera } from './Sfera';
@@ -29,7 +30,7 @@ const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
 type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
-export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
+export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'mappa' ? <Mappa opera={p.opera} fresca={p.fresca} onChiedi={p.onChiedi} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
   const [attesa, setAttesa] = useState(''), [errore, setErrore] = useState('');

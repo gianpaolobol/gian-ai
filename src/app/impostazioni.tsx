@@ -7,6 +7,7 @@ import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama, leggiPermessi } from '@/lib/api';
 import type { Permesso } from '@/lib/consenso';
 import { svuotaImmagini } from '@/lib/immagini';
+import { svuotaMappe } from '@/mappe/memoria';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
 import { supabase } from '@/lib/supabase';
@@ -87,7 +88,7 @@ export default function Impostazioni() {
 
   const elimina = async () => {
     setAttesa('elimina'); setErrore('');
-    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); await supabase().auth.signOut({ scope: 'local' }); }
+    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' }); }
     catch (e) { setErrore(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
   };
   const collauda = async () => {
