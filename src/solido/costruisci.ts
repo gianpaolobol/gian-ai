@@ -1,5 +1,7 @@
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4 } from 'manifold-3d';
 import { LIBRERIA } from './libreria';
+import { solidoDa } from './importa';
+import { pieni, rilievo, type Risorse } from './rilievo';
 import { ErroreSolido, Intervallo, leggi, type Espressione, type Istruzione, type Valore } from './lingua';
 
 type Forma = { d: 2; v: CrossSection } | { d: 3; v: Manifold };
@@ -38,10 +40,11 @@ const FUNZIONI: Record<string, (...a: any[]) => Valore> = {
 const ORDINE: Record<string, string[]> = {
   cube: ['size', 'center'], sphere: ['r'], cylinder: ['h', 'r1', 'r2', 'center'], square: ['size', 'center'], circle: ['r'], polygon: ['points', 'paths'], polyhedron: ['points', 'faces'], text: ['text', 'size', 'font', 'halign', 'valign'],
   translate: ['v'], rotate: ['a', 'v'], scale: ['v'], mirror: ['v'], resize: ['newsize', 'auto'], multmatrix: ['m'], color: ['c'], offset: ['r'], linear_extrude: ['height', 'center', 'convexity', 'twist', 'slices', 'scale'], rotate_extrude: ['angle'], projection: ['cut'], children: ['i'],
+  immagine_contorno: ['larghezza'], immagine_rilievo: ['larghezza', 'base', 'rilievo', 'inverti'], immagine_profondita: ['larghezza', 'base', 'rilievo', 'sfondo'], disegno_allegato: ['larghezza'], modello_allegato: [],
 };
 
 let pronti: Istruzione[] | null = null;
-export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scritta, PASSI = 400_000): Manifold {
+export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scritta, PASSI = 400_000, risorse: Risorse = {}): Manifold {
   const { Manifold, CrossSection } = K;
   const fine = Date.now() + TEMPO; let passi = 0, fondo = 0;
   const conta = (riga: number) => { if (++passi > PASSI || (passi % 64 === 0 && Date.now() > fine)) throw new ErroreSolido('il modello è troppo complesso: semplificalo', riga); };
@@ -198,6 +201,18 @@ export function costruisci(sorgente: string, K: ManifoldToplevel, scritta?: Scri
         const b = v.bounds(), x = o.halign === 'center' ? -t.larghezza / 2 : o.halign === 'right' ? -t.larghezza : 0, y = o.valign === 'center' ? -(b.min[1] + b.max[1]) / 2 : o.valign === 'top' ? -b.max[1] : o.valign === 'bottom' ? -b.min[1] : 0;
         return due(v.translate([x, y]));
       }
+      case 'immagine_contorno': case 'disegno_allegato': {
+        const c = s.nome === 'disegno_allegato' ? risorse.disegno : risorse.contorno; if (!c) throw new ErroreSolido(s.nome === 'disegno_allegato' ? 'disegno_allegato: serve un DWG, DXF o SVG allegato con linee chiuse' : 'immagine_contorno: serve un’immagine allegata', riga);
+        // Un disegno senza larghezza resta nelle sue misure; una foto non ne ha, quindi prende 80 mm. Si ingrandisce prima di costruire: sotto il millimetro i dettagli si perdono.
+        const x = c.flat().map((q) => q[0]), y = c.flat().map((q) => q[1]), e = (v: number[]) => v.reduce(([a, b], w) => [Math.min(a, w), Math.max(b, w)], [Infinity, -Infinity]), [[x0, x1], [y0, y1]] = [e(x), e(y)];
+        const k = o.larghezza !== undefined ? positivo(o.larghezza, 'la larghezza') / (x1 - x0) : s.nome === 'disegno_allegato' ? 1 : 80 / (x1 - x0);
+        return due(new CrossSection(pieni(c).map((q) => q.map((w) => [(w[0] - (x0 + x1) / 2) * k, (w[1] - (y0 + y1) / 2) * k] as [number, number]))));
+      }
+      case 'immagine_rilievo': case 'immagine_profondita': {
+        const p = s.nome === 'immagine_profondita', a = p ? risorse.profondita : risorse.luce; if (!a) throw new ErroreSolido(`${s.nome}: serve un’immagine allegata`, riga);
+        return tre(rilievo(K, a, { larghezza: positivo(o.larghezza ?? 100, 'la larghezza'), base: positivo(o.base ?? (p ? 2 : 0.8), 'la base'), rilievo: positivo(o.rilievo ?? (p ? 25 : 2.4), 'il rilievo'), inverti: o.inverti === true, sfondo: o.sfondo !== false }));
+      }
+      case 'modello_allegato': { if (!risorse.modello) throw new ErroreSolido('modello_allegato: serve un STL o un 3MF allegato', riga); return tre(solidoDa(K, risorse.modello)); }
     }
 
     const NOTI = ['union', 'difference', 'intersection', 'hull', 'minkowski', 'translate', 'rotate', 'scale', 'mirror', 'resize', 'multmatrix', 'color', 'render', 'group', 'let', 'offset', 'linear_extrude', 'rotate_extrude', 'projection'];

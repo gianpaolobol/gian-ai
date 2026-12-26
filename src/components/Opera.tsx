@@ -1,14 +1,18 @@
 import { Asset } from 'expo-asset';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { consegna } from '@/lib/file';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
-import { nomeFile, type Opera as DatiOpera } from '@/lib/opere';
+import { ritrovaAllegato } from '@/lib/allegati';
+import { nomeFile, type Allegato, type Base, type Opera as DatiOpera } from '@/lib/opere';
 import { colori } from '@/lib/tema';
-import type { Solido } from '@/solido/esporta';
+import type { Maglia, Solido } from '@/solido/esporta';
+import type { Tavola as DatiTavola } from '@/vettori/nucleo';
 import { Avviso, Bottone, Testo } from './Base';
+import { Icona } from './Icona';
 import { Markdown } from './Markdown';
 import { Sfera } from './Sfera';
+import { Vista2D } from './Vista2D';
 import { Vista3D } from './Vista3D';
 
 const FONT = {
@@ -19,8 +23,8 @@ const FONT = {
 const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(FONT[k]).uri)).arrayBuffer();
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
-type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void };
-export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : <Carta {...p} />}</View>; }
+type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
+export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
   const [attesa, setAttesa] = useState(''), [errore, setErrore] = useState('');
@@ -56,14 +60,17 @@ function Carta({ opera: o }: Props) {
 }
 
 const mm = (x: number) => x.toFixed(x < 10 ? 1 : 0).replace('.', ',').replace(/,0$/, '');
-function Pezzo({ opera: o, onChiedi }: Props) {
+function Pezzo({ opera: o, onChiedi, base }: Props) {
+  const allegato = base?.allegato ?? null;
   const [pronto, setPronto] = useState<Solido | null>(null), { attesa, errore, setErrore, salva } = useSalva();
   useEffect(() => {
     let vivo = true;
     // Un respiro prima del calcolo, così la scheda si vede subito.
-    const t = setTimeout(() => import('@/solido/nucleo').then((n) => n.solido(o.corpo, () => carattere('grassetto'))).then((r) => vivo && setPronto(r)).catch((e) => vivo && setErrore(messaggio(e, 'Il modello non si costruisce.'))), 30);
+    const t = setTimeout(() => import('@/solido/nucleo').then((n) => n.solido(o.corpo, () => carattere('grassetto'), allegato)).then((r) => vivo && setPronto(r)).catch((e) => vivo && setErrore(messaggio(e, 'Il modello non si costruisce.'))), 30);
     return () => { vivo = false; clearTimeout(t); };
-  }, [o.corpo, setErrore]);
+    // L'allegato si riconosce dal suo id: l'oggetto cambia a ogni disegno della chat.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [o.corpo, allegato?.id, setErrore]);
   const m = pronto?.misure;
   return (
     <>
@@ -77,6 +84,59 @@ function Pezzo({ opera: o, onChiedi }: Props) {
         <Bottone testo="Scarica STL" variante="linea" attesa={attesa === 'stl'} onPress={() => salva('stl', async () => [nomeFile(o.titolo, 'stl'), (await import('@/solido/esporta')).stl(pronto.maglia), 'model/stl'])} />
       </View> : null}
     </>
+  );
+}
+
+/** Gli stessi quattro formati per ciò che Gian AI disegna e per un file aperto: allegare un DWG basta già per convertirlo. */
+function Formati({ tavola: t, nome }: { tavola: DatiTavola; nome: string }) {
+  const { attesa, errore, setErrore, salva } = useSalva(), [persi, setPersi] = useState(0);
+  const cad = (f: 'dwg' | 'dxf') => salva(f, async () => { const [{ cad: libreria }, { salva: scrivi }] = await Promise.all([import('@/vettori/nucleo'), import('@/vettori/cad')]), r = scrivi(await libreria(), t.disegno, f); setPersi(r.persi); setErrore(''); return [nomeFile(nome, f), r.byte, f === 'dwg' ? 'image/vnd.dwg' : 'image/vnd.dxf']; });
+  return (
+    <>
+      {errore ? <Avviso>{errore}</Avviso> : null}
+      {persi ? <Avviso>{`${persi === 1 ? 'Un elemento particolare non si è potuto' : `${persi} elementi particolari non si sono potuti`} salvare in questo formato. Prova l’altro.`}</Avviso> : null}
+      <View style={s.coppia}>
+        <View style={s.meta}><Bottone testo="DWG" etichetta="Scarica DWG" attesa={attesa === 'dwg'} onPress={() => cad('dwg')} /></View>
+        <View style={s.meta}><Bottone testo="DXF" etichetta="Scarica DXF" attesa={attesa === 'dxf'} onPress={() => cad('dxf')} /></View>
+      </View>
+      <View style={s.coppia}>
+        <View style={s.meta}><Bottone testo="PDF" etichetta="Scarica PDF" variante="linea" attesa={attesa === 'pdf'} onPress={() => salva('pdf', async () => { const [{ pdf }, c] = await Promise.all([import('@/vettori/resa'), carattere('normale')]); return [nomeFile(nome, 'pdf'), await pdf(t.segni, t.unita, nome, c), 'application/pdf']; })} /></View>
+        <View style={s.meta}><Bottone testo="SVG" etichetta="Scarica SVG" variante="linea" attesa={attesa === 'svg'} onPress={() => salva('svg', async () => [nomeFile(nome, 'svg'), new TextEncoder().encode((await import('@/vettori/resa')).svg(t.segni, t.unita, nome)), 'image/svg+xml'])} /></View>
+      </View>
+    </>
+  );
+}
+const attendi = (cosa: string) => <View role="status" aria-label={cosa} style={{ alignItems: 'center', padding: 24 }}><Sfera dimensione={44} fase="pensa" /></View>;
+function Tavola({ opera: o, onChiedi, base }: Props) {
+  const [t, setT] = useState<DatiTavola | null>(null), [errore, setErrore] = useState(''), chiave = `${base?.allegato.id}|${base?.prima.length}`;
+  useEffect(() => {
+    let vivo = true; const k = setTimeout(() => import('@/vettori/nucleo').then((n) => n.tavola(o.tipo as 'disegno', o.corpo, base ?? null)).then((r) => vivo && setT(r)).catch((e) => vivo && setErrore((e as { noto?: boolean }).noto ? (e as Error).message : messaggio(null, 'Il disegno non si costruisce.'))), 30);
+    return () => { vivo = false; clearTimeout(k); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [o.corpo, chiave]);
+  if (errore) return <><Avviso>{errore}</Avviso>{onChiedi ? <Bottone testo="Fallo correggere" variante="linea" onPress={() => onChiedi(`Il disegno «${o.titolo}» non è riuscito. ${errore} Correggi il disegno.`)} /> : null}</>;
+  if (!t) return attendi('Preparo il disegno');
+  return <><Vista2D segni={t.segni} nome={o.titolo} />{t.avvisi.map((a) => <Testo key={a} tipo="nota">{a}</Testo>)}<Formati tavola={t} nome={o.tipo === 'ritocco' && base ? base.allegato.nome.replace(/\.\w+$/, ' modificato') : o.titolo} /></>;
+}
+
+/** Il file allegato nel messaggio dell'utente: chiuso è una riga, aperto si guarda e si converte. */
+export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato: Allegato; aperto?: boolean }) {
+  const [aperto, setAperto] = useState(subito), [t, setT] = useState<DatiTavola | null>(null), [m, setM] = useState<Maglia | null>(null), [foto, setFoto] = useState(''), [errore, setErrore] = useState('');
+  useEffect(() => {
+    if (!aperto) return; let vivo = true, url = '';
+    (async () => {
+      const f = await ritrovaAllegato(a.id); if (!f) throw new Error('Questo file non è più su questo dispositivo.');
+      if (a.tipo === 'immagine') { url = URL.createObjectURL(new Blob([f.dati as BlobPart])); if (vivo) setFoto(url); }
+      else if (a.tipo === 'solido') { const r = (await import('@/solido/nucleo')).maglia(f.nome, f.dati); if (vivo) setM(r); }
+      else { const [n, c] = await Promise.all([import('@/vettori/nucleo'), import('@/vettori/cad')]), d = await n.apriDisegno(f.nome, f.dati); if (vivo) setT({ disegno: d, segni: c.segni(d), unita: c.unitaDi(d), avvisi: [] }); }
+    })().catch((e) => vivo && setErrore(messaggio(e, 'Il file non si apre.')));
+    return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
+  }, [aperto, a.id, a.tipo]);
+  return (
+    <View style={{ gap: 12 }}>
+      <Pressable role="button" aria-expanded={aperto} aria-label={`${aperto ? 'Chiudi' : 'Apri'} ${a.nome}`} onPress={() => setAperto(!aperto)} style={s.file}><Icona nome="allega" misura={18} colore={colori.azzurro} /><Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{a.nome}</Testo></Pressable>
+      {aperto ? errore ? <Avviso>{errore}</Avviso> : foto ? <Image source={{ uri: foto }} accessibilityLabel={a.nome} alt={a.nome} resizeMode="contain" style={{ width: '100%', height: 260, borderRadius: 12 }} /> : m ? <Vista3D maglia={m} nome={a.nome} /> : t ? <><Vista2D segni={t.segni} nome={a.nome} /><Formati tavola={t} nome={a.nome.replace(/\.\w+$/, '')} /></> : attendi('Apro il file') : null}
+    </View>
   );
 }
 
@@ -102,4 +162,7 @@ const s = StyleSheet.create({
   scheda: { gap: 14, borderWidth: 1, borderColor: colori.bordo, borderRadius: 18, padding: 16, backgroundColor: colori.superficie },
   chiusa: { maxHeight: 260, overflow: 'hidden' },
   tasti: { gap: 10 },
+  coppia: { flexDirection: 'row', gap: 10 },
+  meta: { flex: 1 },
+  file: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
 });

@@ -12,6 +12,7 @@
     "test:reale": "vitest run --config vitest.reale.mts fornitori",
     "test:esame": "vitest run --config vitest.reale.mts esame",
     "test:creazioni": "vitest run --config vitest.reale.mts creazioni",
+    "test:disegni": "vitest run --config vitest.reale.mts disegni",
     "test:sql": "bash scripts/prova-sql.sh",
     "test:e2e": "node tests/e2e/percorso.mjs",
     "test:stress": "node tests/e2e/stress.mjs"
@@ -52,10 +53,12 @@
     "react-native-worklets": "^0.13.3"
   },
   "devDependencies": {
+    "@node-projects/acad-ts": "^3.11.0",
     "@types/node": "^26.6.12",
     "@types/opentype.js": "^1.3.10",
     "@types/react": "~19.2",
     "manifold-3d": "^4.0.0",
+    "onnxruntime-web": "^1.31.1",
     "playwright-core": "^1.66.1",
     "typescript": "~5.9",
     "vitest": "^5.1.2"

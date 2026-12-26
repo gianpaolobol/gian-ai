@@ -1,7 +1,7 @@
 // Percorso completo in Chrome sulla build web: npm run test:e2e
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
@@ -202,6 +202,22 @@ try {
   await crea('Crea un pezzo sbagliato in 3D'); await p.getByText('«cubo» non esiste').waitFor(); await premi('Fallo correggere'); await p.getByText('10 × 10 × 10 mm').waitFor(); passo('un modello sbagliato si fa correggere con un tocco');
   await crea('Disegna un bosco'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Crea un documento Word').first().click(); await p.getByRole('img', { name: 'Bosco' }).waitFor(); assert.equal(stato.disegni.length, 1); passo('immagine creata una volta sola e ritrovata sul dispositivo');
+
+  // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
+  await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); const allega = async (f) => { const [s] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Allega un file' }).click()]); await s.setFiles(f); await p.getByRole('button', { name: 'Togli il file' }).waitFor(); };
+  await crea('Disegna la pianta di una casa'); await p.getByRole('img', { name: /^Disegno Casa di prova/ }).waitFor(); await p.waitForTimeout(400); await foto('24-pianta');
+  for (const f of ['DWG', 'DXF', 'PDF', 'SVG']) assert.equal(await scarica(`Scarica ${f}`), `Casa di prova.${f.toLowerCase()}`); assert.equal(readFileSync('dist/prove/Casa di prova.dwg').subarray(0, 6).toString(), 'AC1024'); assert.match(readFileSync('dist/prove/Casa di prova.svg', 'utf8'), /Soggiorno/);
+  passo('pianta da una descrizione, scaricata in DWG, DXF, PDF e SVG');
+  await premi('Nuova chat'); await allega('dist/prove/Casa di prova.dwg'); await foto('25-allegato'); await crea('Sposta la camera e fai le porte rosse'); await p.getByRole('img', { name: /^Disegno Porte rosse/ }).waitFor(); assert.match(stato.schede.at(-1), /AutoCAD 2010[\s\S]*Unità: m[\s\S]*PORTE ciano[\s\S]*"Camera"/);
+  await crea('Aggiungi un tavolo nel soggiorno'); await p.getByRole('img', { name: /^Disegno Tavolo/ }).waitFor(); assert.equal(await scarica('Scarica SVG'), 'Casa di prova modificato.svg'); const ritoccato = readFileSync('dist/prove/Casa di prova modificato.svg', 'utf8'); assert.match(ritoccato, /Studio/); assert.match(ritoccato, /data-layer="ARREDI"/); assert.doesNotMatch(ritoccato, />Camera</); assert.equal(await scarica('Scarica DWG'), 'Casa di prova modificato.dwg');
+  await p.getByRole('button', { name: 'Apri Casa di prova.dwg' }).click(); await p.getByRole('img', { name: /^Disegno Casa di prova\.dwg/ }).waitFor(); await p.waitForTimeout(300); await foto('26-ritocco'); assert.equal(await p.getByText('ALLEGATO').count(), 0);
+  await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Sposta la camera e fai le porte').first().click(); await p.getByRole('img', { name: /^Disegno Tavolo/ }).waitFor(); assert.equal(await p.getByText('Il disegno non si costruisce').count(), 0);
+  passo('DWG allegato, descritto all’AI, ritoccato due volte e ritrovato dopo la riapertura');
+  await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#c00'; g.beginPath(); g.arc(180, 200, 120, 0, 7); g.arc(180, 200, 60, 0, 7, true); g.fill(); g.fillStyle = '#024'; g.fillRect(360, 90, 160, 220); window.logo = c.toDataURL('image/png').split(',')[1]; }); writeFileSync('dist/prove/logo.png', Buffer.from(await p.evaluate(() => window.logo), 'base64'));
+  await premi('Nuova chat'); await allega('dist/prove/logo.png'); await crea('Vettorializza questo logo'); await p.getByRole('img', { name: /^Disegno Logo/ }).waitFor(); assert.match(stato.viste.at(-1)[0], /qwen|gemma/); assert.equal(stato.viste.at(-1)[1], 'data:image/jpeg;base64,'); await p.waitForTimeout(300); await foto('27-ricalco'); assert.equal((readFileSync(`dist/prove/${await scarica('Scarica SVG')}`, 'utf8').match(/data-layer="RICALCO/g) ?? []).length, 2);
+  await crea('Fammi un STL del logo in rilievo'); await p.getByText(/^60 × \d+ × 3 mm/).waitFor(); assert.equal(await scarica('Scarica STL'), 'Logo in rilievo.stl'); await p.waitForTimeout(300); await foto('28-solido-da-immagine');
+  await allega('dist/prove/Logo in rilievo.stl'); await crea('Cosa contiene?'); await p.getByText('Tre passi').waitFor(); assert.match(stato.schede.at(-1), /Modello 3D STL: 60 x/); await p.getByRole('button', { name: 'Apri Logo in rilievo.stl' }).click(); await p.getByRole('img', { name: /Anteprima di Logo in rilievo\.stl/ }).waitFor();
+  passo('immagine allegata: vettori con un layer per colore, STL stampabile; STL riaperto');
 
   // Memoria: ordine esplicito senza AI, poi la stessa memoria a due AI diverse, proposta approvata, gestione.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor();

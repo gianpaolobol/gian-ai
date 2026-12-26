@@ -53,7 +53,7 @@ export type Risposta = { testo: string; modello: string; fornitore: string; id: 
 export const etichetta = (r: Risposta, repo?: string | null) =>
   [r.modello, r.fornitore, r.web && 'Web', r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
 
-export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; /** Copia ridotta dell'immagine allegata, da far vedere all'AI. */ immagine?: string; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, ...resto } = o;
   const recenti = messaggi.slice(-40).map(({ ruolo, testo }) => ({ ruolo, testo }));
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.

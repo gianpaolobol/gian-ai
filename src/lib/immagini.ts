@@ -5,10 +5,10 @@ export type Immagine = { dati: string; tipo: string; autore: string };
 /** Le immagini restano solo su questo dispositivo: il server non le conserva. */
 const memoria = new Map<string, Immagine>();
 const MASSIMO = 60;
-const db = () => new Promise<IDBDatabase | null>((ok) => {
-  try { const r = indexedDB.open('gian-ai', 1); r.onupgradeneeded = () => r.result.createObjectStore('immagini'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); }
+export const db = () => new Promise<IDBDatabase | null>((ok) => {
+  try { const r = indexedDB.open('gian-ai', 2); r.onupgradeneeded = () => { for (const n of ['immagini', 'allegati']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }; r.onblocked = () => ok(null); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); }
 });
-const attendi = <T,>(r: IDBRequest<T>) => new Promise<T | null>((ok) => { r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+export const attendi = <T,>(r: IDBRequest<T>) => new Promise<T | null>((ok) => { r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
 
 /** Stessa descrizione, stesso numero: rifacendola esce la stessa immagine. */
 function seme(t: string): number { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0) % 2_147_483_647; }

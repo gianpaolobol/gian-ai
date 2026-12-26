@@ -1,7 +1,8 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
 import { ErroreApi, autentica, correggiUso, iniziaChat, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
-import { capacitaDi } from '@/server/capacita';
+import { leggiAllegato } from '@/lib/opere';
+import { allegatoDi, capacitaDi } from '@/server/capacita';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
 import { MODELLI } from '@/server/modelli';
@@ -20,15 +21,17 @@ function valida(v: any): Messaggio[] {
 
 export const POST = rotta(async (req) => {
   const utente = await autentica(req);
-  const corpo = await leggiJson(req, 1_000_000);
+  const corpo = await leggiJson(req, 2_000_000);
   const messaggi = valida(corpo?.messaggi);
   const fonti = typeof corpo.fonti === 'string' && corpo.fonti ? corpo.fonti.slice(0, MAX_FONTI) : undefined;
   if (fonti && !utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  const immagine = typeof corpo.immagine === 'string' ? corpo.immagine : undefined;
+  if (immagine && !(immagine.length < 1_400_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(immagine))) throw new ErroreApi(400, 'immagine', 'Questa immagine non si può inviare. Prova con una più piccola.');
   const conMemoria = corpo.memoria !== false;
   // In parallelo per non rallentare. Se la memoria non risponde la chat continua, ma l'app lo dice.
-  const domande = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo);
-  // Un modello 3D si scrive come codice, qualunque cosa rappresenti.
-  const tipo = capacitaDi(domande) === 'solido' ? { argomento: 'codice' as const, sicurezza: 1, delicato: false } : riconosci(domande);
+  const intere = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo), domande = intere.map((d) => leggiAllegato(d).testo), allegato = allegatoDi(intere);
+  // Un modello 3D o un disegno si scrive come codice, qualunque cosa rappresenti.
+  const creato = capacitaDi(intere, '', allegato?.tipo ?? null), tipo = creato === 'solido' || creato === 'disegno' || creato === 'ritocco' ? { argomento: 'codice' as const, sicurezza: 1, delicato: false } : riconosci(domande);
   // Rifare la risposta con un'altra AI è un giudizio dell'utente su quella di prima.
   const prima = corpo.rifai === true && typeof corpo.precedente === 'string' ? MODELLI.find((m) => corpo.precedente.startsWith(`${m.etichetta} · `))?.etichetta : undefined;
   const cambiata = prima && MODELLI.find((m) => m.id === corpo.modello)?.etichetta !== prima;
@@ -42,6 +45,7 @@ export const POST = rotta(async (req) => {
       consensoDati: utente.proprietario,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
+      immagine,
       ricordi: ricordi ?? undefined,
       esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1),
       impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti } : undefined,
@@ -52,7 +56,7 @@ export const POST = rotta(async (req) => {
     });
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
-    const daGiudicare = classifica && r.id && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = classifica && r.id && !allegato && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
     const giudizio = daGiudicare ? await contrassegna(segretoServer(), { ia: r.modello, argomento: tipo.argomento, domanda, risposta: r.testo }) : undefined;
     return Response.json({ ...r, memoriaPersa: conMemoria && !ricordi, giudizio });
