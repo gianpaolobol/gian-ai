@@ -17,7 +17,8 @@ export const CODICE = /^[A-Za-z0-9_-]{24,64}$/, FOTO = /^data:image\/(jpeg|png);
 export const CANDIDATO = { id: 'hf-officina', fornitore: 'huggingface', minuto: 2, giorno: 12 };
 
 const spazio = () => { const n = process.env.HF_SPAZIO_3D?.trim() ?? ''; return NOME.test(n) ? n : null; };
-export const sculturaAttiva = () => Boolean(spazio() && process.env.HF_TOKEN_3D);
+/** Tre condizioni insieme. Le chiavi da sole non bastano: finché il motore non è qualificato `MOTORE_3D` resta vuota e nessuna richiesta va a Hugging Face. */
+export const sculturaAttiva = () => Boolean(process.env.MOTORE_3D === 'acceso' && spazio() && process.env.HF_TOKEN_3D);
 const indirizzo = (n: string) => `https://${n.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.hf.space/gradio_api`;
 const testa = () => ({ authorization: `Bearer ${process.env.HF_TOKEN_3D}` });
 const enc = new TextEncoder(), b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

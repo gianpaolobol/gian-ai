@@ -1,4 +1,4 @@
-import { SI } from '../aiuti/consenso';
+import { TUTTI } from '../aiuti/consenso';
 /**
  * Esame delle AI: domande con risposta certa, uguali per tutte, e calibrazione del giudice con risposte giuste e sbagliate note.
  * Si avvia solo a mano da expo.dev (.eas/workflows/esame.yml). Usa circa 40 richieste gratuite per AI, non legge né scrive il database.
@@ -77,7 +77,7 @@ it('esame', async () => {
       for (let k = 0; k < 2; k++) {
         const t0 = Date.now();
         try {
-          const r = await rispondi([{ ruolo: 'user', testo: q }], libera, { proprietario: true, consenso: SI, env, soltanto: m.id, attesaMs: 40_000 });
+          const r = await rispondi([{ ruolo: 'user', testo: q }], libera, { proprietario: true, consenso: TUTTI, env, soltanto: m.id, attesaMs: 40_000 });
           const ok = typeof giusta === 'function' ? giusta(r.testo) : giusta.test(r.testo); ms += Date.now() - t0; fatte++;
           esiti.push(`${a}:${ok ? 1 : 0}`); if (!ok) errori.push(`  ✗ ${a} «${riga(q)}» → ${riga(r.testo)}`);
           break;

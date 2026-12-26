@@ -1,17 +1,18 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
-import { ErroreApi, autentica, correggiUso, iniziaChat, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { ErroreApi, autentica, correggiUso, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
-import { FOTO_DA_CHIEDERE, SCULTURA_SPENTA, comandoScultura, destinoFoto, domandeSullaFoto, senzaFoto } from '@/lib/scultura-comando';
+import { FOTO_DA_CHIEDERE, FOTO_VIETATA, SCULTURA_SPENTA, comandoScultura, destinoFoto, domandeSullaFoto, fotoVietata, senzaFoto } from '@/lib/scultura-comando';
 import { allegatoDi, capacitaDi, rispostaDiretta } from '@/server/capacita';
 import { rifiuto } from '@/server/controllo';
 import { attesta, chiusa, classe, provenienza, type Origine } from '@/server/provenienza';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
 import { MODELLI } from '@/server/modelli';
-import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE } from '@/lib/consenso';
-import { qualcunoPuo } from '@/server/destinatari';
+import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
+import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
+import { redigi } from '@/server/invio';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
 import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
@@ -45,16 +46,27 @@ export const POST = rotta(async (req) => {
   // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
   const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
   const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), originale = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
+  let lettori: string[] | undefined, inPiu = 0;
   if (sulla) {
     const adesso = sulla.domande.at(-1)!;
     if (comandoScultura(adesso, sulla.foto)) return locale(SCULTURA_SPENTA);
     // Il tasto: non si manda ancora la foto, solo la sua impronta. Torna il permesso, valido per quella e per poco.
-    if (typeof corpo.permetti === 'string' && /^[\w-]{43}$/.test(corpo.permetti)) return Response.json({ permesso: await firmaPermesso(segretoServer(), utente.id, sulla.foto.id, corpo.permetti, sulla.domande) });
-    const destino = destinoFoto(sulla.domande, await permessoValido(segretoServer(), utente.id, sulla.foto.id, ricevuta, sulla.domande, corpo.guarda));
+    if (typeof corpo.permetti === 'string' && /^[\w-]{43}$/.test(corpo.permetti)) {
+      if (fotoVietata(sulla.domande)) return locale(FOTO_VIETATA);
+      if (!lettoriFoto().length) throw new ErroreApi(503, 'foto', 'In questo momento nessuna AI può leggere la foto. Non è stata mandata.');
+      return Response.json({ permesso: await firmaPermesso(segretoServer(), utente.id, sulla.foto.id, corpo.permetti, sulla.domande, lettoriFoto()) });
+    }
+    const valido = await permessoValido(segretoServer(), utente.id, sulla.foto.id, ricevuta, sulla.domande, corpo.guarda); lettori = valido?.lettori;
+    // Il permesso generale si legge solo se può servire: è una richiesta in più.
+    let sempre = false; if (immagine && !valido && destinoFoto(sulla.domande, 0, true) === 'libera') { inPiu = 1; sempre = (await leggiConsenso(utente.id).catch(() => NESSUNO)).includes('foto'); }
+    let destino = destinoFoto(sulla.domande, valido?.n ?? 0, sempre);
+    // L'app credeva di poterla mandare, ma il permesso è scaduto: si chiede di nuovo, non si risponde alla cieca.
+    if (immagine && corpo.guarda && destino === 'senza') destino = 'chiedi';
     if (destino !== 'libera') {
       // Rilievi, litofanie e ricalchi li fa il dispositivo: non servono AI e non valgono come permesso.
       const diretta = corpo.vocale === true ? null : rispostaDiretta(messaggi.at(-1)!.testo, sulla.foto);
       if (diretta) return locale(diretta);
+      if (destino === 'vietata' && (immagine || sulla.domande.length < 2 || fotoVietata([adesso]))) return locale(FOTO_VIETATA);
       if (destino === 'chiedi') return locale(FOTO_DA_CHIEDERE, { chiediFoto: true });
       immagine = undefined; messaggi = senzaFoto(messaggi, sulla.foto);
     }
@@ -75,7 +87,7 @@ export const POST = rotta(async (req) => {
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
     if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso })) {
       await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
-      return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: true }, []);
+      return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []);
     }
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
@@ -83,10 +95,11 @@ export const POST = rotta(async (req) => {
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       immagine,
+      lettori,
       ricordi: ricordi ?? undefined,
       // Per scrivere geometria lo spazio serve tutto al formato.
       abilita,
-      esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1),
+      esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1) - inPiu,
       impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true } : undefined,
       riservata: chiusa(prima),
       vocale: corpo.vocale === true,
@@ -94,11 +107,14 @@ export const POST = rotta(async (req) => {
       soloSeChiesta: prima.has('a') || prima.has('f') || prima.has('?'),
       ricerca: corpo.web === true && !prima.has('g') && !allegato ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
+    if (r.chiediWeb) { await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null); return locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []); }
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
     const adesso = new Set<Origine>([...(r.memoria ? ['m'] : []), ...(r.abilita ? ['a'] : []), ...(allegato || immagine ? ['f'] : []), ...(fonti ? ['g'] : [])] as Origine[]);
     const provata = classe(adesso, prima, r.web), libera = provata === 'ordinario' || provata === 'pubblico';
     const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && classifica && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+      // Il giudice vedrebbe un testo diverso da quello mandato a chi ha risposto: si rinuncia.
+      && redigi(domanda) === domanda && redigi(r.testo) === r.testo
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
     const { esiti: letti, ...consegna } = r;
     // Se è già stata riletta prima di consegnarla, dopo resta solo da registrare il voto.

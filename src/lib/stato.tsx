@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { leggiAccount, type Account } from './api';
+import { cambiaPermessi, leggiAccount, type Account } from './api';
+import type { Permesso } from './consenso';
 import { configurato, supabase } from './supabase';
 
 export type Preferenze = { benvenuto: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
@@ -15,6 +16,8 @@ type Stato = {
   preferenze: Preferenze;
   imposta: (p: Partial<Preferenze>) => void;
   account: Account | null;
+  /** Dà o toglie permessi sul server; qui cambia solo ciò che il server ha confermato. */
+  permetti: (concedi: Permesso[], togli?: Permesso[]) => Promise<void>;
 };
 const Contesto = createContext<Stato | null>(null);
 
@@ -69,7 +72,14 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account }), [pronto, sessione, preferenze, imposta, account]);
+  const permetti = useCallback(async (concedi: Permesso[], togli: Permesso[] = []) => {
+    const permessi = await cambiaPermessi({ concedi, togli });
+    setAccount((a) => a && { ...a, permessi });
+    // Con Gemini cambia anche l'elenco delle AI da scegliere.
+    if ([...concedi, ...togli].includes('gemini')) leggiAccount().then(setAccount).catch(() => {});
+  }, []);
+
+  const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account, permetti }), [pronto, sessione, preferenze, imposta, account, permetti]);
   return <Contesto.Provider value={valore}>{children}</Contesto.Provider>;
 }
 

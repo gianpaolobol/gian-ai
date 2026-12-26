@@ -1,3 +1,5 @@
-import { DESTINATARI, VERSIONE } from '@/lib/consenso';
-/** Ciò che il database restituisce a chi ha premuto il tasto. */
-export const SI = { destinatari: [...DESTINATARI] as string[], addestra: ['gemini'], versione: VERSIONE };
+import { PERMESSI, VERSIONE } from '@/lib/consenso';
+/** Tutti i permessi, come li riceve l'orchestratore. */
+export const TUTTI: readonly string[] = [...PERMESSI];
+/** La stessa cosa come la restituisce il database. */
+export const SI = { permessi: [...PERMESSI] as string[], versione: VERSIONE };

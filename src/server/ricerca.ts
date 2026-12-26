@@ -68,7 +68,8 @@ const CHIAVE = (k: string) => /^(x-(amz|goog)-.*|.*(token|secret|signature|passw
 /** Una sequenza lunga e casuale nel percorso o dopo il cancelletto: di solito è un indirizzo segreto di condivisione. */
 const CASUALE = (s: string) => /[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(s) || s.split(/[^A-Za-z0-9]/).some((p) => p.length >= 20 && /\d/.test(p) && /[a-z]/i.test(p));
 const nascosto = (u: URL) => Boolean(u.username || u.password) || [...u.searchParams.keys()].some(CHIAVE) || (!/^(www\.)?(github|gitlab)\.com$/.test(u.hostname) && CASUALE(u.pathname)) || CASUALE(u.hash.slice(1)) || CASUALE(u.search.slice(1));
-const LINK = /https?:\/\/[^\s<>"'«»]+/gi, apri = (g: string) => { try { return new URL(g.replace(/[).,;:!?»”’'\]]+$/, '')); } catch { return null; } };
+/** Anche senza «https://» davanti, come si copia da certe app. */
+const LINK = /(?:https?:\/\/|\b(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,20}\/)[^\s<>"'«»]+/gi, apri = (g: string) => { try { return new URL((/^https?:/i.test(g) ? g : `https://${g}`).replace(/[).,;:!?»”’'\]]+$/, '')); } catch { return null; } };
 /**
  * Un link che contiene una chiave, una firma o un codice casuale apre qualcosa di privato: non si manda a nessuno.
  * Nel dubbio si trattiene. Non può riconoscerli tutti: un indirizzo privato fatto di parole normali sembra pubblico.

@@ -1,5 +1,5 @@
 import type { AbilitaScelta, Voce } from './abilita';
-import { NESSUNO, VERSIONE, type Consenso } from '@/lib/consenso';
+import { NESSUNO, PERMESSI, VERSIONE, type Consenso } from '@/lib/consenso';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -40,11 +40,10 @@ export async function autentica(req: Request): Promise<Utente> {
 }
 
 /** Legge con l'accesso dell'utente: è il database a garantire che veda solo i propri. `null` = memoria non raggiunta. */
-/** `per` = solo se l'utente ha detto sì a quel destinatario: lo controlla il database, nella stessa richiesta. */
-export async function leggiRicordi(req: Request, per?: string): Promise<Ricordo[] | null> {
+export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
   const { url, pubblica } = config();
   try {
-    const r = await fetch(per ? `${url}/rest/v1/rpc/ricordi_per?p_destinatario=${encodeURIComponent(per)}` : `${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
+    const r = await fetch(`${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
       headers: { apikey: pubblica, authorization: req.headers.get('authorization') ?? '' },
       signal: AbortSignal.timeout(5_000),
     });
@@ -102,16 +101,13 @@ export async function iniziaChat(utente: string, secondi: number, argomento: Arg
   accetta(v?.esito ?? '');
   return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
 }
-/** Un sì dato a un testo diverso da quello di oggi non vale. */
+/** Un sì dato a un testo diverso da quello di oggi non vale: per nessuno, Gemini compreso. */
 function capisciConsenso(v: any): Consenso {
-  const testi = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []);
-  return { destinatari: v?.versione === VERSIONE ? testi(v.destinatari) : [], addestra: testi(v?.addestra) };
+  return v?.versione === VERSIONE && Array.isArray(v.permessi) ? PERMESSI.filter((x) => v.permessi.includes(x)) : NESSUNO;
 }
 export const leggiConsenso = async (utente: string) => capisciConsenso(await rpc('leggi_consenso', { p_utente: utente }));
-export async function salvaConsenso(utente: string, destinatari: string[], versione: number): Promise<void> {
-  const r = await comeServer('/rest/v1/consensi?on_conflict=utente', { method: 'POST', body: JSON.stringify({ utente, destinatari, versione, dato_il: new Date().toISOString() }) }, { prefer: 'resolution=merge-duplicates' });
-  if (!r.ok) throw new ErroreApi(502, 'consenso', 'Scelta non salvata. Riprova.');
-}
+/** Aggiunge e toglie nella stessa transazione: due tasti premuti insieme non si annullano a vicenda. Restituisce ciò che vale adesso. */
+export const cambiaConsenso = async (utente: string, concedi: string[], togli: string[]) => capisciConsenso(await rpc('cambia_consenso', { p_utente: utente, p_concedi: concedi, p_togli: togli, p_versione: VERSIONE }));
 export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
 export const prossimaAbilita = (utente: string, elenco: { id: string; manifesto: string }[], forza: string | null) =>
   rpc<{ id?: string; vista: string; voci: number; restano: number }>('prossima_abilita', { p_utente: utente, p_elenco: elenco, p_forza: forza });

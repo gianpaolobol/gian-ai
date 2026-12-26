@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', HF_TOKEN_3D: 'chiave-hf-prova', HF_SPAZIO_3D: 'prova/officina-3d', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', CLOUDFLARE_TOKEN: 'chiave-cloudflare-prova', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily", "cloudflare"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf-prova', HF_SPAZIO_3D: 'prova/officina-3d', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', CLOUDFLARE_TOKEN: 'chiave-cloudflare-prova', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily", "cloudflare"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -15,7 +15,7 @@ if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'expor
 for (const f of readdirSync('dist/client', { recursive: true, withFileTypes: true })) {
   if (!f.isFile() || !/\.(js|html|json|map)$/.test(f.name)) continue;
   const t = readFileSync(path.join(f.parentPath, f.name), 'utf8');
-  for (const s of [...Object.values(segreti), 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com', 'api.tavily.com', 'api.cloudflare.com', 'hf.space', 'huggingface.co']) assert(!t.includes(s), `${s} in ${f.name}`);
+  for (const s of [...Object.values(segreti).filter((v) => v !== 'acceso'), 'MOTORE_3D', 'GROQ_API_KEY', 'SUPABASE_SECRET_KEY', 'api.groq.com', 'api.tavily.com', 'api.cloudflare.com', 'hf.space', 'huggingface.co']) assert(!t.includes(s), `${s} in ${f.name}`);
 }
 
 mkdirSync('dist/prove', { recursive: true });
@@ -128,7 +128,11 @@ try {
   // Dettatura: il microfono avvia e ferma, il testo resta nella casella; la freccia ferma e invia.
   const detta = p.getByRole('button', { name: 'Registra la voce' }), freccia = p.getByRole('button', { name: 'Invia', exact: true });
   const ascolta = p.getByLabel('Ti ascolto', { exact: true });
-  await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1600); await foto('9b-dettatura');
+  // La prima volta si chiede il permesso: fino al tasto niente microfono e niente trascrizione.
+  await premi('Nuova chat'); assert(await freccia.isDisabled()); await detta.click(); await p.getByText('il microfono resta spento').waitFor(); await p.waitForTimeout(300); await foto('9a-permesso-voce'); assert.equal(await ascolta.count(), 0);
+  await premi('No'); await p.getByText('il microfono resta spento').waitFor({ state: 'detached' }); assert.deepEqual(stato.consenso.permessi, ['gemini']);
+  await detta.click(); await premi('Va bene, trascrivi'); await p.getByText('Tocca il microfono e parla').waitFor(); assert.deepEqual(stato.consenso.permessi, ['gemini', 'voce']);
+  await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1600); await foto('9b-dettatura');
   await premi('Ferma la registrazione'); await p.waitForFunction(() => document.querySelector('[aria-label=Messaggio]')?.value.startsWith('Che tempo fa')); await foto('9c-dettato');
   assert.equal(stato.trascrizioni[0].model, 'whisper-large-v3'); assert.equal(stato.trascrizioni[0].language, 'it'); assert.match(stato.trascrizioni[0].prompt, /Gian AI/);
   await detta.waitFor(); await p.getByLabel('Messaggio').fill('Dimmi:'); await detta.click(); await ascolta.waitFor(); await p.waitForTimeout(1200); await freccia.click();
@@ -173,7 +177,7 @@ try {
   const quante = stato.conversazioni.length;
   { const ai = stato.chiamate.length; await p.getByLabel('Messaggio').fill('A che punto è la repo Penna Viva?'); await p.getByRole('button', { name: 'Invia' }).click();
     // Primo contenuto riservato: nessuna AI finché la persona non preme il tasto, poi non si chiede più.
-    await p.getByRole('button', { name: 'Va bene, continua' }).waitFor(); await p.waitForTimeout(300); await foto('14b2-permesso'); assert.equal(stato.chiamate.length, ai, 'nessuna AI prima del permesso'); assert.deepEqual(stato.consenso.destinatari, []);
+    await p.getByRole('button', { name: 'Va bene, continua' }).waitFor(); await p.waitForTimeout(300); await foto('14b2-permesso'); assert.equal(stato.chiamate.length, ai, 'nessuna AI prima del permesso'); assert.deepEqual(stato.consenso.permessi, ['gemini', 'voce']);
     await p.getByRole('button', { name: 'Va bene, continua' }).click(); }
   await p.getByText('GitHub: penna-viva').waitFor(); await p.getByText('è in beta').waitFor(); await p.getByRole('button', { name: 'GitHub: penna-viva. Cambia' }).waitFor(); await foto('14c-github-risposta');
   await p.getByLabel('Messaggio').fill('Modifica STATO.md: la fase ora è pubblicata'); await p.getByRole('button', { name: 'Invia' }).click();
@@ -203,6 +207,7 @@ try {
 
   // Ricerca sul web: Groq con fonti vere, poi Tavily quando Groq è esaurito.
   stato.pause = {}; await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').fill('Che film ci sono stasera in TV?'); await premi('Invia');
+  if (stato.ricordi.length) { await p.getByRole('button', { name: 'Va bene, cerca' }).waitFor(); await p.waitForTimeout(300); await foto('15a0-permesso-web'); assert.equal(stato.ricerche.length, 0, 'nessuna ricerca prima del permesso'); await premi('Va bene, cerca'); }
   await p.getByText('GPT-OSS 120B · Groq · Web').waitFor(); await p.getByRole('link', { name: 'guidatv.example.it' }).waitFor(); assert.equal(await p.getByText('【').count(), 0); assert.equal(await p.getByText('*').count(), 0); await p.waitForTimeout(400); await foto('15a-web');
   await p.getByRole('button', { name: 'Ascolta la risposta' }).click(); assert.doesNotMatch((await p.evaluate(() => window.letti)).at(-1), /Fonti|guidatv/); await premi('Ferma la lettura');
   stato.groqWebEsaurito = true; await p.getByLabel('Messaggio').fill('Che tempo fa domani a Modena?'); await premi('Invia'); await p.getByText('massima 9 gradi').waitFor(); await p.getByRole('link', { name: 'meteo.example.it' }).waitFor();
@@ -217,7 +222,7 @@ try {
   await crea('Crea un modello 3D di una targhetta'); await p.getByText('60 × 20 × 4 mm').waitFor(); assert.equal(await scarica('Scarica 3MF'), 'Targhetta.3mf'); assert.equal(await scarica('Scarica STL'), 'Targhetta.stl'); await p.waitForTimeout(400); await foto('22-solido');
   passo('documento Word e PDF, foglio Excel, modello 3D in 3MF e STL scaricati');
   await crea('Crea un pezzo sbagliato in 3D'); await p.getByText('«cubo» non esiste').waitFor(); await premi('Fallo correggere'); await p.getByText('10 × 10 × 10 mm').waitFor(); passo('un modello sbagliato si fa correggere con un tocco');
-  await crea('Disegna un bosco'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
+  await crea('Disegna un bosco'); await p.getByRole('button', { name: 'Va bene, disegna' }).waitFor(); await p.waitForTimeout(300); await foto('22b-permesso-immagini'); assert.equal(stato.disegni.length, 0); await premi('Va bene, disegna'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Crea un documento Word').first().click(); await p.getByRole('img', { name: 'Bosco' }).waitFor(); assert.equal(stato.disegni.length, 1); passo('immagine creata una volta sola e ritrovata sul dispositivo');
 
   // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
@@ -232,7 +237,7 @@ try {
   passo('DWG allegato, descritto all’AI, ritoccato due volte e ritrovato dopo la riapertura');
   await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#c00'; g.beginPath(); g.arc(180, 200, 120, 0, 7); g.arc(180, 200, 60, 0, 7, true); g.fill(); g.fillStyle = '#024'; g.fillRect(360, 90, 160, 220); window.logo = c.toDataURL('image/png').split(',')[1]; }); writeFileSync('dist/prove/logo.png', Buffer.from(await p.evaluate(() => window.logo), 'base64'));
   await premi('Nuova chat'); await allega('dist/prove/logo.png'); const primaDelRicalco = stato.schede.length; await crea('Vettorializza a 2 colori questo logo'); await p.getByRole('img', { name: /^Disegno logo/ }).waitFor(); assert.equal(stato.schede.length, primaDelRicalco); await p.waitForTimeout(300); await foto('27-ricalco'); assert.equal((readFileSync(`dist/prove/${await scarica('Scarica SVG')}`, 'utf8').match(/data-layer="RICALCO/g) ?? []).length, 2);
-  await crea('Cosa vedi?'); await p.getByText('Tre passi').waitFor(); assert.match(stato.viste.at(-1)[0], /qwen|gemma/); assert.equal(stato.viste.at(-1)[1], 'data:image/jpeg;base64,');
+  await crea('Cosa vedi?'); await premi('Fai leggere la foto a un’AI'); await p.getByText('Tre passi').waitFor(); assert.match(stato.viste.at(-1)[0], /qwen|gemma/); assert.equal(stato.viste.at(-1)[1], 'data:image/jpeg;base64,');
   await crea('Fammi un STL del logo in rilievo largo 6 cm'); await p.getByText(/^6\d × \d+ × 5 mm/).waitFor(); assert.equal(await scarica('Scarica STL'), 'logo.stl'); await p.waitForTimeout(300); await foto('28-solido-da-immagine');
   await allega('dist/prove/logo.stl'); await crea('Cosa contiene?'); await p.getByText('Tre passi').nth(1).waitFor(); assert.match(stato.schede.at(-1), /Modello 3D STL: 6\d(\.\d+)? x/); await p.getByRole('button', { name: 'Apri logo.stl' }).click(); await p.getByRole('img', { name: /Anteprima di logo\.stl/ }).waitFor();
   passo('immagine allegata: vettori con un layer per colore, STL stampabile; STL riaperto');
@@ -241,7 +246,9 @@ try {
   await premi('Nuova chat'); await allega('dist/prove/logo.png'); { const ai = stato.chiamate.length, viste = stato.viste.length;
     await crea('Questa foto è privata. Che cos’è?'); await p.getByText('Non ho mandato la foto a nessuno.').waitFor(); await p.waitForTimeout(300); await foto('32-foto-in-dubbio'); assert.deepEqual([stato.chiamate.length, stato.viste.length], [ai, viste], 'nessuna AI prima del tasto');
     await premi('Fai leggere la foto a un’AI'); await p.getByText('Tre passi').waitFor(); assert.equal(await p.getByRole('button', { name: 'Va bene, continua' }).count(), 0); assert.equal(stato.viste.length, viste + 1); assert.equal(await p.getByText('Non ho mandato la foto a nessuno.').count(), 0); }
-  passo('foto in dubbio: nessun invio finché non si preme il tasto');
+  await premi('Nuova chat'); await allega('dist/prove/logo.png'); { const ai = stato.chiamate.length, viste = stato.viste.length;
+    await crea('Che cos’è? Non mandare questa foto a nessuno.'); await p.getByText('resta sul tuo dispositivo').waitFor(); await p.waitForTimeout(300); await foto('32b-foto-vietata'); assert.equal(await p.getByRole('button', { name: 'Fai leggere la foto a un’AI' }).count(), 0); assert.deepEqual([stato.chiamate.length, stato.viste.length], [ai, viste]); }
+  passo('foto: nessun invio finché non si preme il tasto, e mai se c’è scritto di non mandarla');
 
   // Oggetto 3D intero da una foto: parte solo con un tocco, continua ad app chiusa, si ritrova sul dispositivo.
   await premi('Nuova chat'); await allega('dist/prove/logo.png'); const aiPrimaDellaFoto = stato.chiamate.length; await crea('Fai il modello 3D di questa foto, alto 6 cm'); await p.getByRole('button', { name: 'Crea il modello' }).waitFor(); await p.waitForTimeout(400); await foto('33-foto-in-3d');
@@ -255,7 +262,7 @@ try {
   stato.hf.conto = { isPro: true, canPay: true }; const inviate = stato.hf.foto.length; await premi('Rifai con un’altra variante'); await p.getByText('non ho inviato nulla').waitFor(); assert.equal(stato.hf.foto.length, inviate); stato.hf.conto = { isPro: false, canPay: false }; stato.pause = {};
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Fai il modello 3D di questa').first().click(); await p.getByRole('img', { name: /^Anteprima di logo/ }).waitFor();
   // Motore spento, o account che non si riesce a leggere: la foto non va a nessuna AI, nemmeno chiedendo altro dopo.
-  for (const [rispondi, frase] of [[(r) => r.fulfill({ json: { proprietario: true, scultura: false, github: false, vocePersonale: false, modelli: [] } }), 'ora non è disponibile'], [(r) => r.fulfill({ status: 503, json: { errore: 'x' } }), 'Non riesco a controllare']]) {
+  for (const [rispondi, frase] of [[(r) => r.fulfill({ json: { permessi: [], proprietario: true, scultura: false, github: false, vocePersonale: false, modelli: [] } }), 'ora non è disponibile'], [(r) => r.fulfill({ status: 503, json: { errore: 'x' } }), 'Non riesco a controllare']]) {
     await p.route('**/api/account', rispondi); await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); await allega('dist/prove/logo.png');
     const ai = stato.chiamate.length, viste = stato.viste.length, hf = stato.hf.foto.length; await crea('Fai il modello 3D di questa foto'); await p.getByText(frase).waitFor(); await p.waitForTimeout(500);
     assert.deepEqual([stato.chiamate.length, stato.viste.length, stato.hf.foto.length], [ai, viste, hf], 'nessun invio'); assert.equal(await p.getByRole('button', { name: 'Rifai con un’altra AI' }).count(), 0); await foto('35b-motore-spento'); await p.unroute('**/api/account');
@@ -295,6 +302,9 @@ try {
     const c = stato.richiesteAi.at(-1); modelli.push(c.model); assert.match(c.messages[0].content, /via Emilia/); assert.match(c.messages[0].content, /senza elenchi/);
   }
   assert.notEqual(modelli[0], modelli[1]);
+  // Con i ricordi accesi una domanda da cercare chiede prima il suo permesso.
+  if (!stato.consenso.permessi.includes('web')) { const cercate = stato.ricerche.length, ai = stato.chiamate.length; await premi('Nuova chat'); await scrivi('Che film ci sono stasera in TV?'); await p.getByRole('button', { name: 'Va bene, cerca' }).waitFor(); await p.waitForTimeout(300); await foto('17b-permesso-web'); assert.deepEqual([stato.ricerche.length, stato.chiamate.length], [cercate, ai], 'nessun invio prima del permesso');
+    await premi('Va bene, cerca'); await p.getByRole('link', { name: 'guidatv.example.it' }).last().waitFor(); assert(stato.ricerche.length > cercate); assert.doesNotMatch(JSON.stringify(stato.ricerche.at(-1)), /via Emilia/); }
   passo('proposta approvata e stessa memoria consegnata ad AI diverse');
 
   await p.getByLabel('Apri cronologia').click(); await p.getByRole('button', { name: 'Memoria', exact: true }).click(); await p.getByRole('button', { name: /^Modifica: Da gennaio/ }).waitFor(); await p.waitForTimeout(400); await foto('18-memoria');
@@ -315,8 +325,14 @@ try {
   await p.goto(`${URL_APP}/memoria`); await p.getByText('La memoria è spenta').waitFor(); await p.getByRole('button', { name: 'Accendi la memoria' }).click();
   await p.getByRole('button', { name: 'Cancella tutto' }).click(); await p.getByRole('button', { name: 'Cancella definitivamente' }).click(); await p.getByText('Memoria cancellata.').waitFor(); assert.equal(stato.ricordi.length, 0);
   passo('memoria vista, aggiunta, corretta, copiata, spenta e cancellata');
-  await p.goto(`${URL_APP}/impostazioni`); { const i = p.getByRole('switch', { name: 'Dati riservati alle AI' }); await i.waitFor(); assert.equal(await i.isChecked(), true); await i.click(); for (let k = 0; k < 30 && stato.consenso.destinatari.length; k++) await p.waitForTimeout(100); assert.deepEqual(stato.consenso.destinatari, []); assert.deepEqual(stato.consenso.addestra, ['gemini']); await foto('19b-permesso-tolto'); }
-  passo('permesso per i dati riservati tolto dalle impostazioni');
+  await p.goto(`${URL_APP}/impostazioni`); { const levetta = (n) => p.getByRole('switch', { name: n, exact: true }), fino = async (f) => { for (let k = 0; k < 40 && !f(); k++) await p.waitForTimeout(100); assert(f(), JSON.stringify(stato.consenso)); };
+    await levetta('Dati riservati a Groq').waitFor(); await levetta('Dati riservati a Groq').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('19c-permessi');
+    for (const [n, id] of [['Dati riservati a Groq', 'groq'], ['Trascrivi la mia voce', 'voce'], ['Gemini per le chat normali', 'gemini']]) { assert.equal(await levetta(n).isChecked(), true, n); await levetta(n).click(); await fino(() => !stato.consenso.permessi.includes(id)); }
+    assert(stato.consenso.permessi.includes('cloudflare') && stato.consenso.permessi.includes('web')); assert.equal(await levetta('Leggi le foto senza chiedere').isChecked(), false);
+    // Se il server non conferma, l'interruttore torna dov'era e lo dice.
+    await p.route('**/api/consenso', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 503, json: { errore: 'x' } }) : r.continue())); await levetta('Dati riservati a Cloudflare').click(); await p.getByText('Permesso NON tolto').waitFor(); assert.equal(await levetta('Dati riservati a Cloudflare').isChecked(), true); await p.unroute('**/api/consenso');
+    await p.goto(`${URL_APP}/voce`); await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByRole('button', { name: 'Va bene, trascrivi' }).waitFor(); await p.waitForTimeout(300); await foto('19d-voce-senza-permesso'); }
+  passo('permessi tolti uno per uno dalle impostazioni: valgono subito, e un errore non si nasconde');
 
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();

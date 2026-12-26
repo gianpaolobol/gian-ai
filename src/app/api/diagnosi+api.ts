@@ -1,9 +1,11 @@
-import { ErroreApi, autentica, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
+import { ErroreApi, autentica, leggiConsenso, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, type Modello } from '@/server/modelli';
 import { Esaurito, rispondi } from '@/server/orchestratore';
 
 async function soloProprietario(req: Request) {
-  if (!(await autentica(req)).proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  const utente = await autentica(req);
+  if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  return utente;
 }
 
 function stato(m: Modello) {
@@ -20,7 +22,7 @@ export const GET = rotta(async (req) => {
 
 /** Una domanda vera a un solo modello, attraverso la stessa barriera dei costi della chat. */
 export const POST = rotta(async (req) => {
-  await soloProprietario(req);
+  const utente = await soloProprietario(req);
   const id = (await leggiJson(req, 1_000))?.modello;
   const m = MODELLI.find((x) => x.id === id);
   if (!m) throw new ErroreApi(400, 'formato', 'Modello sconosciuto.');
@@ -28,7 +30,7 @@ export const POST = rotta(async (req) => {
   if (!s.attivo) return Response.json(s);
   const inizio = Date.now();
   try {
-    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consenso: { destinatari: [], addestra: ['gemini'] }, soltanto: m.id });
+    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consenso: await leggiConsenso(utente.id), soltanto: m.id });
     return Response.json({ ...s, esito: 'funziona', ms: Date.now() - inizio });
   } catch (e) {
     if (!(e instanceof Esaurito)) throw e;

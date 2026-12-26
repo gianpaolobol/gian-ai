@@ -4,6 +4,7 @@ import { autentica, leggiConsenso, leggiJson, prenotaGiudizio, quote, registraEs
 import { rilevaCosto } from '@/server/costi';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, type NomeFornitore } from '@/server/modelli';
 import { puoRileggere } from '@/server/destinatari';
+import { corpoSicuro } from '@/server/invio';
 
 /** Richieste al giorno del giudice per valutare: il resto serve alle chat. */
 const GIUDIZI_AL_GIORNO = 30;
@@ -36,7 +37,7 @@ export const POST = rotta(async (req) => {
     r = await fetch(`${baseDi(m.fornitore, process.env)}/chat/completions`, {
       method: 'POST', signal: AbortSignal.timeout(30_000),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env[FORNITORI[m.fornitore].chiave]}` },
-      body: JSON.stringify({ model: m.modello, messages: domandaAlGiudice(c.domanda, c.risposta), temperature: 0, [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...m.parametri }),
+      body: corpoSicuro({ model: m.modello, messages: domandaAlGiudice(c.domanda, c.risposta), temperature: 0, [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...m.parametri }),
     });
     corpo = await r.json().catch(() => null);
   } catch { console.warn(`[giudice] ${m.id}: nessuna risposta`); return niente(); }

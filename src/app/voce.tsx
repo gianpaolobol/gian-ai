@@ -5,10 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Sfera, type FaseSfera } from '@/components/Sfera';
-import { SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, type Messaggio } from '@/lib/api';
+import { ErroreRete, SEGNO_MEMORIA, chiedi, consultaGithub, etichetta, type Messaggio } from '@/lib/api';
 import { altezza, creaAscolto } from '@/lib/ascolto';
 import { parla, sblocca, scarta, trascrivi, zitto } from '@/lib/audio';
 import { useMicrofono } from '@/lib/microfono';
+import { VOCE_DA_CHIEDERE } from '@/lib/consenso';
 import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
 import { aggiungiRicordi, comandoRicorda } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
@@ -25,7 +26,9 @@ const MASSIMO_MS = 180_000;
 export default function Voce() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const { preferenze, account } = useStato();
+  const { preferenze, account, permetti } = useStato();
+  const [chiede, setChiede] = useState(false);
+  const consenti = async () => { setErrore(''); try { await permetti(['voce']); setChiede(false); } catch { setErrore('Scelta non salvata. Riprova.'); } };
   const microfono = useMicrofono();
   const [volume, setVolume] = useState(0);
   const [fase, setFase] = useState<FaseSfera>('riposo');
@@ -109,7 +112,7 @@ export default function Voce() {
       if (viva.current && continua.current) { inizia(); return; }
     } catch (e) {
       continua.current = false;
-      if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
+      if (viva.current && e instanceof ErroreRete && e.codice === 'consenso_voce') setChiede(true); else if (viva.current && !c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Qualcosa non ha funzionato. Riprova.');
     }
     if (viva.current) setFase('riposo');
   }, [microfono, scambi, preferenze.memoria, account?.github, personale, inizia]);
@@ -131,7 +134,8 @@ export default function Voce() {
   }, [fase, microfono, smetti]);
 
   const tocca = () => {
-    if (fase === 'riposo') { sblocca(); continua.current = true; inizia(); }
+    if (fase === 'riposo' && account && !account.permessi.includes('voce')) setChiede(true);
+    else if (fase === 'riposo') { sblocca(); continua.current = true; inizia(); }
     else if (fase === 'ascolto') concludi();
     else if (fase === 'parla') zitto();
   };
@@ -149,6 +153,7 @@ export default function Voce() {
       </View>
       <ScrollView style={{ maxHeight: height * 0.32, flexGrow: 0 }} contentContainerStyle={s.testi}>
         {ultimi.map((m, i) => <Testo key={i} style={m.ruolo === 'user' ? { color: colori.tenue } : { fontSize: 18, lineHeight: 26 }}>{m.testo}</Testo>)}
+        {chiede ? <><Testo>{VOCE_DA_CHIEDERE}</Testo><Bottone testo="Va bene, trascrivi" variante="linea" onPress={consenti} /></> : null}
         {errore ? <Avviso>{errore}</Avviso> : null}
         {errore.includes('scrivi') ? <Bottone testo="Scrivi invece" variante="linea" onPress={() => router.replace('/chat')} /> : null}
       </ScrollView>

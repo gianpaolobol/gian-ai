@@ -1,4 +1,4 @@
-import { SI } from './aiuti/consenso';
+import { TUTTI } from './aiuti/consenso';
 import { NESSUNO } from '@/lib/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { azzeraControlli } from '@/server/costi';
@@ -36,7 +36,7 @@ function banco(risposte: (modello: string) => Response | Promise<Response>, cont
     chiamate.push({ modello: corpo.model, url, corpo });
     return risposte(corpo.model);
   }) as unknown as typeof fetch;
-  const vai = (o = {}) => rispondi(domanda, quote, { proprietario: false, consenso: SI, env, fetch: finta, ...o });
+  const vai = (o = {}) => rispondi(domanda, quote, { proprietario: false, consenso: TUTTI, env, fetch: finta, ...o });
   return { chiamate, pause, quote, vai };
 }
 
@@ -47,7 +47,7 @@ describe('costo zero', () => {
     expect(gratuito({ ...m, modello: 'anthropic/claude' } as Modello)).toBe(false);
   });
   it('una chiave senza conferma dell’account gratuito non basta', () => {
-    const o = { proprietario: true, consenso: SI };
+    const o = { proprietario: true, consenso: TUTTI };
     expect(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: '' } })).toEqual([]);
     expect(new Set(disponibili({ ...o, env: { ...env, FORNITORI_GRATUITI_VERIFICATI: verificati('groq') } }).map((m) => m.fornitore))).toEqual(new Set(['groq']));
   });
@@ -136,8 +136,8 @@ describe('riservatezza', () => {
   it('Gemini solo al proprietario; chi addestra solo con consenso', () => {
     const f = (o: object) => new Set(disponibili({ proprietario: false, consenso: NESSUNO, env, ...o }).map((m) => m.fornitore));
     expect(f({})).toEqual(new Set(['groq', 'openrouter']));
-    expect(f({ consenso: SI })).toEqual(new Set(['groq', 'openrouter']));
-    expect(f({ proprietario: true, consenso: SI }).has('gemini')).toBe(true);
+    expect(f({ consenso: TUTTI })).toEqual(new Set(['groq', 'openrouter']));
+    expect(f({ proprietario: true, consenso: TUTTI }).has('gemini')).toBe(true);
     expect(f({ proprietario: true }).has('gemini')).toBe(false);
   });
   it('OpenRouter esclude chi raccoglie dati', () => {

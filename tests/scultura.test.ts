@@ -24,7 +24,7 @@ const evento = (v: unknown, tipo = 'complete') => `event: heartbeat\ndata: null\
 beforeEach(() => {
   lento = 0; registro = {}; prenotazioni = 0; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { id: 'id-1', name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const h = new Headers(init.headers), via = url.replace('https://gian-p-officina-3d.hf.space/gradio_api', 'S').replace('https://huggingface.co/api', 'H');
     chiamate.push({ url: via, metodo: init.method ?? 'GET', corpo: init.body && JSON.parse(String(init.body)), chiave: h.get('authorization'), rinvio: init.redirect });
@@ -82,6 +82,10 @@ describe('avvio', () => {
   it('quota finita o motore muto: l’uso torna indietro', async () => {
     prenotato = null; expect((await avvia()).http).toBe(429); expect(partite()).toHaveLength(0); expect(registro).toEqual({});
     prenotato = 'hf-officina'; for (const http of [400, 422, 429]) { codici = { 'S/call/avvia': http }; expect((await avvia()).codice).toBe('rifiuto'); expect(chiamate.at(-1)!).toMatchObject({ url: 'http://db/rest/v1/rpc/segna_scultura', corpo: { p_esito: 'rifiutato', p_secondi: expect.any(Number) } }); } expect(registro).toEqual({});
+  });
+  it('spento finché MOTORE_3D non dice «acceso»: con le chiavi presenti nessuna azione tocca Hugging Face', async () => {
+    const b = await B();
+    for (const v of ['', 'si', 'true', '1', 'Acceso']) { vi.stubEnv('MOTORE_3D', v); chiamate = []; for (const c of [{ azione: 'avvia', codice: CODICE, foto: FOTO, altezza_mm: 80, dettaglio: 'normale', seme: 1 }, { azione: 'esito', codice: CODICE, biglietto: b }, { azione: 'ritira', codice: CODICE, biglietto: b }]) expect(await chiedi(c), v).toMatchObject({ http: 503, codice: 'spento' }); expect(chiamate.map((c) => c.url)).toEqual(Array(3).fill('http://db/auth/v1/user')); }
   });
   it('solo il proprietario, solo se collegato, solo richieste sensate', async () => {
     for (const c of [{ codice: 'corto' }, { codice: '../'.repeat(10) }, { foto: 'http://x/y.jpg' }, { foto: 'data:image/svg+xml;base64,AAAA' }, { altezza_mm: 2 }, { altezza_mm: '80' }, { dettaglio: 'max' }, { seme: 1.5 }, { azione: 'altro' }]) expect((await avvia(c)).http, JSON.stringify(c)).toBe(400);
@@ -203,14 +207,19 @@ describe('foto protette', () => {
   });
   it('nel dubbio la foto non parte: le parole non bastano, serve il tasto', () => {
     const R = 'Fai il modello 3D di questa foto', lunga = `${'Ti racconto prima la storia di questo oggetto. '.repeat(8)}Vorrei stamparlo in 3D.`;
-    for (const d of ['Non inviare la foto ad altre AI', 'Questa foto è privata, tienila qui', 'Dimmi che fungo è ma senza mandarla a nessuno', 'Come si fa un modello 3D di questa foto?', 'Fai un modello di questo vaso, alto 12 cm', lunga, 'Quanto costa stamparlo in 3D?']) expect(destinoFoto([d]), d).toBe('chiedi');
+    for (const d of ['Questa foto è privata', 'Come si fa un modello 3D di questa foto?', 'Fai un modello di questo vaso, alto 12 cm', lunga, 'Quanto costa stamparlo in 3D?']) expect(destinoFoto([d]), d).toBe('chiedi');
     for (const d of ['Descrivi questa foto', 'Cosa vedi nell’immagine?', 'e questa foto com’è?', 'che cos’è?']) expect(destinoFoto([R, d]), d).toBe('chiedi');
     for (const d of ['fallo più alto', 'grazie, e che materiale mi consigli?']) expect(destinoFoto([R, d]), d).toBe('senza');
     // Il tasto vale per quella foto; un divieto scritto dopo torna a chiudere.
     const P = 'Questa foto è privata. Che cos’è?'; expect(destinoFoto([P])).toBe('chiedi'); expect(destinoFoto([P], 1)).toBe('libera'); expect(destinoFoto([P, 'e dove si trova?'], 1)).toBe('libera');
-    expect(destinoFoto([P, 'ora non mandarla più a nessuno'], 1)).toBe('chiedi'); expect(destinoFoto([P, 'ora non mandarla più a nessuno', 'grazie'], 1)).toBe('senza'); expect(destinoFoto([P], 9)).toBe('chiedi');
-    for (const d of ['Che fungo è?', 'Leggi lo scontrino', 'Traduci il cartello', 'Vettorializza questo logo']) expect(destinoFoto([d]), d).toBe('libera');
-    expect(destinoFoto(['Che fungo è?', 'e dove cresce?'])).toBe('libera');
+    expect(destinoFoto([P, 'ora non mandarla più a nessuno'], 1)).toBe('vietata'); expect(destinoFoto([P, 'ora non mandarla più a nessuno', 'grazie'], 1)).toBe('vietata'); expect(destinoFoto([P], 9)).toBe('chiedi');
+    for (const d of ['Che fungo è?', 'Leggi lo scontrino', 'Traduci il cartello', 'Vettorializza questo logo']) { expect(destinoFoto([d]), d).toBe('chiedi'); expect(destinoFoto([d], 0, true), d).toBe('libera'); }
+    expect(destinoFoto(['Che fungo è?', 'e dove cresce?'], 0, true)).toBe('libera'); expect(destinoFoto([P], 0, true)).toBe('chiedi');
+  });
+  it('un divieto scritto vince su tutto: tasto, permesso generale, stesso messaggio', () => {
+    const V = ['Non inviare la foto ad altre AI', 'Questa foto è privata, tienila qui', 'Dimmi che fungo è ma senza mandarla a nessuno', 'Che cos’è? Non mandare questa foto a nessuno.', 'non condividerla', 'Non la mandare a Groq', 'Che fungo è? la foto non deve essere inviata', 'Nessuna AI deve vedere questa foto', 'non farla vedere a nessuno', 'deve restare sul mio telefono', 'mai caricarla da nessuna parte', 'Non voglio che la foto esca dal telefono', 'non usare altre ai', 'Don’t send it to anyone'];
+    for (const d of V) for (const q of [[d], ['Che fungo è?', d], [d, 'e dove cresce?']]) for (const n of [0, 1, 2]) for (const s of [false, true]) expect(destinoFoto(q, n, s), JSON.stringify([q, n, s])).toBe('vietata');
+    for (const d of ['Che fungo è? Non mandarmi un elenco lungo', 'Non riesco a caricare il file sul sito, cosa dice l’errore?', 'Non vedo bene il cartello, cosa c’è scritto?', 'Che cos’è? Non lo so', 'Descrivi la foto senza elenchi']) expect(destinoFoto([d], 1), d).toBe('libera');
   });
   it('il server applica la stessa regola, anche se l’app manda la foto lo stesso', async () => {
     const a: Allegato = { id: 'a1', tipo: 'immagine', nome: 'NOME-RISERVATO.jpg', scheda: 'SCHEDA-RISERVATA' }, chat = async (testi: string[], o = {}) => { chiamate = []; return (await CHAT(new Request('http://app/api/chat', { method: 'POST', body: JSON.stringify({ messaggi: testi.flatMap((t, i) => [...(i ? [{ ruolo: 'assistant', testo: 'NOME-RISERVATO: va bene.' }] : []), { ruolo: 'user', testo: i ? t : conAllegato(t, a) }]), immagine: FOTO, ...o }), headers: { authorization: 'Bearer t' } }))).json(); };

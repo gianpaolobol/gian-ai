@@ -27,26 +27,32 @@ export const altezzaDa = (t: string) => { const v = Number(t.replace(',', '.').t
 export const SCULTURA_SPENTA = 'Il motore che crea oggetti 3D interi da una foto ora non è disponibile. **Non ho mandato la foto a nessuno.** Puoi riprovare più tardi.\n\nSe vuoi, nel frattempo:\n\n- «Fammi un bassorilievo 3D di questa foto»: lo calcola il tuo dispositivo, la foto resta qui.\n- «Descrivi questa foto»: in questo caso la legge un’AI.';
 export const SCULTURA_IGNOTA = 'Non riesco a controllare se il motore 3D è collegato al tuo account. **Non ho mandato la foto a nessuno.** Riprova fra poco.';
 /**
- * Chi può vedere una foto allegata. Non si indovina il permesso dalle parole: nel dubbio la foto non parte e l'utente preme un tasto.
- * - `libera`: allegata a una domanda qualunque, oppure l'utente ha premuto «Fai leggere la foto a un'AI».
- * - `chiedi`: questa domanda parla di un oggetto 3D, dice di non mandarla o chiede di guardare una foto già in dubbio. Risponde la struttura.
+ * Chi può vedere una foto allegata. Non si indovina il permesso dalle parole: serve un tasto, per quella foto o per tutte (Impostazioni, Permessi).
+ * - `vietata`: l'utente ha scritto di non mandarla. Vince su tutto, tasto e permesso generale compresi, in qualunque punto l'abbia scritto. Per cambiare idea si allega di nuovo.
+ * - `libera`: c'è il tasto per questa foto, oppure il permesso generale e nessun dubbio.
+ * - `chiedi`: risponde la struttura, con il tasto.
  * - `senza`: si continua a parlare d'altro. Alle AI non arrivano né foto, né nome, né scheda.
  */
 const DUBBIO = /\b3\s?-?\s?d\b|\btridimension|\btutto tondo\b|\bscultur|\bstatu(a|e|in|ett)|\bmodell(a|ami|are|ino|al[oa])\b|\bmodello (di|del|dell|della|da)\b/i;
+/** Un ordine di non farla uscire. «Non mandarmi un elenco» parla della risposta, «non riesco a caricarla» di un problema: non sono divieti. */
+const VIETA = /\b(?:non|mai|senza|evita\w*|vietat\w*|proibit\w*|nessun\w*|niente)\b(?!\s+(?:riesc|riusc|so|ho|è riuscit|si riesce))[^.!?\n]{0,40}?\b(?:(?:in|rin)?vi(?:a|are|arl[aeo]|ate|atel[aeo]|al[aeo]|at[aio]|o)|(?:ri)?mand(?:a|are|arl[aeo]|ate|atel[aeo]|al[aeo]|at[aio])|condivi(?:d|s)\w*|caric(?:a|are|arl[aeo]|al[aeo]|at[aeio])|trasm\w+|divulg\w*|spedi\w*|inoltr\w*|pubblic(?:a|are|arl[aeo])|pass(?:arl[aeo]|al[aeo])|mostr(?:arl[aeo]|al[aeo]|are)|far(?:l[aeo]|e)? (?:vedere|leggere|guardare|analizzare)|(?:deve|devono|pu[oò]|possono|voglio che \w+) (?:veder|legger|guardar)\w*|us(?:are|a) (?:altre )?(?:ai|ia|intelligenz\w+)|(?:altre|ad? altre|alle?|a una|a un[’'])\s?(?:ai|ia)\b|(?:deve|esca|uscire|uscir) (?:uscire )?(?:da qui|dal (?:telefono|dispositivo)))(?![\wà-ù])|\b(?:don['’]?t|do not|never)\b.{0,30}\b(?:send|share|upload)/i;
+const RESTA = /\b(?:deve |fa(?:i|lla) )?(?:restare?|resti|resta|rimanere?|rimanga|rimane|tenerla|tienila) (?:solo |soltanto )?(?:qui|sul (?:mio )?(?:telefono|dispositivo|computer)|in locale|privat\w+)/i;
 const NEGA = /\b(non|senza|mai|nessun\w*|evita\w*|vietat\w*)\b.{0,60}\b(invi\w*|mand\w*|condivid\w*|caric\w*|mostr\w*|ved\w*|legg\w*|guard\w*|us(a|are|arla)|pass(a|are|arla)|trasmett\w*|divulg\w*|altr[ei] (ai|ia)|privat\w*)\b|\b(riservat|privat|confidenzial)\w*/i;
 const GUARDA = /\b(descri\w+|analizz\w+|guard\w+|ved\w+|osserv\w+|legg\w+|riconosc\w+|identific\w+|foto\w*|immagin\w+|raffigur\w+|ritrat\w+|litofani\w*|(basso|alto)?rilievo|contorn\w*|ricalc\w*|vettorial\w*|disegn\w*|che cos|cos['’]è)\b/i;
-export type DestinoFoto = 'libera' | 'chiedi' | 'senza';
+export type DestinoFoto = 'libera' | 'chiedi' | 'senza' | 'vietata';
+export const fotoVietata = (domande: string[]) => domande.some((t) => VIETA.test(t) || RESTA.test(t));
 /** Quante domande copre un permesso: la firma la controlla il server (`src/server/permesso-foto.ts`), qui serve solo a non spedire a vuoto. */
 export const coperte = (p: unknown) => { const n = typeof p === 'string' ? Number(p.split('.')[0]) : 0; return Number.isInteger(n) && n > 0 ? n : 0; };
-/** `domande` = testi dell'utente da quando ha allegato la foto, l'ultimo è quello di adesso. */
-export function destinoFoto(domande: string[], permesse = 0): DestinoFoto {
-  const inDubbio = (t: string) => DUBBIO.test(t) || NEGA.test(t), adesso = domande.at(-1) ?? '';
-  // Un divieto scritto dopo il tasto lo annulla.
-  const n = permesse <= domande.length ? permesse : 0;
-  if ((n && !domande.slice(n).some((t) => NEGA.test(t))) || !domande.some(inDubbio)) return 'libera';
-  return inDubbio(adesso) || GUARDA.test(adesso) ? 'chiedi' : 'senza';
+/** `domande` = testi dell'utente da quando ha allegato la foto, l'ultimo è quello di adesso. `sempre` = permesso generale per le foto. */
+export function destinoFoto(domande: string[], permesse = 0, sempre = false): DestinoFoto {
+  if (fotoVietata(domande)) return 'vietata';
+  const inDubbio = (t: string) => DUBBIO.test(t) || NEGA.test(t), adesso = domande.at(-1) ?? '', n = permesse <= domande.length ? permesse : 0;
+  if (n && !domande.slice(n).some((t) => NEGA.test(t))) return 'libera';
+  if (sempre && !domande.some(inDubbio)) return 'libera';
+  return domande.length < 2 || inDubbio(adesso) || GUARDA.test(adesso) ? 'chiedi' : 'senza';
 }
-export const FOTO_DA_CHIEDERE = '**Non ho mandato la foto a nessuno.** Non sono sicuro che tu voglia farla vedere a un’AI.\n\n- Per un oggetto 3D intero scrivi: «Fai il modello 3D di questa foto».\n- Per un rilievo calcolato sul tuo dispositivo scrivi: «Fammi un bassorilievo 3D di questa foto».\n- Se vuoi che un’AI la guardi, premi il tasto qui sotto.';
+export const FOTO_DA_CHIEDERE = '**Non ho mandato la foto a nessuno.** Per rispondere la deve leggere un’AI, presso Groq o Cloudflare.\n\n- Se va bene, premi il tasto qui sotto. Vale solo per questa foto.\n- Per un oggetto 3D intero scrivi: «Fai il modello 3D di questa foto».\n- Per un rilievo calcolato sul tuo dispositivo scrivi: «Fammi un bassorilievo 3D di questa foto».';
+export const FOTO_VIETATA = 'Hai scritto di non mandare la foto, quindi **resta sul tuo dispositivo** e nessuna AI la vede.\n\nSe cambi idea, allegala di nuovo e fammi la domanda.';
 /** Le domande sulla foto più recente, con quella. Null = nessuna foto. */
 export function domandeSullaFoto(testi: string[]): { foto: Allegato; domande: string[] } | null {
   const letti = testi.map((t) => leggiAllegato(t)), i = letti.findLastIndex((x) => x.allegato), foto = letti[i]?.allegato;

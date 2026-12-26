@@ -1,0 +1,40 @@
+# Rilascio del candidato PR 31 [Claude] — 2026-12-26
+
+Nulla di questo elenco è stato eseguito in produzione. Ogni passo richiede il sì di Gian.
+
+## Prima
+1. Revisione finale di un'altra AI sullo SHA esatto, CI verde sullo stesso SHA.
+2. PR 31 contiene le PR 29 e 30: si unisce solo la 31, le altre due si chiudono.
+3. Su Expo: `MOTORE_3D` non deve esistere. Le altre variabili non cambiano. `FORNITORI_GRATUITI_VERIFICATI` è valida fino al 24/01/2027.
+4. Costo: la pubblicazione con `Pubblica web` usa minuti del piano Expo. Si guarda Billing e si dice la stima prima di avviarla.
+
+## Database (Supabase, SQL Editor)
+1. `server/supabase/rilascio/copia.sql`. Il piano gratuito non ha backup ripristinabili: la copia sta in uno schema non esposto e si toglie entro 7 giorni.
+2. `0007`, `0008` e `0009` **insieme, in una sola transazione**: `begin;`, i tre file, `commit;`. La 0009 usa una funzione della 0008. Se una fallisce non resta nulla.
+3. `server/supabase/rilascio/verifica.sql`: sette righe, tutte `true`.
+
+La versione online di oggi continua a funzionare anche con il database già aggiornato: prima si migra, poi si pubblica.
+
+## Prova dopo la pubblicazione, con dati inventati
+1. Proprietario: domanda normale; domanda con un ricordo inventato → compare la richiesta; sì → risponde; togliere il permesso → richiede.
+2. Dettatura: prima volta chiede; dopo il sì trascrive. Immagine: chiede. Foto: chiede; con «non mandarla» rifiuta.
+3. «Fai il modello 3D di questa foto»: risponde che non è disponibile.
+4. Invitato: non vede Gemini, GitHub, abilità, né chat, ricordi e permessi di altri.
+5. iPhone, Safari e schermata Home: microfono, tastiera, scorrimento. **Finora mai provato su un telefono vero.**
+6. Supabase: `drop schema riserva cascade;` entro 7 giorni.
+
+## Ritorno
+1. Ripubblicare il commit `f1355c1`: funziona con il database nuovo.
+2. Solo se serve, `server/supabase/ritorno/0007-0009.sql`: chat e ricordi restano, si perdono prove, permessi e lavori 3D.
+
+## Cosa resta spento
+| Funzione | Come |
+|---|---|
+| Oggetti 3D interi da foto | `MOTORE_3D` diversa da `acceso`: 503 prima di qualunque richiesta a Hugging Face, anche con le chiavi presenti |
+| Rilettura delle chat riservate con un'AI | `RILETTURA_RISERVATA` vuota |
+| Dati riservati, web nelle chat riservate, voce, foto, immagini | spenti per ogni persona finché non dice di sì |
+
+## Funzioni del proprietario che restano accese
+- **GitHub**: legge, propone e, solo dopo «Approva», apre una pull request su un ramo nuovo. Mai sul ramo principale. I permessi reali delle chiavi si controllano su GitHub prima di pubblicare: il codice non li può vedere tutti.
+- **Creare e pubblicare repo**: solo dopo il tasto, solo repo pubbliche per la pubblicazione.
+- **Compilare i siti**: lo strumento non preme mai Salva e blocca l'invio dei moduli. Un sito che salva da solo mentre si scrive può registrare la modifica: è scritto nell'app e non si può impedire.

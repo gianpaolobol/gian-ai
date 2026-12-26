@@ -1,4 +1,4 @@
-import { CONSENSO_DA_CHIEDERE } from '@/lib/consenso';
+import { CONSENSO_DA_CHIEDERE, DATI, VOCE_DA_CHIEDERE, WEB_DA_CHIEDERE, type Permesso } from '@/lib/consenso';
 import { improntaFoto } from '@/lib/impronta';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,7 +14,7 @@ import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, daiConsenso, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, ErroreRete, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
@@ -47,7 +47,7 @@ const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++cont
 export default function Chat() {
   const router = useRouter();
   const larga = useWindowDimensions().width >= 900;
-  const { preferenze, imposta, account } = useStato();
+  const { preferenze, imposta, account, permetti } = useStato();
   const [elenco, setElenco] = useState<Conversazione[]>([]);
   const [attuale, setAttuale] = useState<string | null>(null);
   const [messaggi, setMessaggi] = useState<Voce[]>([]);
@@ -155,7 +155,7 @@ export default function Chat() {
       // Vale anche quando si rifà una risposta: una richiesta di modello 3D non porta mai la foto alle AI della chat.
       if (base && comandoScultura(domanda, base.allegato)) throw new Error('La foto va solo al motore 3D: usa il riquadro qui sopra.');
       const guarda = sulla ? permesse.current.get(sulla.foto.id) : undefined;
-      const immagine = base?.allegato.tipo === 'immagine' && sulla && destinoFoto(sulla.domande, coperte(guarda)) === 'libera' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
+      const immagine = base?.allegato.tipo === 'immagine' && sulla && destinoFoto(sulla.domande, coperte(guarda), Boolean(account?.permessi.includes('foto'))) === 'libera' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
@@ -275,16 +275,16 @@ export default function Chat() {
       const foto = await perAI(sulla.foto.id); if (!foto) throw new Error('Questa foto non è più su questo dispositivo.');
       const { permesso } = await chiedi(prima, { permetti: await improntaFoto(foto), memoria: preferenze.memoria });
       if (mio !== turno.current) return;
-      if (!permesso) throw new Error('Permesso non registrato. Riprova.');
+      if (!permesso) throw new Error('La foto resta qui. Se vuoi farla leggere, allegala di nuovo.');
       permesse.current.set(sulla.foto.id, permesso);
     } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Riprova.'); setAttesa(false); } return; }
     rifai(preferenze.modello, true);
   };
   /** Il sì ai dati riservati si dà una volta sola, poi si risponde alla domanda rimasta in sospeso. */
-  const consenti = async () => {
+  const consenti = async (cosa: Permesso[]) => {
     const mio = turno.current; if (attesa) return;
     setErrore(''); setAttesa(true);
-    try { await daiConsenso(true); } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Scelta non salvata. Riprova.'); setAttesa(false); } return; }
+    try { await permetti(cosa); } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Scelta non salvata. Riprova.'); setAttesa(false); } return; }
     if (mio === turno.current) rifai(preferenze.modello, true);
   };
   const inviando = useRef(false);
@@ -330,7 +330,15 @@ export default function Chat() {
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
   const adesso = useRef({ invia, bozza });
   adesso.current = { invia, bozza };
-  const avviaDettatura = () => { setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  /** Senza il permesso il microfono non si accende nemmeno. */
+  const [chiedeVoce, setChiedeVoce] = useState(false);
+  const consentiVoce = async () => {
+    setErrore('');
+    try { await permetti(['voce']); } catch { setErrore('Scelta non salvata. Riprova.'); return; }
+    setChiedeVoce(false);
+    if (dettatura.sospesa) usaDettato(dettatura.riprova(), false); else setNota('Va bene. Tocca il microfono e parla.');
+  };
+  const avviaDettatura = () => { if (account && !account.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -338,7 +346,7 @@ export default function Chat() {
       if (!detto) return;
       const tutto = [adesso.current.bozza.trim(), detto].filter(Boolean).join(' ');
       if (spedisci) adesso.current.invia(tutto); else setBozza(tutto);
-    } catch (e) { setErrore(e instanceof Error ? e.message : 'Trascrizione non riuscita. Riprova.'); }
+    } catch (e) { if (e instanceof ErroreRete && e.codice === 'consenso_voce') { setChiedeVoce(true); return; } setErrore(e instanceof Error ? e.message : 'Trascrizione non riuscita. Riprova.'); }
   };
   /** Il microfono lascia il testo nella casella; la freccia lo invia subito. */
   const chiudiDettatura = (spedisci: boolean) => usaDettato(dettatura.ferma(), spedisci);
@@ -364,7 +372,7 @@ export default function Chat() {
   };
   const fare = useMemo<Azioni>(() => ({
     approva: (...a) => ora.current.approva(...a), esegui: (...a) => ora.current.esegui(...a), invia: (t) => ora.current.invia(t), copia: (v) => ora.current.copia(v),
-    ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), mostraFoto: () => ora.current.mostraFoto(), consenti: () => ora.current.consenti(), tolto: (...a) => ora.current.tolto(...a),
+    ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), mostraFoto: () => ora.current.mostraFoto(), consenti: (c) => ora.current.consenti(c), tolto: (...a) => ora.current.tolto(...a),
   }), []);
 
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
@@ -456,7 +464,13 @@ export default function Chat() {
               <Tasto nome="chiudi" etichetta="Scollega GitHub da questa chat" misura={16} colore={colori.tenue} onPress={() => setFonte(null)} />
             </View>
           ) : null}
-          {dettatura.sospesa && dettatura.fase === 'spenta' ? (
+          {chiedeVoce ? (
+            <View style={{ gap: 10, paddingBottom: 12 }}>
+              <Testo>{VOCE_DA_CHIEDERE}</Testo>
+              <View style={{ flexDirection: 'row', gap: 10 }}><Bottone testo="Va bene, trascrivi" variante="linea" onPress={consentiVoce} /><Bottone testo="No" variante="testo" onPress={() => { setChiedeVoce(false); annulla(); }} /></View>
+            </View>
+          ) : null}
+          {!chiedeVoce && dettatura.sospesa && dettatura.fase === 'spenta' ? (
             <View style={s.fonte}>
               <Testo tipo="nota" style={{ flex: 1 }}>Registrazione salvata</Testo>
               <Bottone testo="Riprova" etichetta="Riprova a trascrivere" variante="testo" onPress={() => usaDettato(dettatura.riprova(), false)} />
@@ -536,7 +550,7 @@ export default function Chat() {
 
 type Azioni = {
   approva: (repo: string, titolo: string, m: Modifica[]) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
-  invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; mostraFoto: () => void; consenti: () => void; tolto: (chiave: string, r: RicordoProposto) => void;
+  invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; mostraFoto: () => void; consenti: (cosa: Permesso[]) => void; tolto: (chiave: string, r: RicordoProposto) => void;
 };
 const Mio = memo(function Mio({ voce: v }: { voce: Voce }) {
   const { testo, allegato } = leggiAllegato(v.testo);
@@ -562,7 +576,8 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
       {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} /> : null}
       {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? fare.esegui : undefined} /> : null}
       {attiva && v.testo === FOTO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Fai leggere la foto a un’AI" variante="linea" onPress={fare.mostraFoto} /></View> : null}
-      {attiva && v.testo === CONSENSO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Va bene, continua" variante="linea" onPress={fare.consenti} /></View> : null}
+      {attiva && v.testo === CONSENSO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Va bene, continua" variante="linea" onPress={() => fare.consenti([...DATI])} /></View> : null}
+      {attiva && v.testo === WEB_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Va bene, cerca" variante="linea" onPress={() => fare.consenti(['web'])} /></View> : null}
       {p.incompleta ? <Avviso>La proposta è arrivata incompleta e non si può applicare. Chiedi una modifica più piccola.</Avviso> : null}
       {v.ricordi?.length ? <RicordiProposti ricordi={v.ricordi} onFatto={(r) => fare.tolto(v.chiave, r)} /> : null}
       <View style={s.azioni}>

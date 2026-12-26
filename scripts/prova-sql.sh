@@ -38,7 +38,7 @@ uguale() { if [ "$2" = "$3" ]; then n=$((n+1)); echo "ok  $1"; else echo "NO  $1
 utente() { "${P[@]}" -c "set role authenticated; set request.uid='$1'; $2" 2>&1; }
 rifiutato() { local r; r=$(utente "$2" "$3" || true); uguale "$1" "$(grep -cE 'permission denied|row-level security|foreign key' <<<"$r" || true)" 1; }
 
-uguale "nessuno nasce con il permesso per i dati riservati" "$("${P[@]}" -c "select sum(cardinality(destinatari))||' '||string_agg(right(utente::text,1)||addestra::text,',' order by utente)||' '||bool_and(i.proprietario) from consensi c join auth.users u on u.id=c.utente join inviti i on i.email=lower(u.email)")" "0 1{gemini},a{gemini} true"
+uguale "solo il proprietario nasce con una scelta, e solo su Gemini" "$("${P[@]}" -c "select string_agg(permessi::text,',')||' '||bool_and(i.proprietario)||' '||bool_and(versione=2) from consensi c join auth.users u on u.id=c.utente join inviti i on i.email=lower(u.email)")" "$("${P[@]}" -c "select string_agg('{gemini}',',')||' true true' from inviti i join auth.users u on i.email=lower(u.email) where i.proprietario")"
 uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 3
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
@@ -61,17 +61,25 @@ uguale "B non cambia né cancella i ricordi di A" "$(utente $A 'select testo fro
 uguale "un anonimo non legge i ricordi" "$( ("${P[@]}" -c 'set role anon; select * from ricordi' 2>&1 || true) | grep -c 'permission denied')" 1
 utente $A "insert into ricordi (testo) select 'r'||n from generate_series(1,499) n" >/dev/null
 SRV="set role service_role;"
-uguale "senza permesso i ricordi non escono" "$(utente $A "select count(*) from ricordi_per('groq')")" 0
-uguale "senza permesso il server legge un no" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')") $("${P[@]}" -c "$SRV select inizia_chat('$A',1,'cultura','[]')->'consenso'->>'destinatari'")" "{} []"
-rifiutato "il client non si dà il permesso da solo" $A "insert into consensi (utente,destinatari) values ('$A','{groq}') on conflict (utente) do update set destinatari='{groq}'"
-rifiutato "il client non cambia il permesso" $A "update consensi set destinatari='{groq}'"
-rifiutato "il client non chiama leggi_consenso" $A "select leggi_consenso('$B')"
-"${P[@]}" -c "$SRV insert into consensi (utente,destinatari,versione) values ('$A','{groq,web}',1) on conflict (utente) do update set destinatari=excluded.destinatari, versione=excluded.versione"
-uguale "con il permesso escono solo verso chi è scritto" "$(utente $A "select (select count(*) from ricordi_per('groq')),(select count(*) from ricordi_per('openrouter'))")" "500|0"
-uguale "dare il permesso non cambia la scelta su Gemini" "$("${P[@]}" -c "$SRV select inizia_chat('$A',1,'cultura','[]')->'consenso'->>'addestra'")" '["gemini"]'
-uguale "B non vede il permesso di A" "$(utente $B "select count(*) from consensi") $(utente $B "select count(*) from ricordi_per('groq')")" "0 0"
-"${P[@]}" -c "$SRV update consensi set destinatari='{}' where utente='$A'"
-uguale "tolto il permesso non esce più nulla" "$(utente $A "select count(*) from ricordi_per('groq')")" 0
+leggi() { "${P[@]}" -c "$SRV select leggi_consenso('$1')->>'permessi'"; }
+cambia() { "${P[@]}" -c "$SRV select cambia_consenso('$1','$2','$3',$4)->>'permessi'" 2>&1; }
+"${P[@]}" -c "delete from consensi where utente='$B'"
+uguale "chi non ha scelto nulla non ha dato nulla" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')")" "{}"
+for q in "insert into consensi (utente,permessi) values ('$A','{groq}') on conflict (utente) do update set permessi='{groq}'" "update consensi set permessi='{groq}'" "delete from consensi" "select leggi_consenso('$B')" "select cambia_consenso('$A','{groq}','{}',2)" "select cambia_consenso('$B','{groq}','{}',2)"; do rifiutato "il client non può: ${q:0:34}" $A "$q"; done
+"${P[@]}" -c "delete from consensi where utente='$A'"
+uguale "un sì alla volta, gli altri restano" "$(cambia $A '{voce}' '{}' 2) $(cambia $A '{groq,web}' '{}' 2)" '["voce"] ["groq", "voce", "web"]'
+uguale "tolto uno, restano gli altri" "$(cambia $A '{}' '{groq}' 2)" '["voce", "web"]'
+uguale "dato e tolto insieme: vince il no" "$(cambia $A '{gemini}' '{gemini}' 2)" '["voce", "web"]'
+uguale "ripetere non raddoppia" "$(cambia $A '{voce}' '{}' 2)" '["voce", "web"]'
+uguale "la chat riceve i permessi insieme all'uso" "$("${P[@]}" -c "$SRV select inizia_chat('$A',1,'cultura','[]')->'consenso'")" '{"permessi": ["voce", "web"], "versione": 2}'
+uguale "testo nuovo: i sì di prima cadono tutti" "$(cambia $A '{foto}' '{}' 3)" '["foto"]'
+uguale "un nome inventato non entra" "$(cambia $A '{altro}' '{}' 3 | grep -c 'violates check')" 1
+uguale "B non vede i permessi di A e non li ha" "$(utente $B "select count(*) from consensi") $(leggi $B)" "0 "
+uguale "A vede solo i suoi" "$(utente $A "select count(*) from consensi")" 1
+"${P[@]}" -c "delete from consensi where utente='$A'"
+for x in groq cloudflare openrouter web voce foto immagini gemini; do cambia $A "{$x}" '{}' 2 >/dev/null & done; wait
+uguale "otto tasti insieme: nessuno si perde" "$("${P[@]}" -c "select cardinality(permessi) from consensi where utente='$A'")" 8
+uguale "i ricordi li legge solo chi li ha scritti" "$(utente $A 'select count(*) from ricordi') $(utente $B 'select count(*) from ricordi')" "500 0"
 "${P[@]}" -c "delete from uso_giornaliero" -c "update impostazioni set richieste=0"
 uguale "oltre 500 ricordi si rifiuta" "$( (utente $A "insert into ricordi (testo) values ('uno di troppo')" || true) | grep -c 'memoria piena')" 1
 rifiutato "nessuno cambia il proprio piano" $A "update profili set piano='plus'"
@@ -220,7 +228,17 @@ uguale "eliminando l'account spariscono i lavori 3D" "$("${P[@]}" -c 'select cou
 # Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
 "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null
-uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'scultur|consenso|ricordi_per'") $("${P[@]}" -c "select count(*) from pg_proc where proname='inizia_chat' and prosrc ~ 'consenso|scultur'")" "1 0 0 0"
-"${P[@]}" -f server/supabase/migrations/0007_provenienza.sql; "${P[@]}" -f server/supabase/migrations/0008_sculture.sql; "${P[@]}" -f server/supabase/migrations/0009_consensi.sql
+uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'scultur|consenso'") $("${P[@]}" -c "select count(*) from pg_proc where proname='inizia_chat' and prosrc ~ 'consenso|scultur'")" "1 0 0 0"
+# Il rilascio come si farà davvero: copia, poi le tre migrazioni in una sola transazione, poi la verifica.
+"${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta anche questo')"
+"${P[@]}" -f server/supabase/rilascio/copia.sql
+uguale "la copia non si legge dall'app" "$(utente $A 'select count(*) from riserva.messaggi' | grep -c 'permission denied')" 1
+tre() { cat server/supabase/migrations/000[789]_*.sql; }
+{ tre; echo "select 1/0;"; } | "${P[@]}" -1 >/dev/null 2>&1 && exit 1
+uguale "se una fallisce non resta nulla a metà" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('consensi','sculture')") $("${P[@]}" -c "select count(*) from information_schema.columns where column_name='prova'")" "0 0"
+tre | "${P[@]}" -1 >/dev/null
+uguale "la verifica dopo il rilascio è tutta vera" "$("${P[@]}" -f server/supabase/rilascio/verifica.sql | grep -c '|t$') $("${P[@]}" -f server/supabase/rilascio/verifica.sql | grep -vc '|t$')" "7 0"
+uguale "chi non ha ancora scelto non ha dato nulla nemmeno dopo il rilascio" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')")" "{}"
+"${P[@]}" -c "drop schema riserva cascade" 2>/dev/null
 uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='consensi'")" "1 t"
 echo "$n controlli superati"

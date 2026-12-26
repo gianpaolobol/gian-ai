@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/rpc/')) {
-      const a = JSON.parse(String(init?.body));
+      const a = JSON.parse(String(init?.body)); if (url.endsWith('leggi_consenso')) return Response.json(SI);
       if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
       Object.keys(a.p_pause ?? {}).forEach((k) => pause.add(k));
       if (url.endsWith('prenota_modello')) {

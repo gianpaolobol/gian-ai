@@ -4,7 +4,8 @@ import { Platform, Switch, View } from 'react-native';
 import { Amici } from '@/components/Amici';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
-import { chiama, daiConsenso, leggiConsenso } from '@/lib/api';
+import { chiama, leggiPermessi } from '@/lib/api';
+import type { Permesso } from '@/lib/consenso';
 import { svuotaImmagini } from '@/lib/immagini';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
@@ -14,6 +15,16 @@ import { colori } from '@/lib/tema';
 const NOMI: Record<string, string> = { free: 'Free', pro: 'Pro', plus: 'Plus' };
 type Esito = { id: string; etichetta: string; fornitore: string; attivo: boolean; esito: string; ms?: number };
 
+const PERMESSI_VISTI: [Permesso, string, string][] = [
+  ['groq', 'Dati riservati a Groq', 'Ricordi, file, GitHub, altre app e le chat che li contengono.'],
+  ['cloudflare', 'Dati riservati a Cloudflare', 'Gli stessi dati, presso Cloudflare.'],
+  ['openrouter', 'Dati riservati a OpenRouter', 'Gli stessi dati, presso OpenRouter.'],
+  ['web', 'Cerca sul web nelle chat riservate', 'Parte solo l’ultima domanda, verso Groq, Tavily o archivi pubblici.'],
+  ['voce', 'Trascrivi la mia voce', 'La registrazione va a Groq. Spento: niente dettatura né conversazione a voce.'],
+  ['foto', 'Leggi le foto senza chiedere', 'Spento: chiede ogni volta. Se scrivi di non mandarla non parte mai.'],
+  ['immagini', 'Crea immagini', 'La descrizione va a Cloudflare.'],
+  ['gemini', 'Gemini per le chat normali', 'Google usa queste chat per addestrare. Mai quelle con dati riservati.'],
+];
 const durata = (sec: number) => `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`;
 
 function Interruttore({ titolo, nota, valore, onChange }: { titolo: string; nota: string; valore: boolean; onChange: (v: boolean) => void }) {
@@ -27,12 +38,18 @@ function Interruttore({ titolo, nota, valore, onChange }: { titolo: string; nota
 
 export default function Impostazioni() {
   const router = useRouter();
-  const { sessione, preferenze, imposta, account } = useStato();
+  const { sessione, preferenze, imposta, account, permetti } = useStato();
   const [uso, setUso] = useState<{ piano: string; usati: number; massimo: number } | null>(null);
   const [errore, setErrore] = useState('');
   /** Null = non si riesce a leggere: meglio non mostrare un interruttore che mente. */
-  const [permesso, setPermesso] = useState<boolean | null>(null);
-  useEffect(() => { leggiConsenso().then(setPermesso).catch(() => {}); }, []);
+  const [permessi, setPermessi] = useState<string[] | null>(null);
+  useEffect(() => { leggiPermessi().then(setPermessi).catch(() => {}); }, []);
+  /** L'interruttore si sposta subito; se il server non conferma torna dov'era, e si dice. */
+  const cambia = async (p: Permesso, si: boolean) => {
+    const metti = (v: boolean) => setPermessi((x) => x && (v ? [...x.filter((y) => y !== p), p] : x.filter((y) => y !== p)));
+    setErrore(''); metti(si);
+    try { await permetti(si ? [p] : [], si ? [] : [p]); } catch { metti(!si); setErrore(si ? 'Permesso non salvato. Riprova.' : 'Permesso NON tolto: vale ancora. Riprova.'); }
+  };
   const [parlando, setParlando] = useState(false);
   const [collaudoAperto, setCollaudoAperto] = useState(false);
   const [conferma, setConferma] = useState(false);
@@ -99,9 +116,14 @@ export default function Impostazioni() {
       <Sezione titolo="Memoria">
         <Interruttore titolo="Usa la memoria" nota="Chi risponde riceve i ricordi utili."
           valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
-        {permesso === null ? null : <Interruttore titolo="Dati riservati alle AI" nota="Ricordi, file e altre app possono andare a Groq, Cloudflare e OpenRouter. Spento: non parte nulla."
-          valore={permesso} onChange={(v) => { setPermesso(v); daiConsenso(v).catch(() => setPermesso(!v)); }} />}
         <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
+      </Sezione>
+      <Sezione titolo="Permessi">
+        <Testo tipo="nota">Togliere un permesso vale dalla domanda dopo. Ciò che è già partito non si può richiamare.</Testo>
+        {permessi === null ? <Testo tipo="nota">Non riesco a leggere i permessi. Ricarica la pagina.</Testo>
+          : PERMESSI_VISTI.filter(([id]) => id !== 'gemini' || account?.proprietario).map(([id, titolo, nota]) => (
+            <Interruttore key={id} titolo={titolo} nota={nota} valore={permessi.includes(id)} onChange={(v) => { void cambia(id, v); }} />
+          ))}
       </Sezione>
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}

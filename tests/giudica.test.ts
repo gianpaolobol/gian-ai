@@ -37,13 +37,17 @@ const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { utente: 
 const valuta = async (giudizio: unknown, risposta = R) => (await giudica(req({ giudizio, domanda: D, risposta }))).json();
 
 describe('giudizio', () => {
+  it('se nella domanda o nella risposta c’è una chiave non si giudica: il giudice vedrebbe un altro testo', async () => {
+    const K = `ghp_${'A1'.repeat(15)}`, con = async (testo: string, risposta = R) => { risposte = [risposta]; giudizi = []; const r = await chiedi({ messaggi: [{ ruolo: 'user', testo }] }); expect(JSON.stringify(giudizi)).not.toContain(K); return r.giudizio; };
+    expect(await con(D)).toBeTruthy(); expect(await con(`${D} La chiave è ${K}`)).toBeUndefined(); expect(await con(D, `${R} ${K}`)).toBeUndefined();
+  });
   it('il permesso si ricontrolla quando si invia: contenuto chiuso, altra persona o regola cambiata non arrivano al giudice', async () => {
     const x = { utente: 'u', ia: 'GPT-OSS 20B', argomento: 'cultura' as const, domanda: D, risposta: R };
     for (const [nome, k] of Object.entries({ chiuso: await contrassegna('s', { ...x, chiuso: true }), nonDetto: await contrassegna('s', x), presso: await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }), altri: await contrassegna('s', { ...x, utente: 'altro', chiuso: false }) })) expect(await valuta(k), nome).toEqual({ ok: false });
     expect(giudizi).toEqual([]);
     const aperto = await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }); vi.stubEnv('RILETTURA_RISERVATA', 'stesso-fornitore');
     // Permesso tolto dopo la risposta: il giudizio non parte più.
-    for (const c of [{}, { ...SI, destinatari: ['cloudflare'] }, { ...SI, versione: 0 }]) { consenso = c; expect(await valuta(aperto)).toEqual({ ok: false }); } consenso = SI; expect(giudizi).toEqual([]);
+    for (const c of [{}, { ...SI, permessi: ['cloudflare'] }, { ...SI, versione: 1 }]) { consenso = c; expect(await valuta(aperto)).toEqual({ ok: false }); } consenso = SI; expect(giudizi).toEqual([]);
     expect(await valuta(aperto)).toEqual({ ok: true }); vi.stubEnv('RILETTURA_RISERVATA', '');
   });
   it('dalla risposta al voto registrato, una volta sola, con l’argomento letto dal giudice', async () => {

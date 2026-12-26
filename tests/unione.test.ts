@@ -14,7 +14,7 @@ let inviati: { url: string; a: any }[], email: string;
 beforeEach(() => {
   inviati = []; email = 'io@x.it'; vi.spyOn(Math, 'random').mockReturnValue(0.01); vi.spyOn(console, 'warn').mockImplementation(() => {});
   const oggi = new Date().toISOString().slice(0, 10);
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'g', OPENROUTER_APIKEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini', 'openrouter'].map((f) => `${f}:${oggi}`).join(','), HF_TOKEN_3D: 'k', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'g', OPENROUTER_APIKEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini', 'openrouter'].map((f) => `${f}:${oggi}`).join(','), MOTORE_3D: 'acceso', HF_TOKEN_3D: 'k', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};

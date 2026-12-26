@@ -10,7 +10,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Prossimi passi
-1. Prova su iPhone, compreso il parlato.
+1. Approvazione e rilascio del candidato PR 31 (`docs/RILASCIO.md`), poi prova su iPhone, compreso il parlato.
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
 3. Voce personale: per ora resta quella del dispositivo; Gian la sostituirà quando vorrà (`VOCE_URL`, `VOCE_TOKEN`).
 4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-26 [Claude] Candidato PR 31 dopo la revisione `eff7d469`: un permesso per ogni destinatario e uso, revocabile, Gemini compreso; chiavi e password tolte da ogni invio; divieto scritto sulle foto che vince su tutto; motore 3D spento con un interruttore sul server; passi di rilascio in `docs/RILASCIO.md`. Migrazioni 0007-0009 provate in locale, non eseguite. Provato con servizi finti, non su iPhone né con AI vere. Da riesaminare da un'altra AI.
 - 2026-12-26 [Claude] PR 31 corretta dopo la terza revisione di ChatGPT: permesso esplicito e revocabile per i dati riservati, permesso firmato per le foto, link privati tolti prima di ogni invio, spedizione unica dei lavori 3D anche con risposte perse, conto e scheda video ricontrollati a ogni passo. Migrazioni 0007, 0008 e 0009 scritte e provate in locale, non eseguite su Supabase. Provato con servizi finti. Da riesaminare da un'altra AI.
 - 2026-12-26 [Claude] Candidato PR 31, corretto dopo la revisione indipendente di ChatGPT (GA31-1, 2, 3): elenco dei destinatari, prova su tutta la conversazione, ricerca solo su richiesta nelle chat riservate, tasto per far leggere una foto in dubbio, pulizia completa delle immagini, lavori 3D prenotati una volta. Migrazioni 0007 e 0008 scritte e provate in locale, non eseguite su Supabase. Provato con servizi finti. Da riesaminare da un'altra AI.
 - 2026-12-26 [Claude] Contratto scritto fra app e motore 3D e percorso intero provato contro il motore avviato davvero, con scheda video finta. Trovato e corretto nel motore: due modelli insieme, il secondo risultava perso.

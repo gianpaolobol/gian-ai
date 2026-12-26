@@ -10,9 +10,10 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, oscuraLink, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
+import { corpoSicuro, redigi } from './invio';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
@@ -34,6 +35,8 @@ export type Opzioni = {
   vocale?: boolean;
   /** Immagine allegata, come indirizzo data:. Va solo a chi sa vederla e non addestra sui messaggi. */
   immagine?: string;
+  /** I fornitori scritti nel permesso di quella foto. Assente = tutti quelli autorizzati. */
+  lettori?: readonly string[];
   /** Testo letto da GitHub, uguale per tutte le AI: nessuna di loro riceve credenziali. */
   fonti?: string;
   /** Ricordi approvati dall'utente, uguali per tutte le AI. Assente = memoria spenta o non raggiunta. */
@@ -56,7 +59,7 @@ export type Opzioni = {
   totaleMs?: number;
 };
 /** `web` = la risposta viene da una ricerca. `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
-export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; web: boolean; ricordi: RicordoProposto[]; abilita?: string[]; /** Voti della rilettura, da registrare dopo la consegna. */ esiti?: Esito[] };
+export type Risposta = { testo: string; modello: string; fornitore: string; id: string; memoria: number; web: boolean; ricordi: RicordoProposto[]; abilita?: string[]; /** Voti della rilettura, da registrare dopo la consegna. */ esiti?: Esito[]; /** Si dovrebbe cercare sul web, ma la persona non l'ha permesso. Non è partito nulla. */ chiediWeb?: boolean };
 
 /** Nessun modello ha risposto. Porta con sé le pause ancora da registrare. */
 export class Esaurito extends Error {
@@ -175,8 +178,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // La scheda del file sta a parte: resta visibile all'AI anche in una chat lunga e non finisce mai nelle parole di una ricerca.
   const chiesto = leggiAllegato(ricevuti.at(-1)?.testo ?? '').testo;
   const allegato = allegatoDi(ricevuti.filter((m) => m.ruolo === 'user').map((m) => m.testo)), tipoAllegato = allegato?.tipo ?? null;
-  // Un link con dentro una chiave si accorcia prima di qualunque invio, anche alle AI.
-  ricevuti = ricevuti.map((m) => ({ ...m, testo: oscuraLink(m.testo) }));
+  // Chiavi e link privati spariscono subito, così non finiscono nemmeno nelle parole da cercare. `corpoSicuro` ripulisce di nuovo tutto ciò che esce.
+  ricevuti = ricevuti.map((m) => ({ ...m, testo: redigi(m.testo) }));
   const messaggi = ricevuti.map((m) => { const a = m.ruolo === 'user' ? leggiAllegato(m.testo) : null; return a?.allegato ? { ruolo: m.ruolo, testo: `${a.testo || 'Guarda questo file.'}\n[file allegato: ${a.allegato.nome}]` } : m; });
   // I file sono di chi li allega: niente ricerche sul web e nessun fornitore che addestra sui messaggi.
   // Un testo lunghissimo contiene già ciò che serve, e le sue parole farebbero partire ricerche a caso.
@@ -185,6 +188,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const diretta = !o.vocale && !o.fonti && !o.soltanto && !o.scelto ? rispostaDiretta(ricevuti.at(-1)?.testo ?? '', allegato) : null;
   if (diretta) return { testo: diretta, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
   const vedenti = Boolean(o.immagine && allegato?.tipo === 'immagine');
+  /** Questa AI riceve la foto? Conta se sa vederla e se è fra quelle del permesso. */
+  const vedeFoto = (m: Modello) => vedenti && Boolean(m.vede) && (!o.lettori || o.lettori.includes(m.fornitore));
   const env = o.env ?? process.env;
   const chiama = o.fetch ?? fetch;
   const fine = Date.now() + (o.totaleMs ?? 50_000);
@@ -209,7 +214,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   let restanti = metti(imp);
   // Con un'immagine rispondono prima le AI che la vedono; le altre solo se c'è comunque da creare qualcosa.
-  if (vedenti) restanti = [...restanti.filter((m) => m.vede), ...(opera ? restanti.filter((m) => !m.vede) : [])];
+  if (vedenti) restanti = [...restanti.filter(vedeFoto), ...(opera ? restanti.filter((m) => !vedeFoto(m)) : [])];
   // Prima chi può leggere tutto; Groq resta come riserva, con il testo accorciato e detto all'utente.
   // Prima si provano due fornitori diversi: con dieci richieste in tutto, tre tentativi sullo stesso guasto lascerebbero senza risposta.
   if (lungo) {
@@ -255,7 +260,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     try {
       r = await chiama(`${baseDi(g.fornitore, env)}/chat/completions`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env[FORNITORI[g.fornitore].chiave]}` },
-        body: JSON.stringify({ model: g.modello, messages: domandaAlRilettore(inviati, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
+        body: corpoSicuro({ model: g.modello, messages: domandaAlRilettore(inviati, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
         signal: AbortSignal.timeout(Math.max(1, Math.min(9_000, fine - Date.now()))),
       });
       corpo = await r.json().catch(() => null);
@@ -269,9 +274,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   };
 
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
-  const domandaUtente = messaggi.at(-1)?.testo ?? '', trattenuta = Boolean(o.ricerca && ((o.soloSeChiesta || app) && !cercaChiesta(domandaUtente) || !puoCercare({ ...perimetroDi(o), chiuso: privata })));
+  const domandaUtente = messaggi.at(-1)?.testo ?? '', dove: Perimetro = { ...perimetroDi(o), chiuso: privata };
+  /** Dove può andare questa domanda: si decide destinazione per destinazione. */
+  const archivi = puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
+  const trattenuta = Boolean(o.ricerca && ((o.soloSeChiesta || app) && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
   const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
-  let motori: Motore[] = web ? motoriAttivi(env) : [];
+  let motori: Motore[] = web ? motoriSi : [];
   let trovati: Fonte[] = [];
   /** Voci di una banca dati: nella risposta si mostrano una per una. */
   let voci: Voce[] = [];
@@ -295,7 +303,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const trovato = passato || link ? null : temaDi(ultima);
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
     const tema = social && !['youtube', 'reti-aperte'].includes(trovato?.id ?? '') ? null : trovato;
-    if ((passato || tema?.fonti.length) && esterne >= 4) {
+    if (archivi && (passato || tema?.fonti.length) && esterne >= 4) {
       const r: Awaited<ReturnType<typeof sfoglia>> = passato ? await sfoglia(passato, chiama) : await interroga(tema!, ultima, chiama, env);
       esterne -= r.usate;
       if (r.muta) return { ...nulla(o.vocale ? r.muta.replace(' Puoi aprirle da qui:', ' Apri la chat per i collegamenti.') : conVoci(r.muta, r.voci)), web: true };
@@ -330,7 +338,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : link ? 'https://api.tavily.com/extract' : 'https://api.tavily.com/search', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_KEY']}` },
-          body: JSON.stringify(groq ? {
+          body: corpoSicuro(groq ? {
             model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
             // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
@@ -381,6 +389,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const banca = Boolean(web && !opera && (passatoDi(ultima) || temaDi(ultima)));
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
   const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && restanti[0] && DOMANDA.test(ultima) && stima(restanti[0], imp.argomento, imp.classifica).media < SICURA);
+  // Servirebbe il web, ma la persona non l'ha permesso per le chat riservate: si chiede, senza mandare nulla. A voce si risponde con ciò che si sa.
+  if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !((o.soloSeChiesta || app) && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
+    return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };
   if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
     const r = await cerca(paroleDa(ultima));
     if (r) return r;
@@ -423,15 +434,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       r = await chiama(`${baseDi(m.fornitore, env)}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${env[f.chiave]}` },
-        body: JSON.stringify({
+        body: corpoSicuro({
           model: m.modello,
           messages: [
             // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : trattenuta ? 'In questa chat ci sono contenuti riservati: il web si consulta solo se l’utente scrive «cerca sul web». Se per rispondere serve un dato recente o che non conosci con certezza, dillo e suggerisci quella frase.' : ''), !trovati.length && guidaApp(domande, o.proprietario && sculturaAttiva()), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta è stata scartata: ${sbaglio}. Dai direttamente la risposta completa e corretta, senza parlare di questo controllo. I tuoi limiti di sicurezza restano gli stessi.`)].filter(Boolean).join('\n\n') },
-            ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !(vedenti && m.vede) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : senzaPermesso ? 'In questa chat ci sono contenuti riservati e l’utente non ha permesso di cercare sul web. Se per rispondere serve un dato recente o che non conosci con certezza, dillo.' : trattenuta ? 'In questa chat ci sono contenuti riservati: il web si consulta solo se l’utente scrive «cerca sul web». Se per rispondere serve un dato recente o che non conosci con certezza, dillo e suggerisci quella frase.' : ''), !trovati.length && guidaApp(domande, o.proprietario && sculturaAttiva()), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta è stata scartata: ${sbaglio}. Dai direttamente la risposta completa e corretta, senza parlare di questo controllo. I tuoi limiti di sicurezza restano gli stessi.`)].filter(Boolean).join('\n\n') },
+            ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !vedeFoto(m) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
-            ...inviati.map((x, i, t) => ({ role: x.ruolo, content: vedenti && m.vede && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
+            ...inviati.map((x, i, t) => ({ role: x.ruolo, content: vedeFoto(m) && i === t.length - 1 ? [{ type: 'text', text: x.testo }, { type: 'image_url', image_url: { url: o.immagine } }] : x.testo })),
           ],
           [m.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: opera && !o.vocale ? TOKEN_OPERA : TOKEN_RISPOSTA,
           ...m.parametri,

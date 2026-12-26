@@ -1,6 +1,6 @@
 import type { NomeFornitore } from './modelli';
-import { FORNITORI } from './modelli';
-import type { Consenso } from '@/lib/consenso';
+import { FORNITORI, MODELLI } from './modelli';
+import { DATI, type Consenso } from '@/lib/consenso';
 
 /**
  * Chi può ricevere cosa. Una regola sola per prima risposta, rilettura, giudizio, rifacimento e riserve:
@@ -11,23 +11,31 @@ import type { Consenso } from '@/lib/consenso';
 export type Perimetro = { proprietario: boolean; consenso: Consenso; chiuso: boolean };
 
 /**
- * Con contenuti chiusi servono tutte e due: il fornitore è in questo elenco E la persona gli ha detto di sì con il tasto (`consensi`, migrazione 0009).
- * Nessun consenso, tabella mancante o vuota = nessuno riceve nulla. Il ruolo di proprietario non conta.
+ * Con contenuti chiusi servono tutte e due: il fornitore è in questo elenco E la persona gli ha detto di sì, per nome (`consensi`, migrazione 0009).
+ * Nessun consenso, tabella mancante, testo cambiato = nessuno riceve nulla. Il ruolo di proprietario non conta.
  *
- * Elenco esplicito di chi può rispondere quando il contenuto è chiuso: gli stessi nomi scritti in `src/app/dati.tsx`, che l'utente legge.
- * Un fornitore nuovo non ci entra da solo, anche se dichiara di non addestrare. `DESTINATARI_RISERVATI` può solo restringere.
+ * Gli stessi nomi scritti in `src/app/dati.tsx`, che l'utente legge. Un fornitore nuovo non ci entra da solo, anche se dichiara di non addestrare.
  */
-export const AUTORIZZATI: readonly NomeFornitore[] = ['groq', 'cloudflare', 'openrouter'];
+export const AUTORIZZATI: readonly NomeFornitore[] = DATI;
 type Ambiente = Record<string, string | undefined>;
-const autorizzato = (n: NomeFornitore, env: Ambiente) => {
+/** `DESTINATARI_RISERVATI` può solo restringere, e vale per tutto ciò che può essere riservato: risposte, voce, foto, ricerca (groq, tavily, archivi). */
+const ammesso = (nome: string, env: Ambiente) => {
   const scelti = env.DESTINATARI_RISERVATI?.split(',').map((x) => x.trim()).filter(Boolean);
-  return AUTORIZZATI.includes(n) && !FORNITORI[n].usaDati && (!scelti?.length || scelti.includes(n));
+  return !scelti?.length || scelti.includes(nome);
 };
+const autorizzato = (n: NomeFornitore, env: Ambiente) => AUTORIZZATI.includes(n) && !FORNITORI[n].usaDati && ammesso(n, env);
 
 export const puoRispondere = (n: NomeFornitore, p: Perimetro, env: Ambiente = process.env) =>
-  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? autorizzato(n, env) && p.consenso.destinatari.includes(n) : !FORNITORI[n].usaDati || p.consenso.addestra.includes(n));
-/** Cercare sul web con contenuti chiusi: solo se la persona l'ha permesso. */
-export const puoCercare = (p: Perimetro) => !p.chiuso || p.consenso.destinatari.includes('web');
+  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? autorizzato(n, env) && p.consenso.includes(n) : !FORNITORI[n].usaDati || p.consenso.includes(n));
+/** Cercare con contenuti chiusi: serve il sì alla ricerca, e a Groq anche quello ai dati riservati. Ogni destinazione si controlla da sola. */
+export const puoCercare = (dove: 'web-groq' | 'web-tavily' | 'archivi', p: Perimetro, env: Ambiente = process.env) =>
+  !p.chiuso || (p.consenso.includes('web') && ammesso(dove.replace('web-', ''), env) && (dove !== 'web-groq' || p.consenso.includes('groq')));
+/** La registrazione può contenere qualunque cosa: serve il suo sì, distinto da quello ai dati riservati. */
+export const puoTrascrivere = (c: Consenso, env: Ambiente = process.env) => c.includes('voce') && ammesso('groq', env);
+/** Chi può leggere una foto se la persona preme il tasto: i nomi firmati nel permesso, solo fra chi ha un'AI che vede. */
+export const lettoriFoto = (env: Ambiente = process.env) => AUTORIZZATI.filter((n) => autorizzato(n, env) && MODELLI.some((m) => m.fornitore === n && m.vede));
+/** La descrizione di un'immagine può nascere da una chat riservata: serve il suo sì, distinto dagli altri. */
+export const puoDisegnare = (c: Consenso, env: Ambiente = process.env) => c.includes('immagini') && ammesso('cloudflare', env);
 /** Almeno un'AI può rispondere? Se no si chiede il permesso, prima di mandare qualunque cosa. */
 export const qualcunoPuo = (p: Perimetro, env: Ambiente = process.env) => AUTORIZZATI.some((n) => puoRispondere(n, p, env));
 

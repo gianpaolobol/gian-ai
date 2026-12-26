@@ -1,4 +1,4 @@
-import { VERSIONE } from './consenso';
+import { VERSIONE, type Permesso } from './consenso';
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
 import type { Modifica } from './modifiche';
@@ -51,7 +51,7 @@ export const SEGNO_GITHUB = 'GitHub: ';
 export const SEGNO_MEMORIA = 'Memoria';
 /** Segna le risposte nate dai dati di un'altra app: anche quelle restano lontane da chi addestra. */
 export const SEGNO_ABILITA = 'App: ';
-export type Risposta = { /** Le app da cui vengono i dati usati. */ abilita?: string[]; testo: string; modello: string; fornitore: string; id: string; web?: boolean; memoria?: number; memoriaPersa?: boolean; prova?: string; /** La foto non è partita: serve il tasto. */ chiediFoto?: boolean; /** Permesso firmato, quando l'app ha chiesto quello. */ permesso?: string; /** Servono dati riservati e manca il sì della persona. */ chiediConsenso?: boolean; ricordi?: RicordoProposto[]; /** Permesso di far valutare questa risposta, una volta sola. */ giudizio?: string };
+export type Risposta = { /** Le app da cui vengono i dati usati. */ abilita?: string[]; testo: string; modello: string; fornitore: string; id: string; web?: boolean; memoria?: number; memoriaPersa?: boolean; prova?: string; /** La foto non è partita: serve il tasto. */ chiediFoto?: boolean; /** Permesso firmato, quando l'app ha chiesto quello. */ permesso?: string; /** Manca un sì della persona: per i dati riservati o per cercare sul web. */ chiediConsenso?: 'dati' | 'web'; ricordi?: RicordoProposto[]; /** Permesso di far valutare questa risposta, una volta sola. */ giudizio?: string };
 /** L'etichetta salvata con la risposta. I segni di riservatezza stanno prima dei nomi lunghi, che possono essere tagliati. */
 export const etichetta = (r: Risposta, repo?: string | null) =>
   [r.modello, r.fornitore, r.web && 'Web', r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', r.abilita?.length && `${SEGNO_ABILITA}${r.abilita.join(', ')}`, repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
@@ -72,12 +72,12 @@ export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocal
 }
 
 export type ModelloDisponibile = { id: string; etichetta: string; fornitore: string; attitudini: string[] };
-export type Account = { proprietario: boolean; vocePersonale: boolean; github: boolean; /** Oggetti 3D interi da una foto. */ scultura?: boolean; modelli: ModelloDisponibile[] };
+export type Account = { /** Ciò a cui la persona ha detto sì, letto dal server. */ permessi: string[]; proprietario: boolean; vocePersonale: boolean; github: boolean; /** Oggetti 3D interi da una foto. */ scultura?: boolean; modelli: ModelloDisponibile[] };
 export const leggiAccount = async (): Promise<Account> =>
   (await chiama('account', { method: 'GET' })).json();
 
-export const leggiConsenso = async (): Promise<boolean> => (await (await chiama('consenso', { method: 'GET' })).json()).dato === true;
-export const daiConsenso = async (dato: boolean): Promise<void> => { await chiama('consenso', { body: JSON.stringify({ dato, versione: VERSIONE }) }); };
+export const leggiPermessi = async (): Promise<string[]> => (await (await chiama('consenso', { method: 'GET' })).json()).permessi;
+export const cambiaPermessi = async (c: { concedi?: Permesso[]; togli?: Permesso[] }): Promise<string[]> => (await (await chiama('consenso', { body: JSON.stringify({ ...c, versione: VERSIONE }) })).json()).permessi;
 
 export type AbilitaApp = { id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number };
 let giro: Promise<string> | null = null;

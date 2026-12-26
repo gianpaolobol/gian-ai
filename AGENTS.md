@@ -357,3 +357,14 @@ Dalla terza revisione di ChatGPT sulla PR 31, consegnata da Gian. Prevale sulle 
 - **Lavori 3D.** Il turno di spedizione sta nel database: `prenota_scultura` lo dà a una sola richiesta. Solo un 4xx è un rifiuto certo; con 5xx o silenzio il lavoro è `ignoto` e prima di rispedire si chiede al motore. Se il motore non risponde non si rispedisce.
 - **Destinazione 3D.** `verificaTutto` rilegge conto, piano, Space e scheda prima di avvio, esito e ritiro; il biglietto porta il conto dell'avvio. Biglietto, registro e motore: un'ora. Fra controllo e invio resta un attimo che nessuno può chiudere.
 - **Migrazioni.** 0007, 0008 e 0009 insieme, prima di pubblicare. Ritorno in `server/supabase/ritorno/0007-0009.sql`.
+
+## [Claude] Rettifica: permessi separati, pulizia unica, divieto sulle foto, motore spento — 2026-12-26
+
+Dalla revisione di ChatGPT `eff7d469` su GIA-112, consegnata da Gian. Prevale sulle sezioni precedenti.
+
+- **Permessi.** Uno per voce in `src/lib/consenso.ts`: `groq`, `cloudflare`, `openrouter` (dati riservati), `web`, `voce`, `foto`, `immagini`, `gemini`. Si danno e si tolgono con `/api/consenso` (`concedi`, `togli`), in Impostazioni o con il tasto nel punto in cui servono. Versione diversa da `VERSIONE` = tutti nulli, Gemini compreso: cambiando un testo si alza e va cambiata anche nella riga del proprietario in 0009, finché non è eseguita. `ricordi_per` e `addestra` non esistono più.
+- **Destinazioni.** `src/server/destinatari.ts` decide per risposte, ricerca (Groq, Tavily e archivi separati), voce, foto e immagini. `DESTINATARI_RISERVATI` vale per tutte. Senza `voce` l'audio non si legge nemmeno.
+- **Pulizia.** Il corpo di ogni richiesta a un'AI o a un motore si scrive solo con `corpoSicuro` di `src/server/invio.ts`; ciò che non è JSON passa da `redigi`. Mai `JSON.stringify` diretto verso un fornitore. Se la pulizia cambia la domanda o la risposta, il giudice non le riceve. Una password scritta come parola comune non è riconoscibile.
+- **Foto.** Senza tasto o permesso `foto` si chiede sempre. Un divieto scritto (`fotoVietata`) vince su tasto, permesso firmato e permesso generale, anche nello stesso messaggio: si riparte solo allegando di nuovo la foto. Il permesso firmato nomina i fornitori. Il server non può sapere se un dito ha premuto.
+- **Motore 3D.** Serve `MOTORE_3D=acceso` oltre alle chiavi. Fino alla qualifica di gennaio non si imposta.
+- **Rilascio.** Passi, prove e ritorno in `docs/RILASCIO.md`.
