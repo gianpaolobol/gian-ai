@@ -12,7 +12,7 @@ import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
@@ -23,6 +23,7 @@ import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { estraiPagina } from '@/pagina/formato';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
+import { SCULTURA_IGNOTA, SCULTURA_SPENTA, comandoScultura, fotoPerAI } from '@/lib/scultura-comando';
 import { useStato } from '@/lib/stato';
 import { caratteri, colori } from '@/lib/tema';
 
@@ -148,7 +149,10 @@ export default function Chat() {
       // Con un file allegato non si legge GitHub: sono due lavori diversi e la scheda occupa lo stesso spazio.
       const base = baseDi(cronologia, cronologia.length - 1);
       const letto = account?.github && !base ? await consultaGithub(cronologia, fonte, c.signal) : null;
-      const immagine = base?.allegato.tipo === 'immagine' ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
+      const domanda = leggiAllegato(cronologia.at(-1)?.testo ?? '').testo, richiesta = base ? leggiAllegato(cronologia.findLast((m) => m.ruolo === 'user' && leggiAllegato(m.testo).allegato?.id === base.allegato.id)?.testo ?? '').testo : '';
+      // Vale anche quando si rifà una risposta: una richiesta di modello 3D non porta mai la foto alle AI della chat.
+      if (base && comandoScultura(domanda, base.allegato)) throw new Error('La foto va solo al motore 3D: usa il riquadro qui sopra.');
+      const immagine = base?.allegato.tipo === 'immagine' && fotoPerAI(richiesta, domanda, base.allegato) ? ((await perAI(base.allegato.id).catch(() => null)) ?? undefined) : undefined;
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
@@ -194,6 +198,13 @@ export default function Chat() {
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
+    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+  };
+
+  /** Un oggetto 3D intero dalla foto: la struttura prepara il riquadro, la foto parte solo con il tasto. */
+  const modella = async (testo: string, cronologia: Voce[], conversazione: string | null) => {
+    const esito = voce({ ruolo: 'assistant', testo, modello: 'Gian AI' });
+    porta('domanda'); setMessaggi([...cronologia, esito]); setAttesa(false);
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
@@ -273,7 +284,12 @@ export default function Chat() {
     if (mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
     const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
-    if (ordine) await ricorda(ordine, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
+    // Se non si sa ancora se il motore c'è, si chiede: intanto la foto non va a nessuna AI al posto suo.
+    const pronto = comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null), conto = pronto && !account ? await leggiAccount().catch(() => null) : account;
+    if (mio !== turno.current) return;
+    if (pronto && !conto?.scultura) { await modella(conto ? SCULTURA_SPENTA : SCULTURA_IGNOTA, cronologia, id); return; }
+    const scultura = pronto;
+    if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
   };
 
   const scegli = async () => {

@@ -295,3 +295,39 @@ Dal piano di ChatGPT su GIA-112 (GA30-01…07), consegnato da Gian. Prevale sull
 - Voti e disponibilità sono separati: risposta vuota, errore o attesa mettono in pausa il modello e non toccano il voto. Quota e pause stanno in `uso_modelli`, la qualità in `esiti_ia`. La latenza non si registra.
 - La migrazione 0007 si può eseguire prima di pubblicare. Senza, tutto funziona, ma le chat riaperte valgono come riservate.
 - Limiti: il testo che l'utente copia a mano da una chat riservata nella domanda non è riconoscibile. La calibrazione dei rilettori è simulata, non provata con AI vere.
+
+## [Claude] Oggetti 3D interi da una foto — 2026-12-26
+
+Richiesta di Gian: un motore che non dipenda dal suo PC. Gira in uno Space privato su Hugging Face ZeroGPU; il codice del motore sta in officina-3d.
+
+- Spento finché mancano `HF_TOKEN_3D` e `HF_SPAZIO_3D`: senza, app e risposte restano come prima. Nessuna migrazione.
+- Prima di ogni foto `src/server/scultura.ts` controlla che il conto non sia PRO, non abbia un pagamento e che lo Space stia su ZeroGPU. Nel dubbio la foto non parte. Mai togliere questo controllo e mai passare a un piano a pagamento.
+- Solo il proprietario: i 5 minuti al giorno sono del suo conto. Per aprirlo agli invitati serve prima dirlo in `src/app/dati.tsx`.
+- La richiesta la riconosce la struttura (`comandoScultura`), senza AI; il blocco `<<<SCULTURA` scritto da un'AI si scarta. La foto parte solo con il tasto. Logo, litofania, rilievo e contorno restano sul dispositivo.
+- Il codice del lavoro lo sceglie l'app e resta sul dispositivo: chiudere Safari non ferma nulla e lo stesso lavoro non parte due volte.
+- L'indirizzo del file dato dallo Space non si segue mai: si ricompone, e la chiave non segue i rinvii.
+- `src/solido/scultura.ts` è il gemello di `maglia.py` in officina-3d: si cambiano insieme.
+
+## [Claude] Rettifica: Oggetti 3D interi da una foto — 2026-12-26
+
+Dalla revisione di ChatGPT sulla PR 29.
+
+- Prima di ogni foto si controlla anche che lo Space sia privato, dello stesso conto della chiave e all'indirizzo che chiamiamo, e la scheda video su cui gira adesso, non solo quella richiesta.
+- Il file ritirato si conta mentre passa: oltre 25 MB si interrompe, qualunque dimensione dichiari.
+- Se l'account non è ancora caricato, l'app lo chiede prima di decidere: una foto destinata al motore 3D non finisce intanto a un'altra AI. A motore spento resta il comportamento già pubblicato, con la foto letta dalle AI della chat.
+
+## [Claude] Rettifica: foto e modelli 3D — 2026-12-26
+
+Dal piano di ChatGPT su GIA-112 (GA29-01…05), consegnato da Gian. Prevale sulle sezioni precedenti.
+
+- Chiedere un modello 3D non autorizza a far vedere la foto a un'altra AI. Motore spento, account ospite o non verificabile: risponde l'app, la foto resta dov'è. Le regole stanno in `src/lib/scultura-comando.ts` e valgono uguali nell'app e in `/api/chat`. Dopo una richiesta 3D la foto va alle AI della chat solo se l'utente chiede di guardarla (`fotoPerAI`).
+- Lo Space deve dichiarare il proprio indirizzo e deve essere quello atteso: mancante, scritto male o diverso = non parte nulla.
+- Esito e file si chiedono solo con il biglietto firmato che il server dà all'avvio: lega utente, lavoro e Space verificato, e dura due ore.
+- `pulisciFoto` toglie posizione, telefono e commenti anche sul server. Non si rifiutano le foto con EXIF: Safari ne aggiunge uno suo a ogni copia.
+- Il codice del lavoro si salva prima di spedire la foto. Se la risposta si perde resta «sospeso»: riprovando si usa lo stesso codice, e il motore non lo rifà.
+- ZeroGPU gratuita non è garantita: su dati mancanti o incoerenti ci si ferma, mai si passa ad altro hardware.
+
+## [Claude] Contratto con il motore 3D — 2026-12-26
+
+- `tests/dati/contratto-scultura.json` è la copia identica di quello del motore: codici, foto, limiti, stati, file, scadenza. Si cambiano insieme, con i test dei due lati.
+- `tests/motore.test.ts` prova app e rotta contro il motore avviato davvero con la scheda video finta: `MOTORE_PROVA=http://127.0.0.1:porta npx vitest run tests/motore.test.ts`. Senza quella variabile controlla solo il contratto. Chi tocca `scultura.ts` lo esegue.
