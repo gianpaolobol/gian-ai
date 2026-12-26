@@ -167,3 +167,15 @@ Decisione di Gian: un'intelligenza nostra valuta da sola le risposte, diventa pi
 - La migrazione `0005_apprendimento.sql` si può eseguire prima di pubblicare. Senza, la chat funziona come prima e non impara.
 - Una AI nuova in `modelli.ts` parte dalle sue attitudini e si fa strada da sola. Chi cambia `etichetta` a un'AI le fa perdere l'esperienza.
 - Per insegnare argomenti si aggiungono esempi inventati in `argomenti.ts`, mai frasi vere degli utenti.
+
+## [Claude] Creazioni: documenti, fogli, immagini, modelli 3D — 2026-12-26
+
+Decisione di Gian: sono capacità dell'orchestratore, uguali per ogni AI, non delle singole AI.
+
+- La struttura riconosce la richiesta (`src/server/capacita.ts`) e solo allora spiega il formato all'AI di turno. L'AI consegna testo in un blocco `<<<DOCUMENTO`, `<<<FOGLIO`, `<<<SOLIDO` o `<<<IMMAGINE` chiuso da `<<<FINE` (`src/lib/opere.ts`). Un'opera che non si può costruire torna a un'altra AI (`operaGuasta`).
+- I file nascono sul dispositivo dal testo della chat: niente archivio sul server. Word, Excel e PDF in `src/documenti/`; modelli 3D in `src/solido/`, un lettore nostro del linguaggio OpenSCAD più il nucleo manifold-3d (Apache-2.0). Mai `eval`: ciò che il lettore non conosce è un errore con la riga.
+- `src/solido/` non dipende dal resto dell'app: è pensato per essere riusato in officina-3d. Chi lo migliora lo fa in un posto solo.
+- `public/motori/` è la copia di `node_modules/manifold-3d`: si aggiornano insieme (lo controlla un test).
+- Immagini: si aggiunge un generatore in `src/server/immagini.ts` solo se è gratuito via API e senza carta. Verificato il 26/12/2026: Nano Banana (Google) e Muse Image (Meta) sono gratuiti solo nelle loro app, via API si pagano. Generatori 3D da foto con API gratuita: nessuno.
+- Le immagini consumano gli stessi 10.000 neuroni al giorno delle AI di Cloudflare: chi alza un tetto rifà la somma.
+- Mai creazioni a voce o nelle chat collegate a GitHub.

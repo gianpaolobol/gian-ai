@@ -35,10 +35,11 @@ function useSalva() {
 const OOXML = 'application/vnd.openxmlformats-officedocument.';
 function Carta({ opera: o }: Props) {
   const [aperta, setAperta] = useState(false), { attesa, errore, salva } = useSalva(), foglio = o.tipo === 'foglio';
-  const lunga = o.corpo.length > 700;
+  // Il titolo è già in cima alla scheda: nell'anteprima non si ripete.
+  const vista = o.corpo.replace(/^#\s+(.*)\n+/, (r, x) => (x.replace(/[*`"«»]/g, '').trim().toLowerCase() === o.titolo.toLowerCase() ? '' : r)), lunga = vista.length > 700;
   return (
     <>
-      <View style={!aperta && lunga ? s.chiusa : undefined}><Markdown testo={foglio ? o.corpo.replace(/^(#{1,6}\s+.*)\n(?=\|)/gm, '$1\n\n') : o.corpo} /></View>
+      <View style={!aperta && lunga ? s.chiusa : undefined}><Markdown testo={vista} /></View>
       {lunga ? <Bottone testo={aperta ? 'Mostra meno' : 'Mostra tutto'} variante="testo" onPress={() => setAperta(!aperta)} /> : null}
       {o.incompleta ? <Avviso>Il testo è arrivato tagliato: chiedi di completarlo o di dividerlo in parti.</Avviso> : null}
       {errore ? <Avviso>{errore}</Avviso> : null}

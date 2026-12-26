@@ -58,3 +58,4 @@ it('esporta file validi e segnala supporti e pezzi staccati', () => {
   const g = fa('module dente(){ translate([18,-2,0]) cube([5,4,8]); } difference(){ union(){ cylinder(r=19,h=8,$fn=90); for(i=[0:17]) rotate(i*20) dente(); } translate([0,0,-1]) cylinder(d=5,h=10,$fn=40); }');
   mkdirSync('dist/prove', { recursive: true }); writeFileSync('dist/prove/ingranaggio.stl', stl(g.maglia)); writeFileSync('dist/prove/ingranaggio.3mf', tremf(g.maglia, 'Ingranaggio <1>')); expect(stl(g.maglia).length).toBe(84 + g.misure.triangoli * 50);
 });
+it('il motore pubblicato è lo stesso delle dipendenze', () => { for (const f of ['manifold.js', 'manifold.wasm']) expect(readFileSync(`public/motori/${f}`).equals(readFileSync(`node_modules/manifold-3d/${f}`))).toBe(true); });
