@@ -20,6 +20,7 @@ import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessa
 import { useDettatura } from '@/lib/dettatura';
 import { DETTATURA_MS, TESTO_MAX } from '@/lib/limiti';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
+import { estraiPagina } from '@/pagina/formato';
 import { baseDi, conAllegato, leggiAllegato, leggiOpere, type Allegato, type Base } from '@/lib/opere';
 import { aggiungiRicordi, comandoRicorda, type RicordoProposto } from '@/lib/ricordi';
 import { useStato } from '@/lib/stato';
@@ -252,7 +253,7 @@ export default function Chat() {
 
   const inviando = useRef(false);
   const invia = async (contenuto = bozza) => {
-    const testo = contenuto.trim() || (allegato ? 'Guarda questo file e dimmi cosa contiene.' : '');
+    const testo = contenuto.trim() || (allegato ? (allegato.tipo === 'pagina' ? 'Guarda questa pagina e dimmi cosa contiene.' : 'Guarda questo file e dimmi cosa contiene.') : '');
     // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
     if (!testo || attesa || apre || inviando.current) return;
     // Dettando si può superare il limite: il testo resta nella casella, con l'avviso.
@@ -281,6 +282,9 @@ export default function Chat() {
     catch (e) { if (mio === turno.current) setErrore(e instanceof Error && e.message ? e.message : 'Il file non si apre.'); }
     setApre(false);
   };
+
+  /** Una pagina copiata con il segnalibro diventa un allegato appena la si incolla. */
+  const scrivi = (t: string) => { const p = t.includes('<<<FINE ALLEGATO') ? estraiPagina(t) : null; if (p) { setAllegato(p.allegato); setBozza(p.resto); } else setBozza(t); };
 
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
   const adesso = useRef({ invia, bozza });
@@ -430,7 +434,7 @@ export default function Chat() {
               : account?.github && !fonte && !occupata ? <Tasto nome="codice" etichetta="Leggi da GitHub" misura={20} colore={colori.tenue} onPress={apriGithub} /> : allegatiDisponibili && !occupata ? null : <View style={{ width: 14 }} />}
             {allegatiDisponibili && !ascoltando && !occupata ? <Tasto nome="allega" etichetta="Allega un file" misura={20} colore={colori.tenue} onPress={scegli} /> : null}
             {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
-                          <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={setBozza} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
+                          <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={scrivi} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
                 multiline style={s.ingresso}
                 onKeyPress={(e) => {
                   const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };

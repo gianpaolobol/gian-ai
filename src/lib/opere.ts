@@ -1,11 +1,11 @@
 /** Formato con cui qualunque AI consegna un'opera. L'AI scrive solo testo: file, immagini e solidi li costruisce la struttura. */
 /** `disegno` nasce da zero; `ritocco` cambia il DWG, DXF o SVG allegato e lascia intatto tutto il resto. */
-export type TipoOpera = 'documento' | 'foglio' | 'solido' | 'immagine' | 'disegno' | 'ritocco';
+export type TipoOpera = 'documento' | 'foglio' | 'solido' | 'immagine' | 'disegno' | 'ritocco' | 'pagina';
 export type Forma = 'quadrata' | 'orizzontale' | 'verticale';
 export type Opera = { tipo: TipoOpera; titolo: string; corpo: string; forma: Forma; incompleta: boolean };
 
-const BLOCCO = /(?:^```\w*[ \t]*\n)?^[ \t]*<<<(DOCUMENTO|FOGLIO|SOLIDO|IMMAGINE|DISEGNO|RITOCCO)\b[ \t]*(.*?)[ \t]*(?:>>>)?[ \t]*\n([\s\S]*?)(?:^[ \t]*<<<FINE\b[^\n]*(?:\n```[ \t]*$)?|(?![\s\S]))/gm;
-const NOMI: Record<TipoOpera, string> = { documento: 'Documento', foglio: 'Foglio', solido: 'Modello 3D', immagine: 'Immagine', disegno: 'Disegno', ritocco: 'Disegno modificato' };
+const BLOCCO = /(?:^```\w*[ \t]*\n)?^[ \t]*<<<(DOCUMENTO|FOGLIO|SOLIDO|IMMAGINE|DISEGNO|RITOCCO|PAGINA)\b[ \t]*(.*?)[ \t]*(?:>>>)?[ \t]*\n([\s\S]*?)(?:^[ \t]*<<<FINE\b[^\n]*(?:\n```[ \t]*$)?|(?![\s\S]))/gm;
+const NOMI: Record<TipoOpera, string> = { documento: 'Documento', foglio: 'Foglio', solido: 'Modello 3D', immagine: 'Immagine', disegno: 'Disegno', ritocco: 'Disegno modificato', pagina: 'Pagina web' };
 
 export function leggiOpere(testo: string): { testo: string; opere: Opera[] } {
   const opere: Opera[] = [];
@@ -20,9 +20,9 @@ export function leggiOpere(testo: string): { testo: string; opere: Opera[] } {
   return { testo: resto.replace(/\n{3,}/g, '\n\n').trim(), opere };
 }
 /** Un file allegato resta sul dispositivo: nel messaggio viaggiano solo il nome e la scheda di ciò che contiene. */
-export type TipoAllegato = 'immagine' | 'disegno' | 'solido';
+export type TipoAllegato = 'immagine' | 'disegno' | 'solido' | 'pagina';
 export type Allegato = { id: string; tipo: TipoAllegato; nome: string; scheda: string };
-const ALLEGATO = /\n*<<<ALLEGATO (\w+) (immagine|disegno|solido) ([^\n]*)\n([\s\S]*?)\n<<<FINE ALLEGATO\s*$/;
+const ALLEGATO = /\n*<<<ALLEGATO (\w+) (immagine|disegno|solido|pagina) ([^\n]*)\n([\s\S]*?)\n<<<FINE ALLEGATO\s*$/;
 export const conAllegato = (testo: string, a: Allegato | null) => (a ? `${testo}\n\n<<<ALLEGATO ${a.id} ${a.tipo} ${a.nome.replace(/\s+/g, ' ').slice(0, 120)}\n${a.scheda.replace(/<<</g, '‹‹‹')}\n<<<FINE ALLEGATO` : testo);
 export function leggiAllegato(testo: string): { testo: string; allegato: Allegato | null } { const m = ALLEGATO.exec(testo); return m ? { testo: testo.slice(0, m.index).trim(), allegato: { id: m[1], tipo: m[2] as TipoAllegato, nome: m[3], scheda: m[4] } } : { testo, allegato: null }; }
 

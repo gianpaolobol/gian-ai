@@ -13,7 +13,7 @@ describe('Gian AI sa come funziona', () => {
     const g = guidaApp('mi ascolti?');
     expect(g).toMatch(/altra app .*registrazione si ferma/);
     expect(g).not.toMatch(/iPhone|TestFlight|Previsto|disponibile/);
-    expect(g.length).toBeLessThan(4_600);
+    expect(g.length).toBeLessThan(5_000);
   });
   it('parlando di repo nessuna AI promette un tasto', () => {
     expect(guidaApp('aggiungi una cosa alla repo')).toMatch(/non prometterlo mai.*Crea una repo chiamata nome/s);

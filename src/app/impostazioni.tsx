@@ -98,6 +98,7 @@ export default function Impostazioni() {
           valore={preferenze.memoria} onChange={(v) => imposta({ memoria: v })} />
         <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
       </Sezione>
+      <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
         {uso ? (
