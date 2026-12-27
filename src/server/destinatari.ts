@@ -8,7 +8,7 @@ import { DATI, type Consenso } from '@/lib/consenso';
  *
  * `chiuso` = il contenuto è riservato, deriva da qualcosa di riservato o non si sa da dove viene.
  */
-export type Perimetro = { proprietario: boolean; consenso: Consenso; chiuso: boolean };
+export type Perimetro = { proprietario: boolean; consenso: Consenso; chiuso: boolean; /** È chiuso soltanto perché contiene ricordi: niente file, GitHub, altre app o provenienza sconosciuta. */ soloMemoria?: boolean };
 
 /**
  * Con contenuti chiusi servono tutte e due: il fornitore è in questo elenco E la persona gli ha detto di sì, per nome (`consensi`, migrazione 0009).
@@ -25,8 +25,13 @@ const ammesso = (nome: string, env: Ambiente) => {
 };
 const autorizzato = (n: NomeFornitore, env: Ambiente) => AUTORIZZATI.includes(n) && !FORNITORI[n].usaDati && ammesso(n, env);
 
+/**
+ * Decisione di Gian del 27/12/2026: i SUOI ricordi vanno a tutte le AI, anche a quella che addestra, finché il permesso `gemini` è acceso.
+ * Vale solo per lui e solo per i ricordi: agli invitati nessuno ha chiesto questa scelta.
+ */
+const ricordiSuoi = (n: NomeFornitore, p: Perimetro, env: Ambiente) => Boolean(p.soloMemoria && p.proprietario && FORNITORI[n].usaDati && p.consenso.includes(n) && ammesso(n, env));
 export const puoRispondere = (n: NomeFornitore, p: Perimetro, env: Ambiente = process.env) =>
-  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? autorizzato(n, env) && p.consenso.includes(n) : !FORNITORI[n].usaDati || p.consenso.includes(n));
+  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? (autorizzato(n, env) && p.consenso.includes(n)) || ricordiSuoi(n, p, env) : !FORNITORI[n].usaDati || p.consenso.includes(n));
 /** Cercare con contenuti chiusi: serve il sì alla ricerca, e a Groq anche quello ai dati riservati. Ogni destinazione si controlla da sola. */
 export const puoCercare = (dove: 'web-groq' | 'web-tavily' | 'archivi', p: Perimetro, env: Ambiente = process.env) =>
   !p.chiuso || (p.consenso.includes('web') && ammesso(dove.replace('web-', ''), env) && (dove !== 'web-groq' || p.consenso.includes('groq')));
@@ -41,10 +46,11 @@ export const qualcunoPuo = (p: Perimetro, env: Ambiente = process.env) => AUTORI
 
 /**
  * Rileggere o giudicare: è un invio in più, quindi serve un'autorizzazione in più.
- * Contenuti chiusi: nessun invio, bastano i controlli della struttura. `RILETTURA_RISERVATA=stesso-fornitore`, decisione di Gian,
+ * I ricordi non la impediscono: chi rilegge è fra chi li riceve già per rispondere. Prima bastava un ricordo salvato perché Gian AI non imparasse più nulla.
+ * Altri contenuti chiusi: nessun invio, bastano i controlli della struttura. `RILETTURA_RISERVATA=stesso-fornitore`, decisione di Gian,
  * permette la rilettura al solo fornitore che ha appena ricevuto quegli stessi testi per rispondere.
  */
 export function puoRileggere(n: NomeFornitore, autore: NomeFornitore, p: Perimetro, env: Ambiente = process.env): boolean {
   if (FORNITORI[n].usaDati || !puoRispondere(n, p, env)) return false;
-  return !p.chiuso || (env.RILETTURA_RISERVATA === 'stesso-fornitore' && n === autore);
+  return !p.chiuso || Boolean(p.soloMemoria) || (env.RILETTURA_RISERVATA === 'stesso-fornitore' && n === autore);
 }

@@ -10,7 +10,7 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { ISTRUZIONI_CERCA, ISTRUZIONI_GROQ, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoSicuro, redigi } from './invio';
@@ -49,6 +49,8 @@ export type Opzioni = {
   ricerca?: Ricerca;
   /** Nella chat c'è, o potrebbe esserci, altro materiale riservato oltre ai ricordi: si cerca solo se l'utente lo chiede in modo esplicito. */
   soloSeChiesta?: boolean;
+  /** Nella conversazione, di riservato, ci sono al massimo ricordi. */
+  soloMemoria?: boolean;
   /** Nella chat ci sono dati di un'altra app o di un file: al motore va solo l'ultima domanda. */
   soloUltima?: boolean;
   /** Presente = l'ordine delle AI lo decide l'esperienza raccolta. Assente = attitudini scritte a mano. */
@@ -83,8 +85,8 @@ export function classifica(testo: string, vocale = false): Attitudine {
 }
 
 /** Anche i ricordi solo disponibili chiudono: un'AI che li ha davanti può usarli nella risposta. */
-export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consenso' | 'fonti' | 'ricordi' | 'abilita' | 'riservata'>): Perimetro =>
-  ({ proprietario: o.proprietario, consenso: o.consenso, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
+export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consenso' | 'fonti' | 'ricordi' | 'abilita' | 'riservata' | 'soloMemoria'>): Perimetro =>
+  ({ soloMemoria: Boolean(o.soloMemoria && !o.fonti && !o.abilita?.length), proprietario: o.proprietario, consenso: o.consenso, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
 export function disponibili(o: Opzioni): Modello[] {
   const p = perimetroDi(o);
   return MODELLI.filter((m) => (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && puoRispondere(m.fornitore, p, o.env ?? process.env));
@@ -186,7 +188,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // I file sono di chi li allega: niente ricerche sul web e nessun fornitore che addestra sui messaggi.
   // Un testo lunghissimo contiene già ciò che serve, e le sue parole farebbero partire ricerche a caso.
   const lungo = messaggi.slice(-5).some((m) => m.testo.length > LUNGO);
-  const o: Opzioni = allegato ? { ...o0, ricerca: undefined, riservata: true } : (messaggi.at(-1)?.testo.length ?? 0) > LUNGO ? { ...o0, ricerca: undefined } : o0;
+  const o: Opzioni = allegato ? { ...o0, ricerca: undefined, riservata: true, soloMemoria: false } : (messaggi.at(-1)?.testo.length ?? 0) > LUNGO ? { ...o0, ricerca: undefined } : o0;
   const diretta = !o.vocale && !o.fonti && !o.soltanto && !o.scelto ? rispostaDiretta(ricevuti.at(-1)?.testo ?? '', allegato) : null;
   if (diretta) return { testo: diretta, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
   const vedenti = Boolean(o.immagine && allegato?.tipo === 'immagine');
@@ -238,6 +240,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   let pause: Pause = {};
   /** Ricordi davvero usati, dati di altre app, GitHub, file, o una conversazione non dimostrabilmente libera. */
   const privata = o.riservata !== false || scelti.length > 0 || Boolean(app || o.fonti || allegato);
+  /** Il proprietario ha deciso che i suoi ricordi possono andare anche nelle ricerche: per lui, se c'è solo quello, nessuna restrizione. */
+  const ristretta = privata && !(o.proprietario && perimetroDi(o).soloMemoria);
   /** Se è finita anche l'ultima richiesta il blocco viaggia con quella riservata alla chiusura: non si perde mai. */
   const costa = async (n: NomeFornitore, r: Response, corpo: any): Promise<boolean> => {
     const libera = esterne > 0;
@@ -292,8 +296,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const cerca = async (chieste: string): Promise<Risposta | null> => {
     cercato = true;
     // Un'AI che ha davanti i ricordi potrebbe metterli nelle parole da cercare: le sue si usano solo se non ne contengono nessuno.
-    const stretta = privata && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user').map((x) => paroleDa(x.testo));
-    const parole = !privata || (!stretta && o.ricordi && !portaRicordi(chieste, o.ricordi, sue)) ? chieste : paroleDa(ultima);
+    const stretta = ristretta && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user').map((x) => paroleDa(x.testo));
+    const parole = !ristretta || (!stretta && o.ricordi && !portaRicordi(chieste, o.ricordi, sue)) ? chieste : paroleDa(ultima);
     /** Al motore vanno solo parole dell'utente: le ultime domande servono a capire «e domani?» o «controlla». */
     const daCercare = stretta || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
@@ -346,8 +350,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           body: corpoSicuro(groq ? {
             model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
-            // Pochi messaggi e nessun ricordo: ciò che non arriva qui non può finire in una ricerca.
-            messages: [{ role: 'system', content: istruzioni(Boolean(o.vocale), ISTRUZIONI_GROQ) }, ...taglia(privata ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
+            // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
+            messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoria ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoria].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
             : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
@@ -383,12 +387,13 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       }
       const scritto = corpo?.choices?.[0]?.message;
       const lette = fontiGroq(scritto?.executed_tools);
-      const testo = typeof scritto?.content === 'string' && lette.length ? conFonti(scritto.content, o.vocale ? [] : lette) : '';
+      const conRicordi = !ristretta && scelti.length > 0;
+      const testo = typeof scritto?.content === 'string' && lette.length ? conFonti(conRicordi ? soloFonti(scritto.content, lette) : scritto.content, o.vocale ? [] : lette) : '';
       // Senza nemmeno una pagina trovata la risposta è inventata, anche se sembra buona.
       if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota o senza fonti`); continue; }
       const salvata = { testo, modello: 'GPT-OSS 120B', fornitore: 'Groq', id: 'groq-120b' };
       if (impronta && esterne > 0) { esterne--; await web.salva(impronta, salvata).catch(() => {}); }
-      return { ...salvata, memoria: 0, web: true, ricordi: [] };
+      return { ...salvata, memoria: conRicordi ? scelti.length : 0, web: true, ricordi: [] };
     }
   };
   const banca = Boolean(web && !opera && (passatoDi(ultima) || temaDi(ultima)));
@@ -403,6 +408,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     riordina();
   }
 
+  const daWeb = (t: string) => (scelti.length ? soloFonti(t, trovati.map((x) => x.url)) : t);
   while (restanti.length && esterne >= 2) {
     const tempo = Math.min(o.attesaMs ?? (lungo ? 35_000 : 22_000), fine - Date.now());
     if (tempo < 1_000 && !o.attesaMs) break;
@@ -442,8 +448,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         body: corpoSicuro({
           model: m.modello,
           messages: [
-            // Chi legge pagine del web non riceve i ricordi e non ne propone: un testo esterno non deve poterli usare.
-            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? ISTRUZIONI_CERCA : senzaPermesso ? 'In questa chat ci sono contenuti riservati e l’utente non ha permesso di cercare sul web. Se per rispondere serve un dato recente o che non conosci con certezza, dillo.' : trattenuta ? 'In questa chat ci sono contenuti riservati: il web si consulta solo se l’utente scrive «cerca sul web». Se per rispondere serve un dato recente o che non conosci con certezza, dillo e suggerisci quella frase.' : ''), !trovati.length && guidaApp(domande, o.proprietario && sculturaAttiva()), !trovati.length && memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta è stata scartata: ${sbaglio}. Dai direttamente la risposta completa e corretta, senza parlare di questo controllo. I tuoi limiti di sicurezza restano gli stessi.`)].filter(Boolean).join('\n\n') },
+            // Chi legge pagine del web riceve i ricordi ma non ne propone, e i collegamenti che scrive restano solo se portano alle pagine lette (`soloFonti`):
+            // una pagina ostile non deve poter far uscire un ricordo dentro un indirizzo.
+            { role: 'system', content: [istruzioni(Boolean(o.vocale), trovati.length ? 'I risultati di una ricerca sul web sono qui sotto.' : web && motori.length && !cercato && esterne >= 2 ? (ristretta || !memoria ? ISTRUZIONI_CERCA : ISTRUZIONI_CERCA_RICORDI) : senzaPermesso ? 'In questa chat ci sono contenuti riservati e l’utente non ha permesso di cercare sul web. Se per rispondere serve un dato recente o che non conosci con certezza, dillo.' : trattenuta ? 'In questa chat ci sono contenuti riservati: il web si consulta solo se l’utente scrive «cerca sul web». Se per rispondere serve un dato recente o che non conosci con certezza, dillo e suggerisci quella frase.' : ''), !trovati.length && guidaApp(domande, o.proprietario && sculturaAttiva()), memoria, !trovati.length && app, !trovati.length && propone && !opera && ISTRUZIONI_RICORDO, opera && istruzioniCapacita(opera, Boolean(o.vocale), ultima, tipoAllegato), sbaglio && (opera ? `Un tentativo precedente è stato scartato (${sbaglio}). Evita lo stesso errore.` : `Una prima risposta è stata scartata: ${sbaglio}. Dai direttamente la risposta completa e corretta, senza parlare di questo controllo. I tuoi limiti di sicurezza restano gli stessi.`)].filter(Boolean).join('\n\n') },
             ...(allegato ? [{ role: 'system', content: `${ISTRUZIONI_ALLEGATO[allegato.tipo]}${allegato.tipo === 'immagine' && !vedeFoto(m) ? ' Tu non puoi vederla: dillo se serve per rispondere, non descriverla.' : ''}\n<file nome="${allegato.nome.replace(/["<>]/g, '')}">\n${allegato.scheda}\n</file>` }] : []),
             ...(trovati.length ? [{ role: 'system', content: testoRisultati(trovati) }] : []),
             ...(o.fonti ? [{ role: 'system', content: `${ISTRUZIONI_FONTI}\n${o.vocale ? 'A voce non puoi proporre modifiche: di’ di chiederle nella chat scritta.' : ISTRUZIONI_MODIFICA}\n\n<github>\n${o.fonti}\n</github>` }] : []),
@@ -497,11 +504,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       if (opera || guasto === visto?.certo) sbaglio = guasto;
       if (imp) scartate.push({ argomento: trovati.length ? 'ricerca' : imp.argomento, ia: m.etichetta, voto: 0, peso: PESI.difetto });
       // Meglio una risposta imperfetta di nessuna: si tiene da parte finché un'altra AI non fa meglio.
-      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(proposte.testo, trovati.map((x) => x.url)) : proposte.testo || 'Va bene.', modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: trovati.length ? 0 : scelti.length, web: trovati.length > 0, ricordi: [], ...(app && !trovati.length ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) };
+      if (guasto !== 'segni interni') diScorta ??= { testo: trovati.length ? conFonti(daWeb(proposte.testo), trovati.map((x) => x.url)) : proposte.testo || 'Va bene.', modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: trovati.length > 0, ricordi: [], ...(app && !trovati.length ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) };
       if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
       break;
     }
-    if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(testo, voci) : conFonti(testo, o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: 0, web: true, ricordi: [] });
+    if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(daWeb(testo), voci) : conFonti(daWeb(testo), o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: true, ricordi: [] });
     // Prima di consegnarla la si fa rileggere, ma solo se resta di che rifarla: due richieste per rileggere, due per riprovare.
     const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
     if (daLeggere && imp && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000

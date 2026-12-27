@@ -7,6 +7,7 @@ import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama, leggiPermessi } from '@/lib/api';
 import type { Permesso } from '@/lib/consenso';
 import { svuotaImmagini } from '@/lib/immagini';
+import { svuotaMappe } from '@/mappe/memoria';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
 import { supabase } from '@/lib/supabase';
@@ -23,7 +24,7 @@ const PERMESSI_VISTI: [Permesso, string, string][] = [
   ['voce', 'Trascrivi la mia voce', 'La registrazione va a Groq. Spento: niente dettatura né conversazione a voce.'],
   ['foto', 'Leggi le foto senza chiedere', 'Spento: chiede ogni volta. Se scrivi di non mandarla non parte mai.'],
   ['immagini', 'Crea immagini', 'La descrizione va a Cloudflare.'],
-  ['gemini', 'Gemini per le chat normali', 'Google usa queste chat per addestrare. Mai quelle con dati riservati.'],
+  ['gemini', 'Gemini, anche con i ricordi', 'Google usa ciò che riceve per addestrare. Mai file, GitHub o dati di altre app.'],
 ];
 const durata = (sec: number) => `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`;
 
@@ -87,7 +88,7 @@ export default function Impostazioni() {
 
   const elimina = async () => {
     setAttesa('elimina'); setErrore('');
-    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); await supabase().auth.signOut({ scope: 'local' }); }
+    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' }); }
     catch (e) { setErrore(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
   };
   const collauda = async () => {

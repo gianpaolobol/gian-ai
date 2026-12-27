@@ -68,8 +68,11 @@ describe('dati riservati', () => {
     db = {}; const u1 = { ruolo: 'user', testo: 'Spiegami la fotosintesi' }, r1 = await chat([u1.testo]); expect(r1.prova).toMatch(/^m\./);
     for (const [d, o] of [['Controlla cosa c’è stasera in tv.', {}], ['Controlla cosa c’è stasera in tv.', { vocale: true }]] as const) {
       const r = await chat([], { messaggi: [u1, { ruolo: 'assistant', testo: r1.testo, prova: r1.prova }, { ruolo: 'user', testo: d }], riservata: true, ...o });
-      expect(r.prova).toMatch(/^m\./); expect(fuori.some((f) => /tavily|browser_search/.test(f.url + f.corpo))).toBe(true); expect(JSON.stringify(fuori.filter((f) => /tavily|browser_search/.test(f.url + f.corpo)))).not.toContain('Segreta');
+      expect(r.prova).toMatch(/^m\./); expect(fuori.some((f) => /tavily|browser_search/.test(f.url + f.corpo))).toBe(true); expect(r.memoria).toBeGreaterThan(0);
     }
+    // Decisione di Gian del 27/12/2026: vale per i suoi ricordi, non per quelli degli invitati.
+    vi.stubEnv('PROPRIETARIO_EMAIL', 'altri@x.it'); await chat([], { messaggi: [u1, { ruolo: 'assistant', testo: r1.testo, prova: r1.prova }, { ruolo: 'user', testo: 'Controlla cosa c’è stasera in tv.' }], riservata: true });
+    const cercate = fuori.filter((f) => /tavily|browser_search/.test(f.url + f.corpo)); expect(cercate.length).toBeGreaterThan(0); expect(JSON.stringify(cercate)).not.toContain('Segreta'); vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it');
     expect((await chat(['Ciao, tutto bene?'], { riservata: true, memoria: false })).prova).toMatch(/^\?/);
   });
   it('Gemini, che addestra, non è mai acceso di partenza; la scelta di prima resta', async () => {
@@ -109,9 +112,9 @@ describe('dati riservati', () => {
 
 describe('ricerca nelle chat riservate', () => {
   const D = 'Che film ci sono stasera in TV?';
-  it('senza il sì al web non parte nulla e si chiede; con il sì partono solo le domande, mai i ricordi', async () => {
+  it('senza il sì al web non parte nulla e si chiede; con il sì partono solo le domande degli invitati e anche i ricordi del proprietario', async () => {
     db = si(...DATI); expect(await chat([D])).toMatchObject({ testo: WEB_DA_CHIEDERE, chiediConsenso: 'web' }); expect(fuori).toEqual([]); expect(uso).toBe(0);
-    db = si(...DATI, 'web'); await chat([D]); const m = fuori.filter((x) => /tavily|groq/.test(x.url)); expect(m.length).toBeGreaterThan(0); expect(m[0].corpo).toContain('film'); expect(m[0].corpo).not.toContain('Segreta');
+    db = si(...DATI, 'web'); await chat([D]); expect(fuori.find((x) => x.corpo.includes('browser_search'))!.corpo).toContain('Segreta'); vi.stubEnv('PROPRIETARIO_EMAIL', 'altri@x.it'); await chat([D]); const m = fuori.filter((x) => /tavily|groq/.test(x.url)); expect(m.length).toBeGreaterThan(0); expect(m[0].corpo).toContain('film'); expect(m[0].corpo).not.toContain('Segreta');
   });
   it('a voce risponde con ciò che sa, senza cercare', async () => { db = si(...DATI); const r = await chat([D], { vocale: true }); expect(r.testo).toBe('Ecco la risposta.'); expect(fuori.some((f) => /tavily|browser_search/.test(f.url + f.corpo))).toBe(false); });
   it('Groq, Tavily e archivi si decidono da soli', async () => {

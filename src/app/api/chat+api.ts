@@ -10,7 +10,7 @@ import { attesta, chiusa, classe, provenienza, type Origine } from '@/server/pro
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
 import { MODELLI } from '@/server/modelli';
-import { CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
+import { DATI, CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
@@ -87,7 +87,7 @@ export const POST = rotta(async (req) => {
   try {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
-    if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso })) {
+    if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso, soloMemoria: !fonti && !allegato && !abilita?.length && [...prima].every((x) => x === 'm') })) {
       await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
       return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []);
     }
@@ -104,6 +104,7 @@ export const POST = rotta(async (req) => {
       esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1) - inPiu,
       impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true } : undefined,
       riservata: chiusa(prima),
+      soloMemoria: [...prima].every((x) => x === 'm'),
       vocale: corpo.vocale === true,
       // Senza un sì esplicito dell'app la ricerca resta spenta: vale per le chat nate da GitHub.
       soloSeChiesta: prima.has('f'),
@@ -114,7 +115,9 @@ export const POST = rotta(async (req) => {
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
     const adesso = new Set<Origine>([...(r.memoria ? ['m'] : []), ...(r.abilita ? ['a'] : []), ...(allegato || immagine ? ['f'] : []), ...(fonti ? ['g'] : [])] as Origine[]);
-    const provata = classe(adesso, prima, r.web), libera = provata === 'ordinario' || provata === 'pubblico';
+    const provata = classe(adesso, prima, r.web), 
+      // Con i soli ricordi si valuta lo stesso: al giudice vanno domanda e risposta, presso chi riceve già i ricordi. Altrimenti chi usa la memoria non insegna nulla.
+      libera = provata === 'ordinario' || provata === 'pubblico' || ([...adesso, ...prima].every((x) => x === 'm') && DATI.every((x) => consenso.includes(x)));
     const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && classifica && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       // Il giudice vedrebbe un testo diverso da quello mandato a chi ha risposto: si rinuncia.
       && redigi(domanda) === domanda && redigi(r.testo) === r.testo
