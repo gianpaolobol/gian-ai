@@ -1,0 +1,9 @@
+const B='https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',dormi=(m)=>new Promise(f=>setTimeout(f,m));
+const l=await fetch(B+'/models').then(async r=>({s:r.status,j:await r.json().catch(()=>null)}));
+const ids=(l.j?.data??[]).map(x=>x.id);console.log('MODELLI',l.s,ids.join(' | '));
+const o=await fetch(B+'/chat/completions',{method:'OPTIONS',headers:{origin:'https://gian-ai.expo.app','access-control-request-method':'POST','access-control-request-headers':'content-type'}}).catch(e=>e);
+console.log('CORS',o.status,o.headers?.get('access-control-allow-origin'));
+const D=['Un prezzo di 250 euro aumenta del 20% e poi cala del 20%. Quanto costa alla fine? Rispondi in una frase.','Scrivi una mail breve a un cliente: la bici è pronta, può ritirarla da domani, chiudiamo alle 19.','Dopo quante ore compaiono i sintomi della sindrome falloidea? Rispondi in due frasi.'];
+const scelti=ids.filter(x=>/gpt-oss-120b|397|3[._-]?8.*27b|3[._-]6.*27b|gemma|mistral.*(small|medium|large)|llama-3_3/i.test(x)&&!/guard|embed|coder/i.test(x)).slice(0,8);console.log('PROVO',scelti.join(' | '));
+for(const [i,d] of D.entries()){for(const m of scelti){const t=Date.now();const r=await fetch(B+'/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:m,max_tokens:1500,messages:[{role:'system',content:'Rispondi in italiano, breve.'},{role:'user',content:d}]}),signal:AbortSignal.timeout(90000)}).catch(e=>({status:e.name,headers:new Headers(),json:async()=>null}));const j=await r.json().catch(()=>null);
+console.log(`\n## ${i+1} ${m} ${r.status} ${Date.now()-t}ms costo=${j?.usage?.cost??'n/d'} token=${j?.usage?.completion_tokens} ${[...r.headers].filter(([k])=>/rate|retry/i.test(k)).map(x=>x.join('=')).join(' ')}\n${(j?.choices?.[0]?.message?.content??JSON.stringify(j)??'').slice(0,500)}`);}await dormi(65000);}

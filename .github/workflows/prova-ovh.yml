@@ -1,0 +1,5 @@
+name: Prova OVH
+on: { push: { branches: [prova/ovh] } }
+permissions: { contents: read }
+jobs:
+  prova: { runs-on: ubuntu-latest, timeout-minutes: 15, steps: [{ uses: actions/checkout@v4 }, { run: node tests/ovh.prova.mjs }] }
