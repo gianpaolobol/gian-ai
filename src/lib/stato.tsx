@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Platform } from 'react-native';
 import { cambiaPermessi, leggiAccount, type Account } from './api';
 import type { Permesso } from './consenso';
+import { dimenticaLocale } from './locale';
 import { configurato, supabase } from './supabase';
 
 export type Preferenze = { benvenuto: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
@@ -44,7 +45,7 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
         if (vivo) setPronto(true);
       }
     })();
-    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') svuotaMappe(); setSessione(s); }) : null;
+    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') { svuotaMappe(); dimenticaLocale(); } setSessione(s); }) : null;
     return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
   }, []);
 

@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-27 [Claude] Chat privata con l'AI del computer di Gian (`src/app/locale.tsx`), spenta di partenza. Provata con uno Strata finto; Qwen4 vero provato a parte. Resta da provare dal sito pubblicato: Chrome può chiedere il permesso per la rete locale, Safari può bloccarla.
 - 2026-12-27 [Claude] Dai rilievi di ChatGPT: nelle risposte con ricordi restano solo i collegamenti alle pagine lette davvero; uscendo si cancellano le mappe salvate e chiudendo una chat si ferma la ricerca dei luoghi; due permessi spenti insieme restano spenti (migrazione 0010, non eseguita).
 - 2026-12-27 [Claude] Dai rilievi S1 e S2 di ChatGPT: la domanda di prima non accompagna una ricerca se contiene indirizzi, nascite o fatti su di sé; su salute, leggi e natura, se resta solo un'AI che addestra, si parte dal web; indirizzi non validi mai fra le fonti.
 - 2026-12-27 [Claude] Confronto fra versioni con le AI vere (`tests/confronto/`), chiesto da Gian dopo i peggioramenti delle PR 31 e 33. Provato solo con AI finte: la prima prova vera richiede l'unione, perché il token Expo vale solo dal ramo principale. L'app non cambia. Pubblicazioni ferme fino all'esito.

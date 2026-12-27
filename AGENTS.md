@@ -439,3 +439,13 @@ Dopo i rilievi SN1-SN5 di ChatGPT su GIA-112, controllati sulle fonti.
 - Le prove con chiavi vere leggono solo l'ambiente `development` di Expo, dove Gian mette le sole chiavi delle AI. Mai `env:pull production` per una prova.
 - La data in `FORNITORI_GRATUITI_VERIFICATI` la scrive Gian. Un workflow non la genera mai: sarebbe un'autocertificazione.
 - Elenco chiuso di modelli, tetto di richieste, stop al primo 402. Nei registri solo esiti e tempi, mai risposte intere.
+
+## [Claude] AI del computer di Gian (Strata, Qwen4) — 2026-12-27
+
+Decisione di Gian: collegarla solo quando usa quel computer. Prova del 27/12/2026: 12 risposte su 12, circa 30 token al secondo, ma sbagliate su funghi e leggi.
+
+- È una pagina a parte (`src/app/locale.tsx`), non un fornitore: il server non può raggiungere quel computer e non deve. La chat normale non cambia.
+- Spenta di partenza, solo per il proprietario e solo sul sito. Scelta e chiave stanno in quel browser e si cancellano all'uscita.
+- Domande, ricordi e risposte vanno solo a `127.0.0.1`: niente nostro server, niente cronologia. Se Strata non risponde si dice: mai un'AI online al suo posto.
+- Salute, leggi e natura non le arrivano (`delicata` in `src/lib/locale.ts`). Si toglie solo dopo una prova con risposte giuste.
+- Mai tunnel o condivisione in rete senza una decisione di Gian.

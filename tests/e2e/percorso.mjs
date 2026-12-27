@@ -352,6 +352,24 @@ try {
     await p.goto(`${URL_APP}/voce`); await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByRole('button', { name: 'Va bene, trascrivi' }).waitFor(); await p.waitForTimeout(300); await foto('19d-voce-senza-permesso'); }
   passo('permessi tolti uno per uno dalle impostazioni: valgono subito, e un errore non si nasconde');
 
+  { // AI del computer: spenta di partenza, solo con Strata, mai online al suo posto.
+    let strata = 'chiusa'; const locali = [], primaErrori = errori.length;
+    await p.route('http://127.0.0.1:47831/**', (r) => { locali.push([r.request().url(), r.request().headers().authorization ?? '', r.request().postData() ?? '']); if (strata === 'chiusa') return r.abort('connectionrefused');
+      const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' };
+      return r.fulfill({ headers: h, json: r.request().url().endsWith('/models') ? { data: [{ id: 'q', status: { value: 'loaded' }, meta: { label: 'Qwen4 Compact' } }] } : { choices: [{ message: { content: 'Risposta dal computer.' }, finish_reason: 'stop' }] } }); });
+    await p.goto(`${URL_APP}/locale`); await p.getByText('È spenta.').waitFor(); assert.equal(locali.length, 0);
+    await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('switch', { name: 'Usa l’AI installata qui' }).click(); await campo('Chiave di Strata').fill('chiave-locale-prova'); await premi('Salva la chiave'); await p.getByText('Chiave salvata.').waitFor();
+    await premi('Prova il collegamento'); await p.getByText('Strata non risponde').waitFor(); strata = 'aperta'; await premi('Prova il collegamento'); await p.getByText('Risponde: Qwen4 Compact').waitFor(); await p.getByText('AI di questo computer').first().scrollIntoViewIfNeeded(); await foto('19e-locale-impostazioni');
+    await premi('Apri la chat privata'); const online = stato.chiamate.length, salvati = stato.messaggi.length, verso = []; p.on('request', (r) => verso.push([r.url(), r.postData() ?? '']));
+    await campo('Messaggio privato').fill('Una nota personale inventata'); await premi('Chiedi'); await p.getByText('Risposta dal computer.').waitFor(); assert.equal(locali.at(-1)[1], 'Bearer chiave-locale-prova'); assert.match(locali.at(-1)[2], /nota personale inventata/); await foto('19f-locale-chat');
+    const quante = locali.length; await campo('Messaggio privato').fill('Questo fungo si può mangiare?'); await premi('Chiedi'); await p.getByText('qui non rispondo').waitFor(); assert.equal(locali.length, quante);
+    strata = 'chiusa'; await campo('Messaggio privato').fill('Seconda nota inventata'); await premi('Chiedi'); await p.getByText('non è andata a nessun’altra AI').waitFor(); assert.equal(await campo('Messaggio privato').inputValue(), 'Seconda nota inventata');
+    assert.equal(stato.chiamate.length, online); assert.equal(stato.messaggi.length, salvati); assert(!verso.some(([x, c]) => !x.startsWith('http://127.0.0.1:47831/') && /nota personale|Seconda nota|chiave-locale/.test(x + c)), 'nulla esce dal computer');
+    await p.reload(); await campo('Messaggio privato').waitFor(); assert.equal(await p.getByText('Risposta dal computer.').count(), 0);
+    // Strata chiusa due volte, apposta: solo quei due errori non contano.
+    const voluti = errori.splice(primaErrori); assert.deepEqual(voluti.map((e) => /ERR_CONNECTION_REFUSED/.test(e)), [true, true], voluti.join()); }
+  passo('AI del computer: spenta di partenza, nulla esce né si salva, nessuna AI online al suo posto');
+
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await p.getByText('Accedi a Gian AI').waitFor(); assert(stato.eliminato);
