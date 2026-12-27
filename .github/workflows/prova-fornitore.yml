@@ -1,0 +1,28 @@
+# Prova i modelli Gemini gratuiti con due domande inventate. Non pubblica nulla e non legge le variabili di produzione.
+name: Prova Gemini
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency: confronto
+jobs:
+  prova:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pubblicazione
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Due domande a ogni modello
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
+        run: |
+          F="$RUNNER_TEMP/ai"; trap 'rm -f "$F"' EXIT
+          npx --yes eas-cli@28.5.0 env:pull development --non-interactive --path "$F" > /dev/null
+          unset EXPO_TOKEN
+          # In quell'ambiente devono esserci solo le chiavi delle AI: qualunque altro nome ferma tutto prima di usarle.
+          if grep -oE '^[A-Z0-9_]+=' "$F" | grep -vE '^(GEMINI_API_KEY|GROQ_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=$' > /dev/null; then echo "::error::nell'ambiente development c'è una variabile non prevista"; exit 1; fi
+          node --env-file="$F" tests/reali/gemini.sonda.mjs
