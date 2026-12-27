@@ -33,3 +33,14 @@ jobs:
       - run: npx playwright-core install --with-deps ${{ matrix.motore }}
       - run: npm run test:pagina
         env: { MOTORE: '${{ matrix.motore }}', CHROME: /usr/bin/google-chrome }
+  estensione:
+    # Chrome normale non accetta più estensioni caricate dalla riga di comando: serve il Chromium delle prove.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:estensione

@@ -20,6 +20,7 @@ import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
 import { elencaConversazioni, eliminaConversazione, eliminaMessaggio, leggiMessaggi, perPeriodo, preparaConversazione, rinominaConversazione, salvaMessaggio, type Conversazione } from '@/lib/cronologia';
 import { useDettatura } from '@/lib/dettatura';
+import { leggiAperta, nelPannello } from '@/lib/estensione';
 import { DETTATURA_MS, TESTO_MAX } from '@/lib/limiti';
 import { leggiProposta, type Modifica } from '@/lib/modifiche';
 import { estraiPagina } from '@/pagina/formato';
@@ -287,8 +288,20 @@ export default function Chat() {
     try { await permetti(cosa); } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Scelta non salvata. Riprova.'); setAttesa(false); } return; }
     if (mio === turno.current) rifai(preferenze.modello, true);
   };
-  const inviando = useRef(false);
+  const inviando = useRef(false), legge = useRef(false);
+  /** Nel pannello di Chrome ogni domanda porta con sé la pagina aperta, com'è in quel momento. Se è uguale all'ultima già in chat non si ripete. */
   const invia = async (contenuto = bozza) => {
+    const testo = contenuto.trim();
+    if (!nelPannello || allegato || !testo || attesa || apre || inviando.current || comandoRicorda(testo)) return spedisci(contenuto, allegato);
+    if (legge.current) return;
+    legge.current = true; setApre(true); setErrore(''); const mio = turno.current;
+    const r = await leggiAperta(); legge.current = false; setApre(false);
+    if (mio !== turno.current) return;
+    if ('ferma' in r && r.ferma) { setBozza(testo); setErrore(r.ferma); return; }
+    const pagina = 'testo' in r && r.testo ? estraiPagina(r.testo)?.allegato ?? null : null;
+    await spedisci(testo, pagina && baseDi(messaggi, messaggi.length - 1)?.allegato.scheda !== pagina.scheda ? pagina : null);
+  };
+  const spedisci = async (contenuto: string, allegato: Allegato | null) => {
     const testo = contenuto.trim() || (allegato ? (allegato.tipo === 'pagina' ? 'Guarda questa pagina e dimmi cosa contiene.' : 'Guarda questo file e dimmi cosa contiene.') : '');
     // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
     if (!testo || attesa || apre || inviando.current) return;

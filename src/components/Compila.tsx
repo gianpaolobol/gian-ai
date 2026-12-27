@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 import type { Allegato, Opera } from '@/lib/opere';
 import { colori } from '@/lib/tema';
+import { compilaAperta, nelPannello } from '@/lib/estensione';
 import { aperture, erroreCompilazione, leggiCompilazione, leggiScheda, pacchetto } from '@/pagina/formato';
 import { Avviso, Bottone, Testo } from './Base';
 
@@ -38,7 +39,9 @@ export function Apri({ indirizzo }: { indirizzo: string }) {
 
 /** Ciò che un'AI propone di scrivere in una pagina: si legge tutto prima, poi si porta nel browser. */
 export function Compila({ opera: o, pagina, onChiedi }: { opera: Opera; pagina: Allegato | null; onChiedi?: (testo: string) => void }) {
-  const router = useRouter(), { copiato, errore, copia } = useCopia(), [aperti, setAperti] = useState<string[]>([]);
+  const router = useRouter(), { copiato, errore, copia } = useCopia(), [aperti, setAperti] = useState<string[]>([]), [scrive, setScrive] = useState(false), [esito, setEsito] = useState<{ fatto?: string; ferma?: string }>({});
+  /** Nel pannello di Chrome il tasto scrive nella pagina: è l'approvazione dell'utente, e vale per ciò che ha appena letto qui sopra. */
+  const porta = async () => { setScrive(true); setEsito({}); setEsito(await compilaAperta(pacchetto(c, scheda))); setScrive(false); };
   const c = leggiCompilazione(o.corpo), scheda = pagina?.scheda ?? '', letta = scheda ? leggiScheda(scheda) : null, indirizzo = letta?.indirizzo || c.indirizzo;
   const guasto = o.incompleta ? 'La proposta è arrivata tagliata.' : erroreCompilazione(o.corpo, scheda) ? 'La proposta non corrisponde alla pagina.' : '';
   if (guasto) return <><Avviso>{guasto}</Avviso>{onChiedi ? <Bottone testo="Falla correggere" variante="linea" onPress={() => onChiedi(`La compilazione «${o.titolo}» non va bene: ${o.incompleta ? 'è arrivata tagliata' : erroreCompilazione(o.corpo, scheda)}. Correggila.`)} /> : null}</>;
@@ -59,10 +62,13 @@ export function Compila({ opera: o, pagina, onChiedi }: { opera: Opera; pagina: 
         );
       })}
       {errore ? <Avviso>{errore}</Avviso> : null}
-      {c.campi.length ? <Bottone testo={copiato === '*' ? 'Copiato: ora tocca il segnalibro' : 'Copia per compilare'} onPress={() => copia('*', pacchetto(c, scheda))} /> : null}
-      <Apri indirizzo={indirizzo} />
+      {esito.ferma ? <Avviso>{esito.ferma}</Avviso> : null}
+      {esito.fatto ? <Testo role="status" style={{ color: colori.azzurro }}>{esito.fatto}</Testo> : null}
+      {c.campi.length && nelPannello ? <Bottone testo="Compila la pagina" attesa={scrive} onPress={porta} /> : null}
+      {c.campi.length && !nelPannello ? <Bottone testo={copiato === '*' ? 'Copiato: ora tocca il segnalibro' : 'Copia per compilare'} onPress={() => copia('*', pacchetto(c, scheda))} /> : null}
+      {nelPannello && letta ? null : <Apri indirizzo={indirizzo} />}
       {c.passi.length ? <View style={{ gap: 6 }}>{c.passi.map((x, i) => <Testo key={i} tipo="nota">{`${i + 1}. ${x}`}</Testo>)}</View> : null}
-      {c.campi.length ? <><Testo tipo="nota">Nella pagina tocca il segnalibro Gian AI, poi «Incolla e compila». Controlla e salva tu.</Testo><Bottone testo="Come si mette il segnalibro" variante="testo" onPress={() => router.push('/browser')} /></> : null}
+      {c.campi.length && !nelPannello ? <><Testo tipo="nota">Nella pagina tocca il segnalibro Gian AI, poi «Incolla e compila». Controlla e salva tu.</Testo><Bottone testo="Come si mette il segnalibro" variante="testo" onPress={() => router.push('/browser')} /></> : null}
     </>
   );
 }
