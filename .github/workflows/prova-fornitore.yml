@@ -3,7 +3,7 @@ name: Prova un fornitore
 on:
   workflow_dispatch:
     inputs:
-      fornitore: { description: 'Fornitore da provare', required: true, type: choice, options: [sambanova] }
+      fornitore: { description: 'Fornitore da provare', required: true, type: choice, options: [sambanova, gemini] }
 permissions:
   contents: read
 concurrency: confronto
@@ -20,11 +20,12 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: Domande vere
-        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}', CHI: '${{ inputs.fornitore }}' }
         run: |
+          case "$CHI" in sambanova) K=SAMBANOVA_KEY ;; gemini) K=GEMINI_API_KEY ;; *) exit 1 ;; esac
           npx --yes eas-cli@28.5.0 env:pull production --non-interactive --path "$RUNNER_TEMP/tutte" > /dev/null
-          grep -E '^SAMBANOVA_KEY=' "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai" || { rm -f "$RUNNER_TEMP/tutte"; echo "::error::SAMBANOVA_KEY non arriva: su Expo dev'essere Sensitive, ambiente production"; exit 1; }
+          grep -E "^$K=" "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai" || { rm -f "$RUNNER_TEMP/tutte"; echo "::error::$K non arriva: su Expo dev'essere Sensitive, ambiente production"; exit 1; }
           rm -f "$RUNNER_TEMP/tutte"; unset EXPO_TOKEN
           v="$(cut -d= -f2- "$RUNNER_TEMP/ai")"; v="${v%\"}"; v="${v#\"}"; [ -n "$v" ] || { echo "::error::chiave vuota"; exit 1; }; echo "::add-mask::$v"
-          export SAMBANOVA_KEY="$v" FORNITORI_GRATUITI_VERIFICATI="sambanova:$(date -u +%F)"; rm -f "$RUNNER_TEMP/ai"
-          npx vitest run --config vitest.reale.mts tests/reali/fornitori.reale.ts -t sambanova
+          export "$K=$v" FORNITORI_GRATUITI_VERIFICATI="$CHI:$(date -u +%F)"; rm -f "$RUNNER_TEMP/ai"
+          if [ "$CHI" = gemini ]; then node tests/reali/gemini.sonda.mjs; else npx vitest run --config vitest.reale.mts tests/reali/fornitori.reale.ts -t "$CHI"; fi
