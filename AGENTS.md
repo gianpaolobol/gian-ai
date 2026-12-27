@@ -465,3 +465,15 @@ Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Preval
 - **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
 - **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
 - Il ritorno della 0011 cancella le chiavi: vanno ricreate.
+
+## [Claude] Estensione per Chrome — 2026-12-27
+
+Decisione di Gian: niente copia e incolla per compilare i siti. Un'estensione, non un browser nostro. Primo passo: i moduli della pagina aperta. Il segnalibro resta per iPhone.
+
+- `estensione/` contiene solo pannello e ponte. Il pannello mostra il sito di Gian AI: chat, AI e regole stanno lì, una volta sola. Lo strumento che legge e compila è `scripts/segnalibro/strumento.js`, lo stesso del segnalibro.
+- Il ponte (`src/lib/estensione.web.ts`) conosce due richieste, `leggi` e `compila`, e parla solo con l'identificativo che nasce da `key` in `manifest.json`. Chi cambia `key` cambia anche lì. Mai aggiungere una richiesta che prema tasti o invii.
+- Permessi: `activeTab` con il clic sull'icona, più un permesso per singolo sito se l'utente lo dà. Mai `<all_urls>`, `tabs`, `cookies`, `debugger` o `history`. Nessuna chiave e nessun salvataggio nell'estensione.
+- Lo strumento gira nel mondo separato di Chrome; nel mondo del sito entra solo il blocco dell'invio, tolto subito dopo.
+- Nel pannello ogni domanda allega la pagina com'è in quel momento, se è cambiata: la chat vale come riservata, con le regole di sempre.
+- Finché l'estensione non è distribuita non se ne parla in `guida.ts`.
+- Chi tocca `estensione/`, lo strumento o il ponte esegue `npm run test:estensione` e `npm run test:pagina`.

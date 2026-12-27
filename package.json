@@ -17,6 +17,8 @@
     "test:e2e": "node tests/e2e/percorso.mjs",
     "test:stress": "node tests/e2e/stress.mjs",
     "segnalibro": "node scripts/segnalibro/costruisci.mjs",
+    "estensione": "node scripts/estensione/costruisci.mjs",
+    "test:estensione": "node tests/e2e/estensione.mjs",
     "test:pagina": "node tests/e2e/pagina.mjs"
   },
   "dependencies": {

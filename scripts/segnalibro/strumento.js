@@ -189,6 +189,7 @@
     const esiti = [], fatte = [], libera = fermo(), pagina = osserva(); let fermati = 0;
     try {
       for (const voce of p.c) {
+        if (window.__gianaiEstensione && window.__gianaiFerma) { esiti.push({ n: nome(voce.e), ko: 'fermato da te' }); continue; }
         const chi = nome(voce.e); let c = null, lista = [];
         // Un campo può comparire solo dopo averne compilato un altro.
         for (let i = 0; i < 6 && !c; i++) { if (i) { await attesa(150); pagina.ricomincia(); } lista = pagina.campi(); c = lista.find((x) => uguale(x.n) === uguale(chi)) || null; if (!c) { const v = lista.filter((x) => !x.doppio && uguale(x.n).includes(uguale(chi)) && uguale(chi).length > 3); if (v.length === 1 && !p.letta) c = v[0]; } if (!c && (VIETATO.test(chi) || CONSENSO.test(chi))) break; }
@@ -205,6 +206,9 @@
     const annulla = async () => { const l = fermo(); let falliti = 0; for (const f of [...fatte].reverse()) { const c = campi().campi.find((x) => x.n === f.n) || f.c; try { if (!rimetti(c, f.q)) falliti++; } catch (_) { falliti++; } await attesa(30); } l(); return falliti; };
     return { esiti, fermati, annulla: fatte.length ? annulla : null };
   }
+
+  // Dall'estensione il riquadro è il suo pannello: qui restano solo lettura e compilazione.
+  if (window.__gianaiEstensione) { window.__gianai = { leggi, compila, pacchetto }; return; }
 
   /* Il riquadro. Sta in un'ombra chiusa: la pagina non può leggerlo né premerne i tasti. */
   const ospite = document.createElement('div'); ospite.id = ID; const ombra = ospite.attachShadow({ mode: 'closed' });

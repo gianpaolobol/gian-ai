@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Gian AI",
+  "version": "0.1.0",
+  "description": "Legge la pagina aperta e compila i campi che approvi. Non salva e non invia.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArKr/bwgXdWatQJlJvspi1IQvYIuFvKQEGc92vQiSlJPEsfthktFaSjnqQWLHFVHjAAPm4DGaxQlcyxVxopFU4vlKacKf+230yzDrIcuu7I2C7xXoxlF0l29mOKOhCc3cCL14nCbJpzjR0o24NND497KGu+RjOlE3bq7ClBKHoO8mpq6zkPMZYBE286JaQFaom+83y+kd9lVvR0e6fbQsJ8fI6kjvoIBB2p99GuJnG3m7n6IIjZCBryHCDp2A+p/b/A7s9zHZpJsZe1XR9JUfPie3Eo5wiZIWdg5Q3f+4EQkD4cxnPnhV9Uer4Ms5sKuV0E/O9q2lnwEM53+E7vIDdwIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icone/16.png", "32": "icone/32.png", "48": "icone/48.png", "128": "icone/128.png" },
+  "action": { "default_title": "Gian AI: guarda questa pagina" },
+  "background": { "service_worker": "sfondo.js" },
+  "side_panel": { "default_path": "pannello.html" },
+  "permissions": ["activeTab", "scripting", "sidePanel"],
+  "host_permissions": ["https://gian-ai.expo.app/*"],
+  "optional_host_permissions": ["https://*/*"]
+}
