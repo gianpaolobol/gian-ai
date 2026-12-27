@@ -79,6 +79,14 @@ uguale "A vede solo i suoi" "$(utente $A "select count(*) from consensi")" 1
 "${P[@]}" -c "delete from consensi where utente='$A'"
 for x in groq cloudflare openrouter web voce foto immagini gemini; do cambia $A "{$x}" '{}' 2 >/dev/null & done; wait
 uguale "otto tasti insieme: nessuno si perde" "$("${P[@]}" -c "select cardinality(permessi) from consensi where utente='$A'")" 8
+"${P[@]}" -f server/supabase/migrations/0010_consenso_atomico.sql
+spegni() { "${P[@]}" -c "$SRV select cambia_consenso('$A','{}','{$1}',4,'{groq,cloudflare,openrouter,web,voce,foto,immagini}')" >/dev/null; }
+for giro in 1 2 3 4 5; do
+  "${P[@]}" -c "delete from consensi where utente='$A'"; [ $((giro % 2)) = 0 ] && cambia $A '{gemini}' '{}' 2 >/dev/null
+  spegni web & spegni voce & spegni foto & wait
+  uguale "tre voci spente insieme restano spente ($giro)" "$(leggi $A)" '["cloudflare", "groq", "immagini", "openrouter"]'
+done
+rifiutato "il client non usa la funzione nuova" $A "select cambia_consenso('$A','{groq}','{}',4,'{}')"
 uguale "i ricordi li legge solo chi li ha scritti" "$(utente $A 'select count(*) from ricordi') $(utente $B 'select count(*) from ricordi')" "500 0"
 "${P[@]}" -c "delete from uso_giornaliero" -c "update impostazioni set richieste=0"
 uguale "oltre 500 ricordi si rifiuta" "$( (utente $A "insert into ricordi (testo) values ('uno di troppo')" || true) | grep -c 'memoria piena')" 1
@@ -227,6 +235,7 @@ uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(
 uguale "eliminando l'account spariscono i lavori 3D" "$("${P[@]}" -c 'select count(*) from sculture')" 0
 # Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
+"${P[@]}" -f server/supabase/ritorno/0010.sql
 "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null
 uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'scultur|consenso'") $("${P[@]}" -c "select count(*) from pg_proc where proname='inizia_chat' and prosrc ~ 'consenso|scultur'")" "1 0 0 0"
 # Il rilascio come si farà davvero: copia, poi le tre migrazioni in una sola transazione, poi la verifica.

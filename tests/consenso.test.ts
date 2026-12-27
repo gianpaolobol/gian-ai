@@ -18,9 +18,9 @@ import { pulisciFoto } from '@/server/scultura';
 
 /** Dati riservati, foto e link: ciò che esce si guarda qui, sulla rete finta. */
 const FINTE = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')), FOTO: string = FINTE.pulita, oggi = new Date().toISOString().slice(0, 10);
-let db: any, ricordi: any[], fuori: { url: string; corpo: string }[], uso: number, senza0009: boolean, esterne: number, email: string, abil: any[], rotti: number, lette: string[], classifica: any[], risposta: string;
+let db: any, ricordi: any[], fuori: { url: string; corpo: string }[], uso: number, senza0009: boolean, senza0010: boolean, esterne: number, email: string, abil: any[], rotti: number, lette: string[], classifica: any[], risposta: string;
 beforeEach(() => {
-  db = {}; ricordi = [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' }]; fuori = []; uso = 0; senza0009 = false; esterne = 0; email = 'io@x.it'; abil = []; rotti = 0; lette = []; classifica = []; risposta = 'Ecco la risposta.';
+  db = {}; ricordi = [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' }]; fuori = []; uso = 0; senza0010 = false; senza0009 = false; esterne = 0; email = 'io@x.it'; abil = []; rotti = 0; lette = []; classifica = []; risposta = 'Ecco la risposta.';
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.99);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', OPENROUTER_APIKEY: 'o', GEMINI_API_KEY: 'm', TAVILY_KEY: 't', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'openrouter', 'gemini', 'tavily'].map((f) => `${f}:${oggi}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -31,7 +31,7 @@ beforeEach(() => {
     if (url.endsWith('leggi_consenso')) return senza0009 ? Response.json({}, { status: 404 }) : Response.json(db);
     if (url.endsWith('correggi_uso')) { uso += a.p_delta; return new Response(null, { status: 204 }); }
     // Come la funzione SQL: se la versione è cambiata si riparte da zero.
-    if (url.endsWith('cambia_consenso')) { const prima = db.versione === a.p_versione ? db.permessi ?? [] : []; db = { permessi: [...new Set([...prima, ...a.p_concedi])].filter((x: any) => !a.p_togli.includes(x)), versione: a.p_versione }; return Response.json(db); }
+    if (url.endsWith('cambia_consenso')) { if (senza0010 && a.p_base) return Response.json({}, { status: 404 }); const prima = db.versione === a.p_versione ? db.permessi ?? [] : a.p_base ?? []; db = { permessi: [...new Set([...prima, ...a.p_concedi])].filter((x: any) => !a.p_togli.includes(x)), versione: a.p_versione }; return Response.json(db); }
     if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); }
     if (url.endsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
     if (url.endsWith('prenota_ricerca')) return Response.json({ id: a.p_candidati?.[0]?.id });
@@ -50,6 +50,17 @@ const si = (...permessi: string[]) => ({ permessi, versione: VERSIONE });
 const a1: Allegato = { id: 'd1', tipo: 'disegno', nome: 'CASA-RISERVATA.dwg', scheda: 'Unità: m' };
 const audio = (memoria = 1) => TRASCRIVI(new Request(`http://app/api/trascrivi?memoria=${memoria}`, { method: 'POST', body: new Uint8Array(2_000), headers: { authorization: 'Bearer t', 'content-type': 'audio/webm' } }));
 
+describe('spegnere una voce', () => {
+  it('due tasti premuti insieme: nessuna voce spenta si riaccende, anche alla prima scelta', async () => {
+    for (const prima of [{}, { permessi: ['gemini'], versione: 2 }]) {
+      db = prima; await Promise.all([cambia({ togli: ['web'] }), cambia({ togli: ['voce'] })]);
+      expect(db.permessi).not.toContain('web'); expect(db.permessi).not.toContain('voce'); expect(db.permessi).toContain('groq'); expect(db.versione).toBe(VERSIONE);
+    }
+  });
+  it('senza la migrazione 0010 si continua come prima', async () => {
+    senza0010 = true; expect((await cambia({ togli: ['web'] })).status).toBe(200); expect(db.permessi).not.toContain('web'); expect(db.permessi).toContain('voce');
+  });
+});
 describe('dati riservati', () => {
   it('chi ha spento i dati riservati: non parte nulla, nemmeno per il proprietario, e l’uso torna indietro', async () => {
     for (const p of [si(), si('web', 'voce', 'foto', 'immagini', 'gemini')]) for (const c of [() => chat(['Spiegami come pianto la salvia']), () => chat(['Che film ci sono stasera in TV?']), () => chat([conAllegato('Sposta la porta', a1)], { memoria: false }), () => chat(['ciao', 'e poi?'], { memoria: false })]) {

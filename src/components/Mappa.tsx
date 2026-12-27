@@ -49,7 +49,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const costruisci = async () => {
     setErrore(''); setFase('Cerco i luoghi');
     try {
-      const { trovati, centro } = await trovaTappe(giro.tappe.map((t) => t.luogo), giro.zona, giro.mezzo, (f) => { if (vivo.current) setFase(f); }, giro.km);
+      const { trovati, centro } = await trovaTappe(giro.tappe.map((t) => t.luogo), giro.zona, giro.mezzo, (f) => { if (!vivo.current) throw new Error('chiusa'); setFase(f); }, giro.km);
       zona.current = centro;
       if (vivo.current) await strada(trovati);
     } catch (e) { if (vivo.current) { setErrore(parla(e)); setFase(''); } }
