@@ -225,52 +225,6 @@ rifiutato "il client non legge i lavori 3D" $A "select * from sculture"
 rifiutato "il client non prenota lavori 3D" $A "select prenota_scultura('$A','$K','$F1',30,'{}')"
 rifiutato "il client non segna lavori 3D" $A "select segna_scultura('$A','$K','rifiutato',30)"
 uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A','corto','$F1',1,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":90,\"giorno\":90}')" 2>&1 || true) | grep -c 'violates check')" 1
-# Chiavi per altri programmi. A è proprietario, B no.
-"${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
-I1=$(printf 'a%.0s' {1..64}); I2=$(printf 'b%.0s' {1..64})
-crea() { srv "select crea_chiave('$1','$2','$3','abcd',$4)"; }
-uguale "solo il proprietario crea chiavi" "$(crea $A Strata $I1 true) $(crea $B Altro $I2 false)" "ok riservato"
-uguale "una seconda chiave, senza ricordi" "$(crea $A Comandi $I2 false)" ok
-QUANTI=$("${P[@]}" -c "select count(*) from ricordi where utente='$A'")
-uguale "i ricordi escono solo con la chiave che li ha" "$(srv "select jsonb_array_length(apri_chiave('$I1',100)->'ricordi')") $(srv "select jsonb_typeof(apri_chiave('$I2',100)->'ricordi')")" "$QUANTI null"
-uguale "una chiave sconosciuta non apre" "$(srv "select apri_chiave(repeat('c',64),100) is null") $(srv "select chiave_esiste(repeat('c',64))")" "t f"
-uguale "l'elenco non contiene impronte" "$(srv "select elenca_chiavi('$A')::text" | grep -c aaaaaaaa || true)" 0
-"${P[@]}" -c "update chiavi_api set usate=0" -c "delete from uso_api"
-for x in $(seq 12); do srv "select apri_chiave('$([ $((x % 2)) = 0 ] && echo $I1 || echo $I2)',7)->>'utente'" >/dev/null & done; wait
-uguale "il tetto vale per tutte le chiavi insieme, anche in contemporanea" "$("${P[@]}" -c "select sum(k.usate)||' '||max(a.usate) from chiavi_api k, uso_api a") $(srv "select apri_chiave('$I1',7)->>'limite'")" "7 7 true"
-# API40-2: annullare e ricreare una chiave non restituisce richieste.
-I3=$(printf 'd%.0s' {1..64})
-V2=$("${P[@]}" -c "select id from chiavi_api where impronta='$I2'"); srv "select annulla_chiave('$A','$V2')" >/dev/null; crea $A Nuova $I3 false >/dev/null
-uguale "chiave annullata e ricreata: il conto resta pieno" "$(srv "select apri_chiave('$I3',7)->>'limite'") $(srv "select elenca_chiavi('$A')->>'oggi'") $("${P[@]}" -c "select count(*) from chiavi_api where impronta='$I2'")" "true 7 0"
-for x in $(seq 10); do { J=$(printf "%064x" $x); crea $A "g$x" $J false >/dev/null; srv "select apri_chiave('$J',7)->>'utente'"; V=$("${P[@]}" -c "select id from chiavi_api where impronta='$J'"); [ -z "$V" ] || srv "select annulla_chiave('$A','$V')" >/dev/null; } >/tmp/giro.$x & done; wait
-uguale "nemmeno creando e annullando chiavi in contemporanea" "$(cat /tmp/giro.* | grep -c . || true) $("${P[@]}" -c "select usate from uso_api")" "0 7"; rm -f /tmp/giro.*
-"${P[@]}" -c "delete from uso_api"; for x in $(seq 60); do srv "select apri_chiave('$I3',60)->>'utente'"; done | sort | uniq -c | awk '{print $1}' >/tmp/sessanta
-uguale "la sessantunesima resta fuori" "$(cat /tmp/sessanta) $(srv "select apri_chiave('$I3',60)->>'limite'")" "60 true"; rm -f /tmp/sessanta
-srv "select annulla_chiave('$A',(elenca_chiavi('$A')->'chiavi'->-1->>'id')::uuid)" >/dev/null; crea $A Comandi $I2 false >/dev/null
-# Chi aspetta il proprio turno mentre la chiave viene annullata non entra. Il blocco è quello delle funzioni.
-"${P[@]}" -c "delete from uso_api"
-{ "${P[@]}" -c "begin" -c "select pg_advisory_xact_lock(hashtextextended('$A',11))" -c "select pg_sleep(1.5)" -c "delete from chiavi_api where impronta='$I2'" -c "commit" >/dev/null; } & sleep 0.5
-uguale "annullata mentre aspetta: non entra e non conta" "$(srv "select apri_chiave('$I2',7) is null") $("${P[@]}" -c "select count(*) from uso_api")" "t 0"; wait; crea $A Comandi $I2 false >/dev/null
-{ "${P[@]}" -c "begin" -c "select pg_advisory_xact_lock(hashtextextended('$A',11))" -c "select pg_sleep(1.5)" -c "update inviti set proprietario=false where email='a@x.it'" -c "commit" >/dev/null; } & sleep 0.5
-uguale "perde il ruolo mentre aspetta: non entra" "$(srv "select apri_chiave('$I2',7) is null")" t; wait; "${P[@]}" -c "update inviti set proprietario=true where email='a@x.it'"
-# API40-5: il giorno è quello di Roma anche con il database in UTC. Si prova con database in fusi lontani.
-"${P[@]}" -c "delete from uso_api"; srv "select apri_chiave('$I1',7)" >/dev/null
-uguale "il giorno è quello di Roma, non del database" "$("${P[@]}" -c "set timezone='Pacific/Kiritimati'" -c "select bool_and(giorno=(now() at time zone 'Europe/Rome')::date) from chiavi_api" -c "select giorno=(now() at time zone 'Europe/Rome')::date from uso_api" | tail -2 | tr '\n' ' ')" "t t "
-for z in UTC Pacific/Kiritimati Pacific/Pago_Pago; do "${P[@]}" -c "set timezone='$z'" -c "insert into chiavi_api(utente,nome,impronta,coda) values ('$A','z',repeat('e',64),'abcd')" -c "select giorno=(now() at time zone 'Europe/Rome')::date from chiavi_api where nome='z'" -c "delete from chiavi_api where nome='z'" | grep -c '^t$'; done >/tmp/zone
-uguale "una chiave nuova nasce con il giorno di Roma" "$(tr '\n' ' ' </tmp/zone)" "1 1 1 "; rm -f /tmp/zone
-"${P[@]}" -c "update uso_api set usate=7"; uguale "un minuto prima di mezzanotte il conto è pieno" "$(srv "select apri_chiave('$I1',7)->>'limite'")" true
-"${P[@]}" -c "update chiavi_api set giorno=giorno-1" -c "update uso_api set giorno=giorno-1"
-uguale "a mezzanotte l'elenco riparte da zero" "$(srv "select (elenca_chiavi('$A')->>'oggi')||' '||(elenca_chiavi('$A')->'chiavi'->0->>'oggi')")" "0 0"
-uguale "a mezzanotte si riparte" "$(srv "select apri_chiave('$I1',7)->>'utente'")" $A
-for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave('$I1',7)" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
-K1=$("${P[@]}" -c "select id from chiavi_api where impronta='$I1'")
-srv "select annulla_chiave('$B','$K1')" >/dev/null; uguale "B non annulla le chiavi di A" "$(srv "select chiave_esiste('$I1')")" t
-srv "select annulla_chiave('$A','$K1')" >/dev/null; uguale "annullata smette subito" "$(srv "select apri_chiave('$I1',7) is null")" t
-for x in 1 2 3 4; do crea $A "k$x" $(printf "$x%.0s" {1..64}) false >/dev/null; done
-uguale "al massimo cinque" "$(crea $A sesta $(printf '9%.0s' {1..64}) false)" troppe
-"${P[@]}" -c "update inviti set proprietario=false where email='a@x.it'"
-uguale "chi non è più proprietario non entra" "$(srv "select apri_chiave('$I2',7) is null")" t
-"${P[@]}" -c "update inviti set proprietario=true where email='a@x.it'"
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
 "${P[@]}" -c 'update impostazioni set attivo=false'
@@ -279,13 +233,8 @@ uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
 uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
 uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(*) from ricordi')" 0
 uguale "eliminando l'account spariscono i lavori 3D" "$("${P[@]}" -c 'select count(*) from sculture')" 0
-uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (select count(*) from chiavi_api)+(select count(*) from uso_api)')" 0
 # Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
-"${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
-"${P[@]}" -f server/supabase/ritorno/0011.sql
-uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'chiav'") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
-"${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql; uguale "e si può rifare, senza chiavi" "$(srv "select elenca_chiavi('$A')->'chiavi'")" "[]"; "${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -c "delete from ricordi where testo='resta il ricordo'"
 "${P[@]}" -f server/supabase/ritorno/0010.sql
 "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null
 uguale "tornando indietro i messaggi restano" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta'") $("${P[@]}" -c "select count(*) from information_schema.columns where table_schema='public' and column_name='prova'") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'scultur|consenso'") $("${P[@]}" -c "select count(*) from pg_proc where proname='inizia_chat' and prosrc ~ 'consenso|scultur'")" "1 0 0 0"

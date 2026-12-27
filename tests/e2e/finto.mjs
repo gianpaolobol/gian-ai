@@ -56,12 +56,6 @@ export const server = createServer(async (req, res) => {
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
-    stato.chiavi ??= [];
-    if (p.endsWith('crea_chiave')) { stato.chiavi.push({ id: crypto.randomUUID(), nome: a.p_nome, impronta: a.p_impronta, coda: a.p_coda, ricordi: a.p_ricordi, oggi: 0 }); return dai('ok'); }
-    if (p.endsWith('elenca_chiavi')) return dai({ chiavi: stato.chiavi.map(({ impronta, ...k }) => k), oggi: stato.usoApi ?? 0 });
-    if (p.endsWith('annulla_chiave')) { stato.chiavi = stato.chiavi.filter((k) => k.id !== a.p_id); return dai(null, 204); }
-    if (p.endsWith('chiave_esiste')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta));
-    if (p.endsWith('apri_chiave')) { const k = stato.chiavi.find((x) => x.impronta === a.p_impronta); if (k) { k.oggi++; stato.usoApi = (stato.usoApi ?? 0) + 1; } return dai(k ? { utente: utente.id, ricordi: null } : null); }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);
     if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
     if (p.endsWith('leggi_classifica')) return dai(esperienza);

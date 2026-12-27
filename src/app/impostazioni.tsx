@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { Amici } from '@/components/Amici';
-import { Chiavi } from '@/components/Chiavi';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama, leggiPermessi } from '@/lib/api';
@@ -128,7 +127,6 @@ export default function Impostazioni() {
           ))}
       </Sezione>
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
-      {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
         {uso ? (
