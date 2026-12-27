@@ -134,6 +134,12 @@ export const prenotaGiudizio = (impronta: string, candidati: { id: string; forni
   rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export const chiaveAperta = (impronta: string, massimo: number) => rpc<{ utente?: string; ricordi?: Ricordo[] | null; limite?: boolean } | null>('apri_chiave', { p_impronta: impronta, p_massimo: massimo });
+/** Come `quote.prenota`, ma nello stesso passo rilegge la chiave: annullata a metà risposta, nessun'altra AI riceve la domanda. */
+export const quotePer = (impronta: string): Quote => ({ ...quote, prenota: async (candidati, pause) => {
+  const id = await rpc<string | null>('prenota_modello_chiave', { p_impronta: impronta, p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause });
+  if (id === 'annullata') throw new ErroreApi(401, 'invalid_api_key', 'Chiave di Gian AI non valida o annullata.');
+  return id;
+} });
 export const chiaveEsiste = (impronta: string) => rpc<boolean>('chiave_esiste', { p_impronta: impronta });
 export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi });
 export const elencaChiavi = (utente: string) => rpc<{ chiavi: object[]; oggi: number }>('elenca_chiavi', { p_utente: utente });

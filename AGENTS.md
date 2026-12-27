@@ -465,3 +465,11 @@ Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Preval
 - **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
 - **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
 - Il ritorno della 0011 cancella le chiavi: vanno ricreate.
+
+## [Claude] Rettifica: web e chiavi annullate nell'API — 2026-12-27
+
+Dalla seconda revisione di ChatGPT sulla PR 40 (`e3ed1920` su GIA-112) e da un ricontrollo di Claude. Prevale sulle due sezioni sull'API.
+
+- **Web.** Prima bastava la parola «online» o un link dentro un documento. Ora vale solo `vuoleWeb`: un ordine all'inizio, su una riga sola, fino a 300 caratteri («Cerca sul web …»). La regola più larga della chat (`cercaChiesta`) non decide mai per un programma.
+- **Chiave annullata.** Si rilegge a ogni AI interpellata, nello stesso passo della prenotazione (`prenota_modello_chiave`), e prima di consegnare. Ciò che è già partito non si richiama.
+- **Dieci richieste.** All'orchestratore ne restano 6: una serve al controllo finale della chiave.

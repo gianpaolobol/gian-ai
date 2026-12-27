@@ -60,6 +60,7 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('crea_chiave')) { stato.chiavi.push({ id: crypto.randomUUID(), nome: a.p_nome, impronta: a.p_impronta, coda: a.p_coda, ricordi: a.p_ricordi, oggi: 0 }); return dai('ok'); }
     if (p.endsWith('elenca_chiavi')) return dai({ chiavi: stato.chiavi.map(({ impronta, ...k }) => k), oggi: stato.usoApi ?? 0 });
     if (p.endsWith('annulla_chiave')) { stato.chiavi = stato.chiavi.filter((k) => k.id !== a.p_id); return dai(null, 204); }
+    if (p.endsWith('prenota_modello_chiave')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta) ? (stato.tuttiEsauriti ? null : a.p_candidati[0]?.id ?? null) : 'annullata');
     if (p.endsWith('chiave_esiste')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta));
     if (p.endsWith('apri_chiave')) { const k = stato.chiavi.find((x) => x.impronta === a.p_impronta); if (k) { k.oggi++; stato.usoApi = (stato.usoApi ?? 0) + 1; } return dai(k ? { utente: utente.id, ricordi: null } : null); }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);

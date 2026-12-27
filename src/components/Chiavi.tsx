@@ -26,7 +26,7 @@ export function Chiavi({ interruttore }: { interruttore: (p: { titolo: string; n
   return (
     <View style={{ gap: 14 }}>
       <Testo tipo="nota">Per usare Gian AI da un altro programma, come Strata. Chi ha la chiave può farle domande a tuo nome: non mandarla in chat o per email.{d ? ` Oggi ${d.oggi} richieste su ${d.massimo}, con tutte le chiavi: annullarne una non azzera il conto.` : ''}</Testo>
-      <Testo tipo="nota">Ciò che un programma manda vale come riservato: segue i tuoi Permessi e va sul web solo se la domanda dice «cerca sul web».</Testo>
+      <Testo tipo="nota">Ciò che un programma manda vale come riservato: segue i tuoi Permessi e va sul web solo se la domanda comincia con «Cerca sul web».</Testo>
       {nata ? <View style={{ gap: 10 }}>
         <Avviso tono="info">Copiala adesso: non si potrà più rivedere.</Avviso>
         <Testo selectable accessibilityLabel="Chiave nuova">{nata}</Testo>

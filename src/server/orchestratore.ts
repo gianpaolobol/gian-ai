@@ -531,7 +531,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     }
     if (testo) {
       const p = proposte;
-      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima) && 'Non ho controllato sul web. Per farlo, scrivi «cerca sul web» nella domanda.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima) && 'Non ho controllato sul web. Per farlo, comincia la domanda con «Cerca sul web».'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     // Non ha risposto: è un problema di disponibilità, non di qualità. Si mette in pausa e il suo voto non cambia.
     segnala('risposta vuota');

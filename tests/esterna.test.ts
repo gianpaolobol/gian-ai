@@ -22,7 +22,7 @@ beforeEach(async () => {
       if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [], consenso });
       if (nome === 'crea_chiave') return Response.json('ok');
       if (nome === 'elenca_chiavi') return Response.json({ chiavi: [{ id: 'x', nome: 'Strata', coda: 'abcd', ricordi: false, oggi: 0 }], oggi: 0 });
-      if (nome === 'prenota_modello') return Response.json(a.p_candidati[0]?.id ?? null);
+      if (nome.startsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
       return new Response(null, { status: 204 });
     }
     fuori.push({ url, corpo: a }); if (guasto) return Response.json({}, { status: guasto });
@@ -48,7 +48,7 @@ describe('Gian AI da altri programmi', () => {
   it('non va mai a chi addestra sui messaggi, e i ricordi ci sono solo se la chiave li ha', async () => {
     await CHIEDI(req({ messages: [u('Come si chiama il mio cane?')] })); expect(JSON.stringify(fuori)).not.toContain('Argo'); expect(fuori.length).toBeGreaterThan(0);
     ricordi = [{ id: 1, tipo: 'fatto', testo: 'Ha un cane di nome Argo' }]; fuori = []; await CHIEDI(req({ messages: [u('Come si chiama il mio cane?')] })); expect(JSON.stringify(fuori)).toContain('Argo'); expect(JSON.stringify(fuori)).not.toContain('<<<RICORDA');
-    guasto = 500; await CHIEDI(req({ messages: [u(D)] })); expect(fuori.some((x) => x.url.includes('googleapis'))).toBe(false); expect(db.filter((x) => x.nome === 'prenota_modello').flatMap((x) => x.corpo.p_candidati).some((c: any) => c.fornitore === 'gemini')).toBe(false);
+    guasto = 500; await CHIEDI(req({ messages: [u(D)] })); expect(fuori.some((x) => x.url.includes('googleapis'))).toBe(false); expect(db.filter((x) => x.nome === 'prenota_modello_chiave').flatMap((x) => x.corpo.p_candidati).some((c: any) => c.fornitore === 'gemini')).toBe(false);
   });
   it('solo testo: niente file da creare, comandi interni o immagini', async () => {
     await CHIEDI(req({ messages: [u('Fammi un Excel con le spese di casa')] })); expect(JSON.stringify(fuori)).not.toContain('<<<FOGLIO'); expect(JSON.stringify(fuori[0].corpo.messages)).toContain('solo con testo');

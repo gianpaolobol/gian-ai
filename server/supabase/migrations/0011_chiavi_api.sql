@@ -76,8 +76,16 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.chiavi_api k join auth.users u on u.id = k.utente join public.inviti i on i.email = lower(u.email) and i.proprietario where k.impronta = p_impronta);
 $$;
 
+-- La chiave si rilegge a ogni AI interpellata, nello stesso passo in cui si prenota: nessuna richiesta esterna in più.
+create function public.prenota_modello_chiave(p_impronta text, p_candidati jsonb, p_pause jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.chiave_esiste(p_impronta) then return 'annullata'; end if;
+  return public.prenota_modello(p_candidati, p_pause);
+end $$;
+
 do $$ declare f text; begin
-  foreach f in array array['crea_chiave(uuid, text, text, text, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'apri_chiave(text, integer)', 'chiave_esiste(text)'] loop
+  foreach f in array array['crea_chiave(uuid, text, text, text, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'apri_chiave(text, integer)', 'chiave_esiste(text)', 'prenota_modello_chiave(text, jsonb, jsonb)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

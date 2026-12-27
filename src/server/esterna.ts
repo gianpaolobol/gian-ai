@@ -67,6 +67,12 @@ function testoDi(c: unknown): string {
   if (!Array.isArray(c)) throw formato();
   return c.map((p) => { if ((p?.type === 'text' || p?.type === 'input_text') && typeof p.text === 'string') return p.text; throw formato('Da qui Gian AI legge solo testo, niente immagini o file.'); }).join('\n');
 }
+/**
+ * Un programma può mettere nella domanda un documento, una nota o un link: nessuna di queste cose è una richiesta di cercare.
+ * Vale solo un ordine all'inizio, su una riga sola e breve: «Cerca sul web …». Nella chat la regola è più larga, perché lì scrive la persona.
+ */
+export const vuoleWeb = (domanda: string) => domanda.length <= 300 && !/[\r\n]/.test(domanda) && /^(per favore,? |puoi )?(cerca|cercami|cercare) (sul|nel) web\b(?! *[»"”'])/i.test(domanda.trim());
+
 /** I comandi interni dell'app cominciano così: scritti da fuori, o verso fuori, sono testo qualunque. */
 const innocuo = (t: string) => t.replace(/<{3,}(?=[A-Za-z])/g, '‹‹‹');
 /** I messaggi degli strumenti del programma si saltano. Le sue istruzioni restano a parte: non devono finire nelle parole da cercare. */

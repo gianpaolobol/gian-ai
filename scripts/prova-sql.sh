@@ -262,8 +262,10 @@ uguale "una chiave nuova nasce con il giorno di Roma" "$(tr '\n' ' ' </tmp/zone)
 "${P[@]}" -c "update chiavi_api set giorno=giorno-1" -c "update uso_api set giorno=giorno-1"
 uguale "a mezzanotte l'elenco riparte da zero" "$(srv "select (elenca_chiavi('$A')->>'oggi')||' '||(elenca_chiavi('$A')->'chiavi'->0->>'oggi')")" "0 0"
 uguale "a mezzanotte si riparte" "$(srv "select apri_chiave('$I1',7)->>'utente'")" $A
-for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave('$I1',7)" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
+for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave('$I1',7)" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())" "select prenota_modello_chiave('$I1','[]','{}')"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
 K1=$("${P[@]}" -c "select id from chiavi_api where impronta='$I1'")
+UNO='[{"id":"prova-chiave","fornitore":"x","minuto":5,"giorno":5}]'
+uguale "a ogni AI si rilegge la chiave: buona prenota, sconosciuta no" "$(srv "select prenota_modello_chiave('$I1','$UNO','{}')") $(srv "select prenota_modello_chiave(repeat('c',64),'$UNO','{}')") $("${P[@]}" -c "select richieste_giorno from uso_modelli where modello='prova-chiave'")" "prova-chiave annullata 1"
 srv "select annulla_chiave('$B','$K1')" >/dev/null; uguale "B non annulla le chiavi di A" "$(srv "select chiave_esiste('$I1')")" t
 srv "select annulla_chiave('$A','$K1')" >/dev/null; uguale "annullata smette subito" "$(srv "select apri_chiave('$I1',7) is null")" t
 for x in 1 2 3 4; do crea $A "k$x" $(printf "$x%.0s" {1..64}) false >/dev/null; done
