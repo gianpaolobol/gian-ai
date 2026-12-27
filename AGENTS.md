@@ -439,3 +439,29 @@ Dopo i rilievi SN1-SN5 di ChatGPT su GIA-112, controllati sulle fonti.
 - Le prove con chiavi vere leggono solo l'ambiente `development` di Expo, dove Gian mette le sole chiavi delle AI. Mai `env:pull production` per una prova.
 - La data in `FORNITORI_GRATUITI_VERIFICATI` la scrive Gian. Un workflow non la genera mai: sarebbe un'autocertificazione.
 - Elenco chiuso di modelli, tetto di richieste, stop al primo 402. Nei registri solo esiti e tempi, mai risposte intere.
+
+## [Claude] Gian AI usata da altri programmi — 2026-12-27
+
+Richiesta di Gian: un'API sua, anche per Strata. Niente interruttore generale, deciso con lui: senza chiavi non entra nessuno.
+
+- Indirizzo `/api/v1`, formato di OpenAI (`models`, `chat/completions`, anche a pezzi). Le chiavi si creano e si annullano in Impostazioni, Altri programmi: solo il proprietario, al massimo cinque.
+- La chiave intera si vede una volta. Nel database c'è solo l'impronta; mai chiavi nei registri. Una chiave scritta male non arriva al database.
+- Risponde lo stesso orchestratore, solo testo (`esterna` in `Opzioni`): niente file, mappe, foto, strumenti del programma o proposte di ricordi. Mai Gemini: un programma può mandare pezzi di altre conversazioni.
+- I ricordi li decide Gian chiave per chiave, spenti di partenza.
+- 60 richieste al giorno in tutto fra le chiavi (`API_AL_GIORNO`), dentro i limiti di sempre. Dieci richieste esterne per risposta.
+- Nessuna intestazione CORS: si usa dai programmi, non dalle pagine di altri siti.
+- La migrazione `0011_chiavi_api.sql` va eseguita prima di pubblicare: senza, la sezione dà errore e l'API resta chiusa. Il resto dell'app non cambia.
+- `PROVA_CLIENTE=<file>` in `test:e2e` prova un programma vero: fatto con il lettore originale di Strata.
+
+## [Claude] Rettifica: Gian AI usata da altri programmi — 2026-12-27
+
+Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Prevale sulla sezione precedente.
+
+- **Riservatezza.** Ciò che manda un programma ha provenienza sconosciuta: `riservata: true`, `soloMemoria: false`, `proprietario: false`, con e senza ricordi. Risponde solo chi è permesso per nome; nessuna rilettura presso altri; mai Gemini. Con i permessi spenti ci si ferma prima di ogni invio.
+- **Web.** Solo se l'ultima domanda lo chiede («cerca sul web»), e parte solo quella. Su salute, leggi e natura, senza ricerca, la risposta lo dice.
+- **Autorità.** Istruzioni e cronologia del programma sono testo qualunque: le istruzioni partono nel primo messaggio dell'utente, mai con il ruolo di sistema. I segni `<<<` si neutralizzano in entrata e in uscita.
+- **Tetto.** Il conto del giorno sta in `uso_api`, fuori dalle chiavi: annullarne una non restituisce richieste. Il giorno è quello di Roma, letto dopo il blocco.
+- **Ordine.** Prima si controlla la richiesta, poi `entra` apre la chiave e conta. Istruzioni oltre 2.000 caratteri: errore 413, mai un taglio nascosto.
+- **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
+- **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
+- Il ritorno della 0011 cancella le chiavi: vanno ricreate.

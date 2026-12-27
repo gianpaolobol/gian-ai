@@ -132,6 +132,12 @@ export const elencaAbilita = () => rpc<{ id: string; nome: string; attiva: boole
 /** Null = contrassegno già usato o giudice occupato. */
 export const prenotaGiudizio = (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
   rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
+/** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
+export const chiaveAperta = (impronta: string, massimo: number) => rpc<{ utente?: string; ricordi?: Ricordo[] | null; limite?: boolean } | null>('apri_chiave', { p_impronta: impronta, p_massimo: massimo });
+export const chiaveEsiste = (impronta: string) => rpc<boolean>('chiave_esiste', { p_impronta: impronta });
+export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi });
+export const elencaChiavi = (utente: string) => rpc<{ chiavi: object[]; oggi: number }>('elenca_chiavi', { p_utente: utente });
+export const annullaChiave = (utente: string, id: string) => rpc<null>('annulla_chiave', { p_utente: utente, p_id: id });
 export const leggiClassifica = () => rpc<(Classifica[number] & { volte: number })[]>('leggi_classifica', { p_argomento: null });
 export const segretoServer = () => config().segreta;
 
