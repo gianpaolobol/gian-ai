@@ -405,3 +405,14 @@ Segnalato da Gian: 11 km dichiarati, oltre 200 disegnati.
 - La zona scritta dall'AI è solo un'ipotesi. `trovaTappe` controlla che le tappe stiano vicine e dentro i chilometri detti dall'utente (`km` nel blocco); se no la ricava dai nomi (`zonaDaiNomi`: il posto dove ne stanno di più insieme).
 - Ciò che resta fuori dal gruppo si toglie e si segnala (`senzaIntrusi`). Mai disegnare un percorso impossibile.
 - Un nome che corrisponde solo in parte si usa solo lì vicino e porta «da controllare».
+
+## [Claude] Nessun aggiornamento senza un miglioramento provato — 2026-12-27
+
+Decisione di Gian: a ogni aggiornamento si confronta la versione nuova con la precedente sulle risposte vere. Se non è migliore non si pubblica.
+
+- Il confronto sta in `tests/confronto/` e parte a mano con il workflow `Confronto fra versioni`. Usa le AI vere, un database finto, persona e fatti inventati. Consuma le quote gratuite dell'app: si avvia dopo averlo detto a Gian.
+- Il token Expo vale solo dal ramo principale: la regola di GitHub non si allenta. Con le chiavi vere gira solo codice già unito, perciò la versione nuova si unisce, si confronta e solo dopo si pubblica: se perde, si toglie da `main`.
+- Il blocco automatico in `pubblica-web.yml` non c'è ancora: arriva dopo la prima prova, quando si conosce quanto cambiano le risposte da una volta all'altra.
+- Le risposte senza un fatto certo le valuta, senza sapere di quale versione sono, chi non ha scritto il codice.
+- Un difetto trovato nell'uso reale diventa una domanda in `domande.mjs`.
+

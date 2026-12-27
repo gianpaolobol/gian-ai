@@ -3,22 +3,20 @@ name: Confronto fra versioni
 on:
   workflow_dispatch:
     inputs:
-      versioni: { description: 'nome=commit separati da spazio', required: true }
-  push:
-    branches: [prova/confronto]
+      versioni: { description: 'nome=commit separati da spazio. Vuoto = quelle di versioni.txt', required: false }
 permissions:
-  contents: write
+  contents: read
 concurrency: confronto
 jobs:
   confronto:
-    if: ${{ !contains(github.event.head_commit.message, '[esito]') }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Il token Expo sta qui (docs/ATTIVAZIONE.md). Uso autorizzato da Gian il 27/12/2026 per il confronto; le regole dell’ambiente restano quelle.
+    # Il token Expo sta qui e vale solo dal ramo principale (docs/ATTIVAZIONE.md). Uso per il confronto autorizzato da Gian il 27/12/2026.
     environment: pubblicazione
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -28,6 +26,8 @@ jobs:
           mkdir -p /tmp/v
           for x in ${VERSIONI:-$(cat tests/confronto/versioni.txt)}; do
             n="${x%%=*}"; c="${x#*=}"
+            # Con le chiavi vere gira solo codice già unito al ramo principale.
+            git merge-base --is-ancestor "$c" HEAD || { echo "::error::$n non è nel ramo principale"; exit 1; }
             git worktree add -q "/tmp/v/$n" "$c"; ln -s "$PWD/node_modules" "/tmp/v/$n/node_modules"
             npx --yes esbuild@0.25 "/tmp/v/$n/src/app/api/chat+api.ts" --bundle --platform=node --format=esm --packages=external "--alias:@=/tmp/v/$n/src" "--outfile=tests/confronto/uscita/$n.mjs" --log-level=error
           done
@@ -42,5 +42,6 @@ jobs:
           [ -f tests/confronto/solo.txt ] && export SOLO="$(tr -d '\n' < tests/confronto/solo.txt)"
           node --env-file="$RUNNER_TEMP/ai" tests/confronto/raccogli.mjs tests/confronto/esiti.json $(cd tests/confronto/uscita && for f in *.mjs; do echo "${f%.mjs}=$PWD/$f"; done)
           rm -f "$RUNNER_TEMP/ai"
-      - if: github.event_name == 'push'
-        run: git config user.name Claude && git config user.email noreply@anthropic.com && git add tests/confronto/esiti.json && git commit -qm "[esito]" && git push -q
+      # Domande e persona sono inventate: le risposte possono stare nel registro pubblico.
+      - if: always()
+        run: "[ ! -f tests/confronto/esiti.json ] || cat tests/confronto/esiti.json"

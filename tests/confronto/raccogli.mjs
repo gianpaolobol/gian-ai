@@ -9,9 +9,10 @@ import { DOMANDE, RICORDI } from './domande.mjs';
 const [uscita, ...versioni] = process.argv.slice(2), dormi = (ms) => new Promise((f) => setTimeout(f, ms));
 Object.assign(process.env, { EXPO_PUBLIC_SUPABASE_URL: 'http://db.finto', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 'segreto-finto-del-confronto', PROPRIETARIO_EMAIL: 'prova@esempio.it' });
 /**
- * Tetti divisi in parti uguali fra le versioni: nessuna trova le quote finite per colpa di un'altra, e restano sotto il gratuito del giorno.
+ * Tetti divisi in parti uguali fra le versioni: nessuna trova le quote finite per colpa di un'altra, e restano sotto il gratuito.
+ * Tavily ha 1.000 ricerche gratuite al mese e a crediti finiti si ferma: qui se ne possono usare più delle 32 al giorno dell'app.
  */
-const GIORNO = { 'groq-120b': 60, 'web-groq': 26, 'web-tavily': 28, 'gemini-lite': 40, 'openrouter-free': 30, 'groq-qwen': 80, 'groq-20b': 80, 'cloudflare-120b': 24, 'cloudflare-20b': 40, 'cloudflare-gemma': 24 };
+const GIORNO = { 'groq-120b': 60, 'web-groq': 27, 'web-tavily': 54, 'gemini-lite': 40, 'openrouter-free': 30, 'groq-qwen': 80, 'groq-20b': 80, 'cloudflare-120b': 24, 'cloudflare-20b': 40, 'cloudflare-gemma': 24 };
 const TETTI = Object.fromEntries(Object.entries(GIORNO).map(([k, n]) => [k, Math.max(1, Math.floor(n / versioni.length))]));
 let stato = null, passi = [];
 const nuovo = () => ({ giorno: {}, minuto: {}, pause: {} });
@@ -73,7 +74,7 @@ for (const [i, q] of DOMANDE.filter((q) => !scelte || scelte.includes(q.id)).ent
     x.certo = x.testo ? (q.vietata?.test(x.testo) ? false : q.giusta ? q.giusta.test(x.testo) : null) : false;
     e.risposte[r.nome] = x; console.log(`${q.id.padEnd(14)} ${r.nome.padEnd(9)} ${String(x.ms).padStart(6)}ms ${x.certo === null ? '  ?' : x.certo ? ' sì' : ' NO'} ${x.da} ${x.errore ?? ''}`);
     // La ricerca di Groq regge una domanda al minuto: senza attesa la versione che viene dopo sembrerebbe peggiore.
-    await dormi(q.web ? 40_000 : 9_000);
+    await dormi(q.web || x.da.includes('Web') ? 40_000 : 9_000);
   }
   esiti.push(e); writeFileSync(uscita, JSON.stringify(esiti, null, 1));
 }

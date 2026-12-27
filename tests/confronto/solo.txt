@@ -1,1 +1,1 @@
-tv,eventi,meteo-seguito,prezzo,sindaco,cena,sorella,sconto,falloidea,documento,mail,foglio
+tv,eventi,meteo-seguito,prezzo,sindaco,cena,sorella,vasca,falloidea,documento,mail,foglio
