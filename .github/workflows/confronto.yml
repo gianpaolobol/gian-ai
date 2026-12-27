@@ -1,0 +1,47 @@
+# Fa rispondere la versione nuova e quelle di prima alle stesse domande inventate, con le AI vere. Non pubblica nulla e non tocca il database.
+name: Confronto fra versioni
+on:
+  workflow_dispatch:
+    inputs:
+      versioni: { description: 'nome=commit separati da spazio. Vuoto = quelle di versioni.txt', required: false }
+permissions:
+  contents: read
+concurrency: confronto
+jobs:
+  confronto:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Il token Expo sta qui e vale solo dal ramo principale (docs/ATTIVAZIONE.md). Uso per il confronto autorizzato da Gian il 27/12/2026.
+    environment: pubblicazione
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Prepara le versioni
+        env: { VERSIONI: '${{ inputs.versioni }}' }
+        run: |
+          mkdir -p /tmp/v
+          for x in ${VERSIONI:-$(cat tests/confronto/versioni.txt)}; do
+            n="${x%%=*}"; c="${x#*=}"
+            # Con le chiavi vere gira solo codice già unito al ramo principale.
+            git merge-base --is-ancestor "$c" HEAD || { echo "::error::$n non è nel ramo principale"; exit 1; }
+            git worktree add -q "/tmp/v/$n" "$c"; ln -s "$PWD/node_modules" "/tmp/v/$n/node_modules"
+            npx --yes esbuild@0.25 "/tmp/v/$n/src/app/api/chat+api.ts" --bundle --platform=node --format=esm --packages=external "--alias:@=/tmp/v/$n/src" "--outfile=tests/confronto/uscita/$n.mjs" --log-level=error
+          done
+      - name: Risposte vere
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
+        run: |
+          # Solo le chiavi delle AI e dei motori. Restano in memoria: niente file nella repo, niente registri.
+          npx --yes eas-cli@28.5.0 env:pull production --non-interactive --path "$RUNNER_TEMP/tutte" > /dev/null
+          grep -E '^(GROQ_API_KEY|GEMINI_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=' "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai"; rm -f "$RUNNER_TEMP/tutte"
+          while IFS='=' read -r k v; do v="${v%\"}"; v="${v#\"}"; [ -n "$v" ] && echo "chiave presente: $k" && [ "$k" != FORNITORI_GRATUITI_VERIFICATI ] && echo "::add-mask::$v"; done < "$RUNNER_TEMP/ai"
+          unset EXPO_TOKEN
+          [ -f tests/confronto/solo.txt ] && export SOLO="$(tr -d '\n' < tests/confronto/solo.txt)"
+          node --env-file="$RUNNER_TEMP/ai" tests/confronto/raccogli.mjs tests/confronto/esiti.json $(cd tests/confronto/uscita && for f in *.mjs; do echo "${f%.mjs}=$PWD/$f"; done)
+          rm -f "$RUNNER_TEMP/ai"
+      # Domande e persona sono inventate: le risposte possono stare nel registro pubblico.
+      - if: always()
+        run: "[ ! -f tests/confronto/esiti.json ] || cat tests/confronto/esiti.json"
