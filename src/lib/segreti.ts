@@ -1,5 +1,5 @@
 /** Chiavi e segreti riconoscibili: non vanno mai alle AI né in memoria. */
-const SEGRETI = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)|\b(gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|gsk_\w{20,}|sb_secret_[\w-]{10,}|AIza[\w-]{30,}|AKIA[A-Z0-9]{16}|xox[abpr]-[\w-]{10,}|hf_\w{20,}|tvly-[\w-]{16,}|npm_\w{30,}|glpat-[\w-]{16,}|gai_[\w-]{40,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)/g;
+const SEGRETI = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)|\b(gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|gsk_\w{20,}|sb_secret_[\w-]{10,}|AIza[\w-]{30,}|AKIA[A-Z0-9]{16}|xox[abpr]-[\w-]{10,}|hf_\w{20,}|tvly-[\w-]{16,}|npm_\w{30,}|glpat-[\w-]{16,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)/g;
 /** «La password è NuvolaVerde», «password: abc123», anche nel codice. */
 const DETTI = /\b(password|passwd|passphrase|pwd|pin|codice segreto)\b(["'’]?\s*(?:è|e'|:|=)\s*)(["'«“]?)([^\s"'’»”()<>{}[\],;]{4,})(\(|\[)?/gi;
 /** Dopo «password è» o «password:» queste parole parlano della password, non sono la password. */
