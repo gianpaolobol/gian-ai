@@ -7,13 +7,20 @@ create table public.chiavi_api (
   coda text not null check (char_length(coda) = 4),
   -- Chi ha questa chiave può far usare i ricordi: lo decide il proprietario quando la crea.
   ricordi boolean not null default false,
-  giorno date not null default current_date,
+  giorno date not null default (now() at time zone 'Europe/Rome')::date,
   usate integer not null default 0,
   creata_il timestamptz not null default now(),
   usata_il timestamptz
 );
+-- Quanto ha usato oggi il proprietario, qualunque chiave abbia adoperato. Sta fuori dalle chiavi: annullarne una non restituisce richieste.
+create table public.uso_api (
+  utente uuid primary key references auth.users on delete cascade,
+  giorno date not null,
+  usate integer not null check (usate >= 0)
+);
 alter table public.chiavi_api enable row level security;
-revoke all on public.chiavi_api from anon, authenticated;
+alter table public.uso_api enable row level security;
+revoke all on public.chiavi_api, public.uso_api from anon, authenticated;
 
 create function public.crea_chiave(p_utente uuid, p_nome text, p_impronta text, p_coda text, p_ricordi boolean) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -27,26 +34,39 @@ end $$;
 
 create function public.elenca_chiavi(p_utente uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'coda', coda, 'ricordi', ricordi, 'usata', usata_il,
-    'oggi', case when giorno = (now() at time zone 'Europe/Rome')::date then usate else 0 end) order by creata_il), '[]'::jsonb) from public.chiavi_api where utente = p_utente;
+  with o as (select (now() at time zone 'Europe/Rome')::date as oggi)
+  select jsonb_build_object(
+    'oggi', coalesce((select a.usate from public.uso_api a, o where a.utente = p_utente and a.giorno = o.oggi), 0),
+    'chiavi', (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'nome', k.nome, 'coda', k.coda, 'ricordi', k.ricordi, 'usata', k.usata_il,
+      'oggi', case when k.giorno = o.oggi then k.usate else 0 end) order by k.creata_il), '[]'::jsonb) from public.chiavi_api k, o where k.utente = p_utente));
 $$;
 
 create function public.annulla_chiave(p_utente uuid, p_id uuid) returns void
-language sql security definer set search_path = '' as $$ delete from public.chiavi_api where utente = p_utente and id = p_id; $$;
+language plpgsql security definer set search_path = '' as $$ begin
+  -- Stesso blocco di chi apre: o la richiesta era già passata, o trova la chiave annullata.
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text, 11));
+  delete from public.chiavi_api where utente = p_utente and id = p_id;
+end $$;
 
 -- Null = chiave sconosciuta, annullata o di chi non è più il proprietario. Il tetto è uno solo per tutte le chiavi: la chat non resta senza capacità.
 create function public.apri_chiave(p_impronta text, p_massimo integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare c public.chiavi_api%rowtype; chi uuid; oggi date := (now() at time zone 'Europe/Rome')::date;
+declare c public.chiavi_api%rowtype; chi uuid; oggi date;
 begin
-  select k.utente into chi from public.chiavi_api k join auth.users u on u.id = k.utente join public.inviti i on i.email = lower(u.email) and i.proprietario where k.impronta = p_impronta;
+  select k.utente into chi from public.chiavi_api k where k.impronta = p_impronta;
   if chi is null then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended(chi::text, 11));
-  update public.chiavi_api set giorno = oggi, usate = 0 where utente = chi and giorno <> oggi;
-  if (select sum(usate) from public.chiavi_api where utente = chi) >= p_massimo then return jsonb_build_object('limite', true); end if;
-  -- Riletta dopo il blocco: annullata nel frattempo vuol dire annullata.
-  update public.chiavi_api set usate = usate + 1, usata_il = now() where impronta = p_impronta returning * into c;
+  -- Riletti dopo il blocco: annullata nel frattempo vuol dire annullata, e chi non è più proprietario non entra.
+  select k.* into c from public.chiavi_api k join auth.users u on u.id = k.utente join public.inviti i on i.email = lower(u.email) and i.proprietario where k.impronta = p_impronta;
   if not found then return null; end if;
+  -- L'ora si legge qui, non all'inizio: chi ha aspettato a cavallo della mezzanotte non deve riportare indietro il giorno.
+  oggi := (clock_timestamp() at time zone 'Europe/Rome')::date;
+  insert into public.uso_api as a (utente, giorno, usate) select chi, oggi, 1 where p_massimo > 0
+    on conflict (utente) do update set usate = case when a.giorno = excluded.giorno then a.usate + 1 else 1 end, giorno = excluded.giorno
+    where a.giorno <> excluded.giorno or a.usate < p_massimo;
+  if not found then return jsonb_build_object('limite', true); end if;
+  update public.chiavi_api set usate = case when giorno = oggi then usate + 1 else 1 end, giorno = oggi, usata_il = clock_timestamp() where id = c.id;
+  if not found then raise exception 'chiave annullata'; end if;
   return jsonb_build_object('utente', c.utente, 'ricordi', case when c.ricordi then
     (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'tipo', r.tipo, 'testo', r.testo) order by r.aggiornato_il desc, r.id desc), '[]'::jsonb) from public.ricordi r where r.utente = c.utente) end);
 end $$;

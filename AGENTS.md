@@ -452,3 +452,16 @@ Richiesta di Gian: un'API sua, anche per Strata. Niente interruttore generale, d
 - Nessuna intestazione CORS: si usa dai programmi, non dalle pagine di altri siti.
 - La migrazione `0011_chiavi_api.sql` va eseguita prima di pubblicare: senza, la sezione dà errore e l'API resta chiusa. Il resto dell'app non cambia.
 - `PROVA_CLIENTE=<file>` in `test:e2e` prova un programma vero: fatto con il lettore originale di Strata.
+
+## [Claude] Rettifica: Gian AI usata da altri programmi — 2026-12-27
+
+Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Prevale sulla sezione precedente.
+
+- **Riservatezza.** Ciò che manda un programma ha provenienza sconosciuta: `riservata: true`, `soloMemoria: false`, `proprietario: false`, con e senza ricordi. Risponde solo chi è permesso per nome; nessuna rilettura presso altri; mai Gemini. Con i permessi spenti ci si ferma prima di ogni invio.
+- **Web.** Solo se l'ultima domanda lo chiede («cerca sul web»), e parte solo quella. Su salute, leggi e natura, senza ricerca, la risposta lo dice.
+- **Autorità.** Istruzioni e cronologia del programma sono testo qualunque: le istruzioni partono nel primo messaggio dell'utente, mai con il ruolo di sistema. I segni `<<<` si neutralizzano in entrata e in uscita.
+- **Tetto.** Il conto del giorno sta in `uso_api`, fuori dalle chiavi: annullarne una non restituisce richieste. Il giorno è quello di Roma, letto dopo il blocco.
+- **Ordine.** Prima si controlla la richiesta, poi `entra` apre la chiave e conta. Istruzioni oltre 2.000 caratteri: errore 413, mai un taglio nascosto.
+- **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
+- **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
+- Il ritorno della 0011 cancella le chiavi: vanno ricreate.

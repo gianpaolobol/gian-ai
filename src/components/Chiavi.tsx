@@ -10,13 +10,13 @@ const INDIRIZZO = () => `${Platform.OS === 'web' ? window.location.origin : (pro
 
 /** Solo per il proprietario: una chiave per ogni programma che usa Gian AI. */
 export function Chiavi({ interruttore }: { interruttore: (p: { titolo: string; nota: string; valore: boolean; onChange: (v: boolean) => void }) => ReactNode }) {
-  const [d, setD] = useState<{ chiavi: Chiave[]; massimo: number } | null>(null), [nome, setNome] = useState(''), [ricordi, setRicordi] = useState(false), [nata, setNata] = useState('');
+  const [d, setD] = useState<{ chiavi: Chiave[]; oggi: number; massimo: number } | null>(null), [nome, setNome] = useState(''), [ricordi, setRicordi] = useState(false), [nata, setNata] = useState('');
   const [attesa, setAttesa] = useState(false), [errore, setErrore] = useState(''), [esito, setEsito] = useState(''), [via, setVia] = useState('');
   const chiedi = async (method: string, corpo?: object) => {
     setAttesa(true); setErrore(''); setEsito('');
     try {
       const r = await (await chiama('chiavi', { method, ...(corpo ? { body: JSON.stringify(corpo) } : {}) })).json();
-      setD({ chiavi: r.chiavi, massimo: r.massimo }); setVia('');
+      setD({ chiavi: r.chiavi, oggi: r.oggi, massimo: r.massimo }); setVia('');
       if (r.chiave) { setNata(r.chiave); setNome(''); setRicordi(false); } else if (method === 'DELETE') { setNata(''); setEsito('Chiave annullata: non funziona più.'); }
     } catch (e) { setErrore(e instanceof Error ? e.message : 'Non riuscito. Riprova.'); }
     setAttesa(false);
@@ -25,7 +25,8 @@ export function Chiavi({ interruttore }: { interruttore: (p: { titolo: string; n
   const copia = async (t: string, cosa: string) => { if (await Clipboard.setStringAsync(t).catch(() => false)) { setErrore(''); setEsito(`${cosa} copiato.`); } else setErrore('Copia non riuscita.'); };
   return (
     <View style={{ gap: 14 }}>
-      <Testo tipo="nota">Per usare Gian AI da un altro programma, come Strata. Chi ha la chiave può farle domande a tuo nome: non mandarla in chat o per email.{d ? ` In tutto ${d.massimo} richieste al giorno.` : ''}</Testo>
+      <Testo tipo="nota">Per usare Gian AI da un altro programma, come Strata. Chi ha la chiave può farle domande a tuo nome: non mandarla in chat o per email.{d ? ` Oggi ${d.oggi} richieste su ${d.massimo}, con tutte le chiavi: annullarne una non azzera il conto.` : ''}</Testo>
+      <Testo tipo="nota">Ciò che un programma manda vale come riservato: segue i tuoi Permessi e va sul web solo se la domanda dice «cerca sul web».</Testo>
       {nata ? <View style={{ gap: 10 }}>
         <Avviso tono="info">Copiala adesso: non si potrà più rivedere.</Avviso>
         <Testo selectable accessibilityLabel="Chiave nuova">{nata}</Testo>

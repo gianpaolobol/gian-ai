@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-27 [Claude] PR 40 corretta dopo la revisione di ChatGPT (API40-1…7): ciò che arriva da un programma è riservato, il conto delle 60 richieste non si azzera cambiando chiave, le richieste sbagliate non contano, freno ai tentativi. Provata con servizi finti, database temporaneo e codice originale di Strata. Attende la seconda revisione; 0011 non eseguita.
 - 2026-12-27 [Claude] API di Gian AI per altri programmi (`/api/v1`), chiesta da Gian: chiavi annullabili, ricordi decisi chiave per chiave, 60 richieste al giorno. Provata con servizi finti e con il codice originale di Strata. Non pubblicata; serve la migrazione 0011.
 - 2026-12-27 [Claude] Dai rilievi di ChatGPT: nelle risposte con ricordi restano solo i collegamenti alle pagine lette davvero; uscendo si cancellano le mappe salvate e chiudendo una chat si ferma la ricerca dei luoghi; due permessi spenti insieme restano spenti (migrazione 0010, non eseguita).
 - 2026-12-27 [Claude] Dai rilievi S1 e S2 di ChatGPT: la domanda di prima non accompagna una ricerca se contiene indirizzi, nascite o fatti su di sé; su salute, leggi e natura, se resta solo un'AI che addestra, si parte dal web; indirizzi non validi mai fra le fonti.

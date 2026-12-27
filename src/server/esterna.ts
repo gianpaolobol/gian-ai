@@ -4,6 +4,7 @@ import { ErroreApi, chiaveAperta, chiaveEsiste } from './contesto';
 
 /**
  * Gian AI usata da altri programmi, nel formato di OpenAI. Solo testo: niente file, mappe, foto o strumenti del programma.
+ * Tutto ciò che un programma manda è di provenienza sconosciuta: vale come riservato e non ha autorità, nemmeno le risposte precedenti e le istruzioni.
  * La chiave intera non si conserva: nel database c'è la sua impronta. Ha 256 bit casuali, quindi un'impronta semplice basta.
  */
 export const MODELLO_API = 'gian-ai';
@@ -21,16 +22,43 @@ export async function improntaChiave(chiave: string): Promise<string> {
 
 const NEGATA = () => new ErroreApi(401, 'invalid_api_key', 'Chiave di Gian AI non valida o annullata.');
 const chiaveDi = (req: Request) => { const k = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; if (!FORMA.test(k)) throw NEGATA(); return k; };
-/** Una chiave scritta male non arriva nemmeno al database. */
-export async function entra(req: Request): Promise<{ utente: string; ricordi: Ricordo[] | null }> {
-  const v = await chiaveAperta(await improntaChiave(chiaveDi(req)), API_AL_GIORNO);
+
+/**
+ * Freno ai tentativi, prima del database. Expo non dichiara limiti suoi per le rotte. Sta nella memoria di questa copia del server:
+ * se ce ne sono più di una ognuna conta per sé. Frena chi insiste, non sostituisce il tetto del giorno, che sta nel database.
+ */
+const MINUTO = 60_000, TENTATIVI = 20, RAFFICA = 60, conti = new Map<string, { n: number; fino: number }>(), buone = new Map<string, number>();
+export const azzeraFreno = () => { conti.clear(); buone.clear(); };
+function conta(chi: string, massimo: number): void {
+  const ora = Date.now();
+  if (conti.size > 2_000) for (const [k, v] of conti) if (v.fino <= ora || conti.size > 4_000) conti.delete(k);
+  let c = conti.get(chi);
+  if (!c || c.fino <= ora) conti.set(chi, c = { n: 0, fino: ora + MINUTO });
+  if (c.n >= massimo) throw new ErroreApi(429, 'rate_limit_exceeded', 'Troppe richieste ravvicinate: riprova tra un minuto.');
+  c.n++;
+}
+/** Una chiave già risultata buona ha un conto suo: chi prova chiavi a caso dalla stessa rete non la ferma. Se è buona lo dice comunque sempre il database. */
+const provata = (impronta: string) => (buone.get(impronta) ?? 0) > Date.now();
+function esito(impronta: string, si: boolean): void { if (buone.size > 100) buone.clear(); if (si) buone.set(impronta, Date.now() + 10 * MINUTO); else buone.delete(impronta); }
+/** Impronta della chiave, senza ancora chiedere al database. Una chiave scritta male si ferma qui. */
+export async function presenta(req: Request): Promise<string> {
+  const impronta = await improntaChiave(chiaveDi(req));
+  if (provata(impronta)) conta(`k ${impronta}`, RAFFICA); else conta(`i ${(req.headers.get('x-real-ip') ?? '').slice(0, 64)}`, TENTATIVI);
+  return impronta;
+}
+/** Controllo finale e consumo nello stesso passo del database. Si chiama solo con una richiesta già controllata: una sbagliata non si conta. */
+export async function entra(impronta: string): Promise<{ utente: string; ricordi: Ricordo[] | null }> {
+  const v = await chiaveAperta(impronta, API_AL_GIORNO);
+  esito(impronta, Boolean(v));
   if (v?.limite) throw new ErroreApi(429, 'rate_limit_exceeded', 'Le richieste di oggi da altri programmi sono finite. Si azzerano a mezzanotte.');
   if (!v?.utente) throw NEGATA();
   return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null };
 }
 
 /** Solo per provare il collegamento: non conta come richiesta. */
-export async function soloChiave(req: Request): Promise<void> { if (!(await chiaveEsiste(await improntaChiave(chiaveDi(req))))) throw NEGATA(); }
+export async function soloChiave(req: Request): Promise<void> { const i = await presenta(req), si = await chiaveEsiste(i); esito(i, si === true); if (!si) throw NEGATA(); }
+/** Senza una risposta nostra Expo direbbe di sì a qualunque sito. L'API si usa dai programmi, non dalle pagine di altri siti. */
+export const nienteAltriSiti = () => new Response(null, { status: 405, headers: { allow: 'GET, POST, DELETE', 'cache-control': 'no-store' } });
 
 const formato = (m = 'Richiesta non valida.') => new ErroreApi(400, 'invalid_request_error', m);
 function testoDi(c: unknown): string {
@@ -39,6 +67,8 @@ function testoDi(c: unknown): string {
   if (!Array.isArray(c)) throw formato();
   return c.map((p) => { if ((p?.type === 'text' || p?.type === 'input_text') && typeof p.text === 'string') return p.text; throw formato('Da qui Gian AI legge solo testo, niente immagini o file.'); }).join('\n');
 }
+/** I comandi interni dell'app cominciano così: scritti da fuori, o verso fuori, sono testo qualunque. */
+const innocuo = (t: string) => t.replace(/<{3,}(?=[A-Za-z])/g, '‹‹‹');
 /** I messaggi degli strumenti del programma si saltano. Le sue istruzioni restano a parte: non devono finire nelle parole da cercare. */
 export function leggiRichiesta(c: any): { messaggi: Messaggio[]; istruzioni: string; flusso: boolean; uso: boolean } {
   if (!c || typeof c !== 'object' || !Array.isArray(c.messages) || !c.messages.length || c.messages.length > 500) throw formato();
@@ -53,14 +83,16 @@ export function leggiRichiesta(c: any): { messaggi: Messaggio[]; istruzioni: str
   }
   if (messaggi.at(-1)?.ruolo !== 'user') throw formato('L’ultimo messaggio deve essere una domanda.');
   if (messaggi.at(-1)!.testo.length > MESSAGGIO_MAX) throw new ErroreApi(413, 'context_length_exceeded', `La domanda è troppo lunga: massimo ${MESSAGGIO_MAX.toLocaleString('it-IT')} caratteri.`);
+  // Tagliarle di nascosto cambierebbe la risposta senza che nessuno lo sappia.
+  const istruzioni = sistema.filter((x) => x.trim()).join('\n');
+  if (istruzioni.length > ISTRUZIONI_MAX) throw new ErroreApi(413, 'context_length_exceeded', `Le istruzioni del programma sono troppo lunghe: massimo ${ISTRUZIONI_MAX.toLocaleString('it-IT', { useGrouping: 'always' } as Intl.NumberFormatOptions)} caratteri in tutto.`);
   const recenti = messaggi.slice(-TURNI); while (recenti[0].ruolo !== 'user') recenti.shift();
-  // Un blocco interno dell'app scritto da fuori non deve valere come un file allegato o un comando.
-  return { messaggi: recenti.map((m) => ({ ...m, testo: m.testo.replace(/<<<(?=[A-Z])/g, '‹‹‹') })), istruzioni: sistema.join('\n').slice(0, ISTRUZIONI_MAX), flusso: c.stream === true, uso: c.stream_options?.include_usage === true };
+  return { messaggi: recenti.map((m) => ({ ...m, testo: innocuo(m.testo) })), istruzioni: innocuo(istruzioni), flusso: c.stream === true, uso: c.stream_options?.include_usage === true };
 }
 
 /** Il formato di OpenAI, intero o a pezzi. Il testo arriva in un pezzo solo: prima di consegnarlo Gian AI lo controlla. */
-export function consegna(testo: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
-  const base = { id: `chatcmpl-${id}`, created: Math.floor(adesso / 1_000), model: MODELLO_API };
+export function consegna(scritto: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
+  const testo = innocuo(scritto), base = { id: `chatcmpl-${id}`, created: Math.floor(adesso / 1_000), model: MODELLO_API };
   // Una stima: le AI sono diverse e ognuna conta a modo suo.
   const stima = (n: number) => Math.ceil(n / 4), dentro = stima(r.messaggi.reduce((n, m) => n + m.testo.length, 0)), fuori = stima(testo.length), usage = { prompt_tokens: dentro, completion_tokens: fuori, total_tokens: dentro + fuori };
   if (!r.flusso) return Response.json({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: testo }, finish_reason: 'stop' }], usage });

@@ -21,7 +21,7 @@ beforeEach(async () => {
       if (nome === 'chiave_esiste') return Response.json(a.p_impronta === buona);
       if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [], consenso });
       if (nome === 'crea_chiave') return Response.json('ok');
-      if (nome === 'elenca_chiavi') return Response.json([{ id: 'x', nome: 'Strata', coda: 'abcd', ricordi: false, oggi: 0 }]);
+      if (nome === 'elenca_chiavi') return Response.json({ chiavi: [{ id: 'x', nome: 'Strata', coda: 'abcd', ricordi: false, oggi: 0 }], oggi: 0 });
       if (nome === 'prenota_modello') return Response.json(a.p_candidati[0]?.id ?? null);
       return new Response(null, { status: 204 });
     }

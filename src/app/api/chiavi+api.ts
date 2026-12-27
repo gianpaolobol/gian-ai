@@ -1,8 +1,8 @@
 import { ErroreApi, annullaChiave, autentica, creaChiave, elencaChiavi, leggiJson, rotta } from '@/server/contesto';
-import { API_AL_GIORNO, improntaChiave, nuovaChiave } from '@/server/esterna';
+import { API_AL_GIORNO, improntaChiave, nienteAltriSiti, nuovaChiave } from '@/server/esterna';
 
 async function soloProprietario(req: Request) { const u = await autentica(req); if (!u.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.'); return u; }
-const elenco = async (utente: string) => ({ chiavi: await elencaChiavi(utente), massimo: API_AL_GIORNO });
+const elenco = async (utente: string) => ({ ...(await elencaChiavi(utente)), massimo: API_AL_GIORNO });
 
 /** Le chiavi con cui altri programmi usano Gian AI. La chiave intera esce una volta sola, da qui, quando nasce. */
 export const GET = rotta(async (req) => Response.json(await elenco((await soloProprietario(req)).id)));
@@ -20,3 +20,4 @@ export const DELETE = rotta(async (req) => {
   await annullaChiave(u.id, id);
   return Response.json(await elenco(u.id));
 });
+export const OPTIONS = nienteAltriSiti;

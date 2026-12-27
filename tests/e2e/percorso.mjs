@@ -362,7 +362,8 @@ try {
     // Facoltativo: un programma vero contro questa API, per esempio il lettore originale di Strata.
     if (process.env.PROVA_CLIENTE) await (await import(process.env.PROVA_CLIENTE)).default(`${URL_APP}/api/v1`, chiave);
     const r = await api('chat/completions', chiave, { model: 'gian-ai', messages: [{ role: 'user', content: 'Come si scrive un sollecito?' }], stream: true }); assert.equal(r.status, 200); assert.match(await r.text(), /Tre passi[\s\S]*\[DONE\]/); assert.equal(stato.messaggi.length, salvati);
-    await p.reload(); await p.getByText('senza ricordi').waitFor(); await premi('Annulla la chiave Strata'); await premi('Annulla per sempre Strata'); await p.getByText('Chiave annullata').waitFor(); assert.equal((await api('models', chiave)).status, 401); }
+    const usate = stato.usoApi; assert.equal((await api('chat/completions', chiave, { messages: [{ role: 'system', content: 'i'.repeat(2_001) }, { role: 'user', content: 'ciao' }] })).status, 413); assert.equal(stato.usoApi, usate);
+    await p.reload(); await p.getByText('senza ricordi').waitFor(); await p.getByText(`Oggi ${usate} richieste su 60`).waitFor(); await p.getByText('Programma che la userà').scrollIntoViewIfNeeded(); await foto('19h-chiavi'); await premi('Annulla la chiave Strata'); await premi('Annulla per sempre Strata'); await p.getByText('Chiave annullata').waitFor(); await p.getByText(`Oggi ${usate} richieste su 60`).waitFor(); assert.equal((await api('models', chiave)).status, 401); }
   passo('altri programmi: chiave mostrata una volta, risposta nel formato giusto, annullata smette subito');
 
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
