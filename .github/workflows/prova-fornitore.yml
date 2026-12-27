@@ -1,9 +1,7 @@
-# Prova con la chiave vera di un solo fornitore: una domanda inventata per modello, con la stessa barriera dei costi dell'app. Non pubblica nulla.
-name: Prova un fornitore
+# Prova i modelli Gemini gratuiti con due domande inventate. Non pubblica nulla e non legge le variabili di produzione.
+name: Prova Gemini
 on:
-  workflow_dispatch:
-    inputs:
-      fornitore: { description: 'Fornitore da provare', required: true, type: choice, options: [sambanova, gemini] }
+  workflow_dispatch: {}
 permissions:
   contents: read
 concurrency: confronto
@@ -11,7 +9,7 @@ jobs:
   prova:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     environment: pubblicazione
     steps:
       - uses: actions/checkout@v4
@@ -19,13 +17,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - name: Domande vere
-        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}', CHI: '${{ inputs.fornitore }}' }
+      - name: Due domande a ogni modello
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
         run: |
-          case "$CHI" in sambanova) K=SAMBANOVA_KEY ;; gemini) K=GEMINI_API_KEY ;; *) exit 1 ;; esac
-          npx --yes eas-cli@28.5.0 env:pull production --non-interactive --path "$RUNNER_TEMP/tutte" > /dev/null
-          grep -E "^$K=" "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai" || { rm -f "$RUNNER_TEMP/tutte"; echo "::error::$K non arriva: su Expo dev'essere Sensitive, ambiente production"; exit 1; }
-          rm -f "$RUNNER_TEMP/tutte"; unset EXPO_TOKEN
-          v="$(cut -d= -f2- "$RUNNER_TEMP/ai")"; v="${v%\"}"; v="${v#\"}"; [ -n "$v" ] || { echo "::error::chiave vuota"; exit 1; }; echo "::add-mask::$v"
-          export "$K=$v" FORNITORI_GRATUITI_VERIFICATI="$CHI:$(date -u +%F)"; rm -f "$RUNNER_TEMP/ai"
-          if [ "$CHI" = gemini ]; then node tests/reali/gemini.sonda.mjs; else npx vitest run --config vitest.reale.mts tests/reali/fornitori.reale.ts -t "$CHI"; fi
+          F="$RUNNER_TEMP/ai"; trap 'rm -f "$F"' EXIT
+          npx --yes eas-cli@28.5.0 env:pull development --non-interactive --path "$F" > /dev/null
+          unset EXPO_TOKEN
+          # In quell'ambiente devono esserci solo le chiavi delle AI: qualunque altro nome ferma tutto prima di usarle.
+          if grep -oE '^[A-Z0-9_]+=' "$F" | grep -vE '^(GEMINI_API_KEY|GROQ_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=$' > /dev/null; then echo "::error::nell'ambiente development c'è una variabile non prevista"; exit 1; fi
+          node --env-file="$F" tests/reali/gemini.sonda.mjs
