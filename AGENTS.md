@@ -465,3 +465,11 @@ Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Preval
 - **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
 - **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
 - Il ritorno della 0011 cancella le chiavi: vanno ricreate.
+
+## [Claude] Uso di oggi: capacità vera — 2026-12-27
+
+Segnalato da Gian: «8 minuti su 2 ore» non diceva nulla di vero. Un messaggio valeva 30 secondi fissi su un tetto teorico.
+
+- `src/server/uso.ts` somma i tetti delle AI accese e permesse e le richieste già contate in `uso_modelli`: gli stessi numeri con cui il database concede o rifiuta. Mai stime. Un fornitore fermo da più di un'ora non è capacità.
+- Chi cambia un tetto in `modelli.ts` cambia da solo il totale. Il tetto di 40 ricerche è scritto due volte, lì e in `prenota_ricerca`: si cambiano insieme.
+- La migrazione `0012_uso_reale.sql` toglie al proprietario le 2 ore e le 300 richieste teoriche. Si esegue prima di pubblicare: senza, la barra è giusta ma il vecchio tetto può ancora fermarlo. Per gli invitati non cambia nulla.

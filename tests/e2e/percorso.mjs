@@ -169,7 +169,7 @@ try {
   passo('domanda a voce, trascrizione, risposta, scambio in cronologia, poi torna ad ascoltare');
 
   await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await detta.waitFor();
-  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByText(/^12 richieste alle AI su \d{3}$/).waitFor(); await p.getByText(/^4 su \d+$/).waitFor(); await foto('13-impostazioni'); await p.getByText('Uso di oggi').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('13b-uso');
   assert.equal(await p.getByText('Collaudo dei fornitori').count(), 0);
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');
   passo('impostazioni e piani');
@@ -355,7 +355,8 @@ try {
 
   { // Altri programmi: la chiave si vede una volta, funziona, e annullata smette subito.
     const api = (via, k, corpo) => fetch(`${URL_APP}/api/v1/${via}`, { method: corpo ? 'POST' : 'GET', body: corpo && JSON.stringify(corpo), headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' } });
-    await p.goto(`${URL_APP}/impostazioni`); await campo('Programma che la userà').fill('Strata'); const conRicordi = p.getByRole('switch', { name: 'Può usare i miei ricordi' }); await conRicordi.waitFor(); assert.equal(await conRicordi.isChecked(), false);
+    await p.goto(`${URL_APP}/impostazioni`);
+    await campo('Programma che la userà').fill('Strata'); const conRicordi = p.getByRole('switch', { name: 'Può usare i miei ricordi' }); await conRicordi.waitFor(); assert.equal(await conRicordi.isChecked(), false);
     await premi('Crea la chiave'); const chiave = await p.getByLabel('Chiave nuova').innerText(); assert.match(chiave, /^gai_[\w-]{43}$/); segrete.push(chiave); await p.getByLabel('Chiave nuova').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('19g-chiave');
     await premi('Copia l’indirizzo'); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), `${URL_APP}/api/v1`); await premi('Fatto'); assert.equal(await p.getByText(chiave).count(), 0);
     assert.equal((await (await api('models', chiave)).json()).data[0].id, 'gian-ai'); const salvati = stato.messaggi.length;

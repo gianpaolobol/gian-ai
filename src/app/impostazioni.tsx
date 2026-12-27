@@ -5,6 +5,7 @@ import { Amici } from '@/components/Amici';
 import { Chiavi } from '@/components/Chiavi';
 import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
+import { UsoOggi } from '@/components/UsoOggi';
 import { chiama, leggiPermessi } from '@/lib/api';
 import type { Permesso } from '@/lib/consenso';
 import { svuotaImmagini } from '@/lib/immagini';
@@ -131,7 +132,7 @@ export default function Impostazioni() {
       {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
-        {uso ? (
+        {account?.proprietario ? <UsoOggi /> : uso ? (
           <>
             <Testo>{durata(uso.usati)} su {durata(uso.massimo)} · piano {NOMI[uso.piano]}</Testo>
             <View role="progressbar" aria-label="Uso di oggi" aria-valuenow={Math.round((uso.usati / uso.massimo) * 100)} style={{ height: 6, borderRadius: 3, backgroundColor: colori.bordo }}>
@@ -139,7 +140,7 @@ export default function Impostazioni() {
             </View>
           </>
         ) : null}
-        <Riga testo="Vedi i piani" onPress={() => router.push('/abbonamenti')} />
+        {account?.proprietario ? null : <Riga testo="Vedi i piani" onPress={() => router.push('/abbonamenti')} />}
       </Sezione>
       {account?.proprietario ? (
         <Sezione titolo="Collaudo delle AI">

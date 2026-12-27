@@ -273,8 +273,19 @@ uguale "chi non è più proprietario non entra" "$(srv "select apri_chiave('$I2'
 "${P[@]}" -c "update inviti set proprietario=true where email='a@x.it'"
 "${P[@]}" -c 'update impostazioni set max_richieste_giorno=richieste'
 uguale "tetto globale" "$(srv "select prenota_uso('$A',1)")" limite_globale
+"${P[@]}" -f server/supabase/migrations/0012_uso_reale.sql; "${P[@]}" -c "insert into inviti (email) select lower(email) from auth.users where id='$B' on conflict do nothing"
+"${P[@]}" -c "update uso_giornaliero set richieste_minuto=0, minuto=null"
+uguale "0012: il proprietario va oltre i tetti teorici, gli amici no" "$(srv "select prenota_uso('$A',9000)") $(srv "select prenota_uso('$B',1)")" "ok limite_globale"
+"${P[@]}" -c "update impostazioni set max_richieste_giorno=100000" -c "update uso_giornaliero set richieste_minuto=0, minuto=null"
+uguale "0012: per gli amici restano le 2 ore" "$(srv "select prenota_uso('$B',7201)")" limite_giorno
+"${P[@]}" -c "update uso_giornaliero set richieste_minuto=100000, minuto=date_trunc('minute',now())"
+uguale "0012: il limite al minuto vale anche per il proprietario" "$(srv "select prenota_uso('$A',1)")" limite_minuto
+rifiutato "0012: il client non prenota uso" $A "select prenota_uso('$A',1)"
+"${P[@]}" -c "update uso_giornaliero set richieste_minuto=0, minuto=null"
 "${P[@]}" -c 'update impostazioni set attivo=false'
 uguale "interruttore generale" "$(srv "select prenota_uso('$A',1)")" spento
+"${P[@]}" -f server/supabase/ritorno/0012.sql; "${P[@]}" -c 'update impostazioni set attivo=true'
+uguale "tornando indietro dalla 0012 il tetto di 2 ore c'è di nuovo" "$(srv "select prenota_uso('$A',1)")" limite_giorno
 "${P[@]}" -c "delete from auth.users where id='$A'"
 uguale "eliminando l'account spariscono i messaggi" "$("${P[@]}" -c 'select count(*) from messaggi')" 0
 uguale "eliminando l'account sparisce la memoria" "$("${P[@]}" -c 'select count(*) from ricordi')" 0

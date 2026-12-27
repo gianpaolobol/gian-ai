@@ -96,8 +96,8 @@ export const server = createServer(async (req, res) => {
     return dai(stato.ricordi);
   }
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
-  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
-  if (p === '/rest/v1/uso_modelli') return dai([]);
+  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso, ricerche: 4 }]);
+  if (p === '/rest/v1/uso_modelli') return dai([{ modello: 'groq-120b', giorno: new Date().toISOString().slice(0, 10), richieste_giorno: 12, pausa_fino: null }, { modello: 'groq-20b', giorno: '2020-01-01', richieste_giorno: 99, pausa_fino: null }]);
   if (p === '/user/repos' && req.method === 'POST') { const r = j(); stato.github.push(['POST', p, r]); stato.create.push({ id: 900000020, full_name: `gianpaolobol/${r.name}`, private: r.private, description: r.description, owner: { login: 'gianpaolobol' }, default_branch: 'main', pushed_at: '2026-12-26T00:00:00Z' }); return dai({ full_name: `gianpaolobol/${r.name}`, html_url: `https://github.com/gianpaolobol/${r.name}` }, 201); }
   if (p.endsWith('/dispatches')) { stato.github.push(['POST', p, j()]); return dai(null, 204); }
   if (p.endsWith('/workflows/pubblica-app.yml/runs')) return dai({ workflow_runs: stato.github.filter(([, v]) => v.endsWith('/dispatches')).map(([, , c]) => ({ display_title: `Pubblica ${c.inputs.repo} · ${c.inputs.segno}`, status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' })) });
