@@ -15,6 +15,8 @@ const BLOCCO = 3650 * 86_400;
 const VALIDITA_CONTROLLO = 10 * 60_000;
 /** Oltre questa soglia di richieste al giorno l'account Groq non è quello gratuito. */
 const MAX_RPD_GRATUITO = 15_000;
+/** SambaNova gratuito dà 20 richieste al giorno per modello: di più vuol dire che al conto è collegato un pagamento. */
+const MAX_GIORNO_SAMBANOVA = 20;
 export const circuito = (n: NomeFornitore) => `fornitore:${n}`;
 
 let ultimoControllo: { chiave: string; quando: number } | null = null;
@@ -41,7 +43,8 @@ export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof f
 /** Se la risposta segnala un conto a pagamento blocca il fornitore: chi chiama deve scartarla. */
 export async function rilevaCosto(n: NomeFornitore, r: Response, corpo: any, quote: Quote): Promise<boolean> {
   const costo = Number(corpo?.usage?.cost ?? 0) > 0;
-  const limite = n === 'groq' && Number(r.headers.get('x-ratelimit-limit-requests') ?? 0) > MAX_RPD_GRATUITO;
+  const limite = n === 'groq' && Number(r.headers.get('x-ratelimit-limit-requests') ?? 0) > MAX_RPD_GRATUITO
+    || n === 'sambanova' && Number(r.headers.get('x-ratelimit-limit-requests-day') ?? 0) > MAX_GIORNO_SAMBANOVA;
   if (!costo && !limite && r.status !== 402) return false;
   console.warn(`[costi] ${n}: BLOCCATO, il conto non risulta gratuito`);
   await quote.pausa({ [circuito(n)]: BLOCCO });
