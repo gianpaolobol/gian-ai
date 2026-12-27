@@ -78,6 +78,12 @@ export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g
 /** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
 export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
 
+/** Chi ricopre oggi una carica: cambia, e nella prova del 27/12/2026 le AI chiedevano la ricerca quando non restavano più richieste per farla. */
+const CARICA = /\bchi\s+(è|e['’]|sono)\s+(oggi\s+|adesso\s+|ora\s+)?(il|la|lo|l['’]|i|gli|le)\s*(attual[ei]\s+|nuov[oaie]\s+)?(sindac[oahi]+|president[ei]|ministr[oaie]|premier|assessor[ei]|governator[ei]|papa|segretari[oa]|amministrat(ore|rice) delegat[oa]|ceo|allenator[ei]|commissari[oa]|rettor[ei]|rettrice)\b/i;
+/** «250 euro, più 20%, quanto costa?» è un conto, non un prezzo da cercare. */
+const CONTO = /\d\s*(%|per cento)/i, CIFRE = /\d+([.,]\d+)?\s*(%|per cento|€|euro)/gi;
+const eConto = (t: string) => CONTO.test(t) && (t.match(CIFRE) ?? []).length >= 2 && !ADESSO.test(t);
+
 /** Regole della struttura, uguali per ogni AI. Ciò che sfugge può chiederlo l'AI con `<<<WEB`. */
 export function vaCercato(testo: string): boolean {
   if (/\b(non cercare|senza cercare)\b/i.test(testo)) return false;
@@ -86,7 +92,8 @@ export function vaCercato(testo: string): boolean {
   if (testo.length > 600 || SCRITTURA.test(testo)) return false;
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
   if (socialIn(testo) && !DA_CREARE.test(testo) && (/\b(cercare|trova(mi|re)?)\b/i.test(testo) || (DOMANDA.test(testo) && !CAPACITA.test(testo)))) return true;
-  return TEMA.test(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
+  if (eConto(testo)) return false;
+  return CARICA.test(testo) || TEMA.test(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
 }
 
 /** Parole da mandare al motore quando non le ha scelte un'AI: solo l'ultima domanda, senza recapiti né numeri lunghi. */
@@ -96,7 +103,20 @@ export function portaRicordi(chieste: string, ricordi: { testo: string }[], scri
   const dette = new Set(pezzi(scritte.join(' '))), note = new Set(ricordi.flatMap((r) => pezzi(r.testo)));
   return pezzi(chieste).some((p) => note.has(p) && !dette.has(p));
 }
-export const paroleDa = (testo: string) => testo.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+const DATA = /^(0?[1-9]|[12]\d|3[01])[./-](0?[1-9]|1[0-2])[./-](19|20)?\d{2}$|^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$|^(19|20)\d{2}\s?[-/]\s?(19|20)\d{2}$/;
+export const paroleDa = (testo: string) => testo.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, (x) => (DATA.test(x) ? x : ' ')).replace(/\s+/g, ' ').trim().slice(0, 300);
+
+const QUANDO = /\b(oggi|stasera|stamattina|stanotte|domani|dopodomani|ieri|adesso|questa sera)\b/gi;
+/**
+ * «E domani?» da solo non si può cercare: si riprende la domanda di prima, sempre e solo parole dell'utente.
+ * Se la nuova domanda dice un altro momento, quello vecchio si toglie.
+ */
+export function conSeguito(domande: string[]): string {
+  const ultima = paroleDa(domande.at(-1) ?? ''), prima = paroleDa(domande.at(-2) ?? '');
+  if (!prima || prima.length > 200 || ultima.split(' ').length > 6 || !/^(e|ed|invece|anche|allora|ma)\b/i.test(ultima)) return ultima;
+  const tempo = ultima.search(QUANDO) >= 0;
+  return paroleDa(`${(tempo ? prima.replace(QUANDO, ' ') : prima).replace(/[?!.\s]+$/, '')} ${ultima.replace(/^(e|ed|invece|anche|allora|ma)\s+/i, '')}`);
+}
 
 /** Se l'AI chiede una ricerca restituisce le parole. */
 export function chiedeRicerca(testo: string): string | null {
