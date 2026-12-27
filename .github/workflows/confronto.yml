@@ -36,7 +36,7 @@ jobs:
         run: |
           # Solo le chiavi delle AI e dei motori. Restano in memoria: niente file nella repo, niente registri.
           npx --yes eas-cli@28.5.0 env:pull production --non-interactive --path "$RUNNER_TEMP/tutte" > /dev/null
-          grep -E '^(GROQ_API_KEY|GEMINI_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=' "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai"; rm -f "$RUNNER_TEMP/tutte"
+          grep -E '^(GROQ_API_KEY|GEMINI_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|SAMBANOVA_API_KEY|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=' "$RUNNER_TEMP/tutte" > "$RUNNER_TEMP/ai"; rm -f "$RUNNER_TEMP/tutte"
           while IFS='=' read -r k v; do v="${v%\"}"; v="${v#\"}"; [ -n "$v" ] && echo "chiave presente: $k" && [ "$k" != FORNITORI_GRATUITI_VERIFICATI ] && echo "::add-mask::$v"; done < "$RUNNER_TEMP/ai"
           unset EXPO_TOKEN
           [ -f tests/confronto/solo.txt ] && export SOLO="$(tr -d '\n' < tests/confronto/solo.txt)"

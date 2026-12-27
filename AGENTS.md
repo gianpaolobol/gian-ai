@@ -416,3 +416,11 @@ Decisione di Gian: a ogni aggiornamento si confronta la versione nuova con la pr
 - Le risposte senza un fatto certo le valuta, senza sapere di quale versione sono, chi non ha scritto il codice.
 - Un difetto trovato nell'uso reale diventa una domanda in `domande.mjs`.
 
+## [Claude] SambaNova, spento finché non c'è una chiave gratuita — 2026-12-27
+
+Richiesto da Gian. GPT-OSS 120B e Gemma 4 31B, 20 richieste al giorno ciascuno.
+
+- Solo il proprietario: la documentazione ammette quei modelli per valutazione, non per un servizio offerto ad altri.
+- Solo se al conto non è collegato un pagamento. Oltre 20 richieste al giorno concesse = conto a pagamento: `rilevaCosto` lo blocca.
+- Riceve domande e ricordi del proprietario, mai file, GitHub o dati di altre app.
+- Si pubblica solo dopo la prova con la chiave vera e il confronto con la versione online.

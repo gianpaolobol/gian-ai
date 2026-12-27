@@ -30,8 +30,10 @@ const autorizzato = (n: NomeFornitore, env: Ambiente) => AUTORIZZATI.includes(n)
  * Vale solo per lui e solo per i ricordi: agli invitati nessuno ha chiesto questa scelta.
  */
 const ricordiSuoi = (n: NomeFornitore, p: Perimetro, env: Ambiente) => Boolean(p.soloMemoria && p.proprietario && FORNITORI[n].usaDati && p.consenso.includes(n) && ammesso(n, env));
+/** Fornitori riservati a lui che non addestrano: stessa decisione, senza un permesso a parte. File, GitHub e altre app restano esclusi. */
+const soloMieiRicordi = (n: NomeFornitore, p: Perimetro, env: Ambiente) => Boolean(p.soloMemoria && p.proprietario && FORNITORI[n].soloProprietario && !FORNITORI[n].usaDati && ammesso(n, env));
 export const puoRispondere = (n: NomeFornitore, p: Perimetro, env: Ambiente = process.env) =>
-  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? (autorizzato(n, env) && p.consenso.includes(n)) || ricordiSuoi(n, p, env) : !FORNITORI[n].usaDati || p.consenso.includes(n));
+  (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? (autorizzato(n, env) && p.consenso.includes(n)) || ricordiSuoi(n, p, env) || soloMieiRicordi(n, p, env) : !FORNITORI[n].usaDati || p.consenso.includes(n));
 /** Cercare con contenuti chiusi: serve il sì alla ricerca, e a Groq anche quello ai dati riservati. Ogni destinazione si controlla da sola. */
 export const puoCercare = (dove: 'web-groq' | 'web-tavily' | 'archivi', p: Perimetro, env: Ambiente = process.env) =>
   !p.chiuso || (p.consenso.includes('web') && ammesso(dove.replace('web-', ''), env) && (dove !== 'web-groq' || p.consenso.includes('groq')));

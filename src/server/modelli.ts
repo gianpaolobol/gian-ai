@@ -14,9 +14,11 @@
  *   risponde con un errore, senza addebito, e non addestra sui messaggi (verificato il 25/12/2026). I tetti qui sotto stimano circa
  *   75 neuroni a risposta per GPT-OSS 120B, 38 per il 20B e 35 per Gemma 4.
  *   Provati e lasciati fuori: GLM 4.7 Flash (si ferma prima di rispondere ai calcoli) e Qwen3 30B (ritirato il 20/11/2026).
+ * - SambaNova gratuito: 20 richieste/minuto e 20/giorno per modello, solo finché al conto non è collegato un pagamento
+ *   (docs.sambanova.ai, 27/12/2026). La stessa pagina ammette quei modelli solo per valutazione: perciò solo il proprietario.
  * - Mistral: dal piano Free l'API non è più compresa (HTTP 402, verificato il 25/12/2026). Tolto su richiesta di Gian.
  */
-export type NomeFornitore = 'groq' | 'gemini' | 'openrouter' | 'cloudflare';
+export type NomeFornitore = 'groq' | 'gemini' | 'openrouter' | 'cloudflare' | 'sambanova';
 export type Attitudine = 'ragionamento' | 'codice' | 'veloce' | 'scrittura';
 
 export type Fornitore = {
@@ -52,6 +54,7 @@ export const FORNITORI: Record<NomeFornitore, Fornitore> = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
   openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_APIKEY', usaDati: false, soloProprietario: false },
   cloudflare: { nome: 'Cloudflare', base: 'https://api.cloudflare.com/client/v4/accounts/{conto}/ai/v1', chiave: 'CLOUDFLARE_TOKEN', conto: 'CLOUDFLARE_ACCOUNT_ID', usaDati: false, soloProprietario: false },
+  sambanova: { nome: 'SambaNova', base: 'https://api.sambanova.ai/v1', chiave: 'SAMBANOVA_API_KEY', usaDati: false, soloProprietario: true },
   // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
   gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
 };
@@ -68,6 +71,8 @@ export const MODELLI: Modello[] = [
   { id: 'cloudflare-20b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 80, parametri: { reasoning_effort: 'low' } },
   { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } }, vede: true },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
+  { id: 'sambanova-120b', fornitore: 'sambanova', modello: 'gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 19, parametri: { reasoning_effort: 'low' } },
+  { id: 'sambanova-gemma', fornitore: 'sambanova', modello: 'gemma-4-31B-it', etichetta: 'Gemma 4 31B', attitudini: ['scrittura'], minuto: 10, giorno: 19 },
   { id: 'openrouter-free', fornitore: 'openrouter', modello: 'openrouter/free', etichetta: 'OpenRouter Free', attitudini: [], minuto: 15, giorno: 45, parametri: SENZA_RACCOLTA, lento: true },
 ];
 
