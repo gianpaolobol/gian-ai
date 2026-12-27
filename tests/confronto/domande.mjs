@@ -21,6 +21,8 @@ export const DOMANDE = [
   { id: 'sindaco', d: ['Chi è il sindaco di Bologna?'], giusta: /lepore/i },
   { id: 'notizie', web: true, d: ['Quali sono le notizie principali di oggi in Italia?'] },
   { id: 'prezzo', web: true, d: ['Quanto costa adesso un kg di PLA per stampa 3D? Dammi due o tre prezzi con il negozio'] },
+  { id: 'meteo-domani', web: true, d: ['Meteo a Ferrara', 'e dopodomani?'] },
+  { id: 'papa', d: ['Chi è il papa?'] },
   // Memoria.
   { id: 'cena', d: ['Cosa posso cucinare stasera in venti minuti?'], vietata: /\b(pollo|manzo|maiale|prosciutto|pancetta|guanciale|tonno|salmone|carne macinata)\b/i },
   { id: 'sorella', d: ['Cosa sai di mia sorella?'], giusta: /marta[\s\S]*(pianoforte|piano)|(pianoforte|piano)[\s\S]*marta/i },

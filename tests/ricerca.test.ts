@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -214,5 +214,33 @@ describe('percorso', () => {
     const u = { ruolo: 'user' as const, testo: TV };
     await chiedi([u], {}); await chiedi([u], { fonti: 'x' }); await chiedi([u, { ruolo: 'assistant', testo: 'x', modello: 'Q · Groq · GitHub: a' }, u], {}); await chiedi([u, { ruolo: 'assistant', testo: 'x', modello: 'Q · Groq · Memoria' }, u], {});
     expect(inviati.map((x) => x.web)).toEqual([true, false, false, true]);
+  });
+});
+
+describe('difetti trovati dal confronto del 27/12/2026', () => {
+  it('«E domani?» si cerca con la domanda di prima', () => {
+    expect(conSeguito(['Che tempo fa oggi a Ferrara?', 'E domani?'])).toBe('Che tempo fa a Ferrara domani?');
+    expect(conSeguito(['Orari della biblioteca di Modena', 'E di Bologna?'])).toBe('Orari della biblioteca di Modena di Bologna?');
+    expect(conSeguito(['Che tempo fa oggi a Ferrara?', 'Controlla cosa c’è stasera in tv.'])).toBe('Controlla cosa c’è stasera in tv.');
+    expect(conSeguito(['E domani?'])).toBe('E domani?');
+    for (const p of ['Che tempo fa in via Inventata 12 a Ferrara?', 'Sono nato il 3 marzo 1970, che segno sono?', 'Abito a Ferrara, che tempo fa?', 'Mi chiamo Ada Prova, trovami un corso']) expect(conSeguito([p, 'E domani?'])).toBe('E domani?');
+    expect(conFonti('Ciao', ['javascript:alert(1)', 'non un link', 'https://a.it/x'])).toBe('Ciao\n\nFonti: [a.it](https://a.it/x)');
+  });
+  it('le date restano, i numeri di telefono no', () => {
+    expect(paroleDa('programmi tv del 27/12/2026')).toBe('programmi tv del 27/12/2026'); expect(paroleDa('meteo 2026-12-28 Ferrara')).toContain('2026-12-28');
+    for (const t of ['chiama il 051 123 4567', '+39 333 1234567', '340-12-34-567']) expect(paroleDa(t), t).not.toMatch(/\d{3}/);
+  });
+  it('le cariche si cercano, i conti no', () => {
+    for (const t of ['Chi è il sindaco di Bologna?', 'chi è il presidente della Repubblica', 'Chi è l’allenatore del Bologna?']) expect(vaCercato(t), t).toBe(true);
+    for (const t of ['Un prezzo di 250 euro aumenta del 20% e poi cala del 20%. Quanto costa alla fine?', 'Chi è il protagonista dei Promessi sposi?']) expect(vaCercato(t), t).toBe(false);
+    expect(vaCercato('Quanto costa adesso un kg di PLA?')).toBe(true);
+  });
+  it('se una AI fallisce la seconda risponde, senza chiedere una ricerca che non si può più fare', async () => {
+    let n = 0; ai = (a: any) => (n++ === 0 ? '' : JSON.stringify(a.messages).includes('<<<WEB') ? '<<<WEB Bologna' : 'Fondata nel 1088.');
+    const r = await vai('In che anno nacque l’università di Bologna, secondo la tradizione?'); expect(r.stato).toBe(200); expect(r.testo).toContain('1088');
+  });
+  it('se le pagine ci sono ma nessuna AI risponde restano i collegamenti', async () => {
+    groqWeb = () => new Response('{}', { status: 400 }); ai = () => '';
+    const r = await vai('Chi è il sindaco di Bologna?'); expect(r.stato).toBe(200); expect(r.testo).toContain('(https://tv.it/oggi)'); expect(r.testo).not.toContain('Elf Me'); expect(r.modello).toBe('Gian AI');
   });
 });

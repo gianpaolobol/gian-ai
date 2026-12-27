@@ -416,6 +416,13 @@ Decisione di Gian: a ogni aggiornamento si confronta la versione nuova con la pr
 - Le risposte senza un fatto certo le valuta, senza sapere di quale versione sono, chi non ha scritto il codice.
 - Un difetto trovato nell'uso reale diventa una domanda in `domande.mjs`.
 
+## [Claude] Difetti trovati dal confronto — 2026-12-27
+
+- Una domanda di seguito («E domani?») si cerca con `conSeguito`: solo parole dell'utente, mai di un'AI.
+- L'invito a chiedere una ricerca si dà a un'AI solo se restano almeno 4 richieste esterne: con meno la ricerca partirebbe senza che resti di che rispondere.
+- Su salute, leggi e natura conta la migliore AI senza `usaDati` quando ci sono ricordi: altrimenti si perdono le fonti.
+- Se le pagine si trovano ma nessuna AI risponde si danno i collegamenti, mai i testi dei siti.
+
 ## [Claude] SambaNova sospesa e prove con le chiavi — 2026-12-27
 
 Dopo i rilievi SN1-SN5 di ChatGPT su GIA-112, controllati sulle fonti.
