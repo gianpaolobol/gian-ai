@@ -223,6 +223,8 @@ describe('difetti trovati dal confronto del 27/12/2026', () => {
     expect(conSeguito(['Orari della biblioteca di Modena', 'E di Bologna?'])).toBe('Orari della biblioteca di Modena di Bologna?');
     expect(conSeguito(['Che tempo fa oggi a Ferrara?', 'Controlla cosa c’è stasera in tv.'])).toBe('Controlla cosa c’è stasera in tv.');
     expect(conSeguito(['E domani?'])).toBe('E domani?');
+    for (const p of ['Che tempo fa in via Inventata 12 a Ferrara?', 'Sono nato il 3 marzo 1970, che segno sono?', 'Abito a Ferrara, che tempo fa?', 'Mi chiamo Ada Prova, trovami un corso']) expect(conSeguito([p, 'E domani?'])).toBe('E domani?');
+    expect(conFonti('Ciao', ['javascript:alert(1)', 'non un link', 'https://a.it/x'])).toBe('Ciao\n\nFonti: [a.it](https://a.it/x)');
   });
   it('le date restano, i numeri di telefono no', () => {
     expect(paroleDa('programmi tv del 27/12/2026')).toBe('programmi tv del 27/12/2026'); expect(paroleDa('meteo 2026-12-28 Ferrara')).toContain('2026-12-28');

@@ -401,7 +401,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Salute, leggi e natura: che i ricordi vadano anche all'AI che addestra non deve togliere le fonti. Nella PR 33 succedeva.
   const aMemoria = scelti.length ? restanti.find((x) => !FORNITORI[x.fornitore].usaDati) : restanti[0];
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
-  const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && aMemoria && DOMANDA.test(ultima) && stima(aMemoria, imp.argomento, imp.classifica).media < SICURA);
+  const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && restanti.length && DOMANDA.test(ultima) && (!aMemoria || stima(aMemoria, imp.argomento, imp.classifica).media < SICURA));
   // Servirebbe il web, ma la persona non l'ha permesso per le chat riservate: si chiede, senza mandare nulla. A voce si risponde con ciò che si sa.
   if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !(o.soloSeChiesta && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
     return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };

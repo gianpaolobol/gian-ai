@@ -107,13 +107,15 @@ const DATA = /^(0?[1-9]|[12]\d|3[01])[./-](0?[1-9]|1[0-2])[./-](19|20)?\d{2}$|^(
 export const paroleDa = (testo: string) => testo.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, (x) => (DATA.test(x) ? x : ' ')).replace(/\s+/g, ' ').trim().slice(0, 300);
 
 const QUANDO = /\b(oggi|stasera|stamattina|stanotte|domani|dopodomani|ieri|adesso|questa sera)\b/gi;
+/** Indirizzi, nascite e fatti su di sé detti nella domanda di prima non partono con quella nuova: chi li vuole nella ricerca li riscrive. */
+const DI_SE = /\b(via|viale|v\.le|piazza|piazzale|corso|vicolo|largo|strada)\s+([\p{L}.']+\s+){0,3}[\p{L}.']+,?\s*(n\.?\s*)?\d|\b(nat[oa]\s+(il|a|nel)|mi chiamo|(il )?mio nome|abito|vivo (in|a)|codice fiscale|[a-z]{6}\d{2}[a-z]\d{2}[a-z]\d{3}[a-z])(?!\p{L})/iu;
 /**
  * «E domani?» da solo non si può cercare: si riprende la domanda di prima, sempre e solo parole dell'utente.
  * Se la nuova domanda dice un altro momento, quello vecchio si toglie.
  */
 export function conSeguito(domande: string[]): string {
   const ultima = paroleDa(domande.at(-1) ?? ''), prima = paroleDa(domande.at(-2) ?? '');
-  if (!prima || prima.length > 200 || ultima.split(' ').length > 6 || !/^(e|ed|invece|anche|allora|ma)\b/i.test(ultima)) return ultima;
+  if (!prima || prima.length > 200 || DI_SE.test(domande.at(-2)!) || ultima.split(' ').length > 6 || !/^(e|ed|invece|anche|allora|ma)\b/i.test(ultima)) return ultima;
   const tempo = ultima.search(QUANDO) >= 0;
   return paroleDa(`${(tempo ? prima.replace(QUANDO, ' ') : prima).replace(/[?!.\s]+$/, '')} ${ultima.replace(/^(e|ed|invece|anche|allora|ma)\s+/i, '')}`);
 }
@@ -158,7 +160,7 @@ export function paginaTavily(corpo: any): Fonte[] {
 export function conFonti(testo: string, url: string[]): string {
   const pulito = testo.replace(/【[^】]*】/g, '').replace(/[ \t]+$/gm, '').trim();
   const siti = new Map<string, string>();
-  for (const u of url) { const sito = new URL(u).hostname.replace(/^www\./, ''); if (!siti.has(sito) && siti.size < 4) siti.set(sito, u.replace(/\(/g, '%28').replace(/\)/g, '%29')); }
+  for (const u of url) { if (!/^https?:\/\//i.test(u) || !URL.canParse(u)) continue; const sito = new URL(u).hostname.replace(/^www\./, ''); if (!siti.has(sito) && siti.size < 4) siti.set(sito, u.replace(/\(/g, '%28').replace(/\)/g, '%29')); }
   return siti.size ? `${pulito}\n\nFonti: ${[...siti].map(([s, u]) => `[${s}](${u})`).join(' · ')}` : pulito;
 }
 
