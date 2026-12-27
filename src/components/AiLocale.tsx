@@ -22,6 +22,7 @@ export function AiLocale({ interruttore }: { interruttore: (p: { titolo: string;
         <Testo tipo="nota">Resta in questo browser e va solo a Strata. Si cancella quando esci dall’account.</Testo>
         {chiave.trim() ? <Bottone testo="Salva la chiave" variante="linea" onPress={() => { if (metti({ ...scelta, chiave: chiave.trim() })) { setChiave(''); setDetto('Chiave salvata.'); } }} /> : null}
         <Bottone testo="Prova il collegamento" variante="linea" attesa={attesa} onPress={prova} />
+        {attesa ? <Testo tipo="nota" role="status">Se Chrome chiede di accedere alla rete locale, premi Consenti.</Testo> : null}
         {detto ? <Avviso tono="info">{detto}</Avviso> : null}
         <Riga testo="Apri la chat privata" onPress={() => router.push('/locale')} />
       </> : null}

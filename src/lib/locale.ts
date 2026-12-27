@@ -8,7 +8,8 @@ import type { Ricordo } from './ricordi-formato';
  */
 export const INDIRIZZO = 'http://127.0.0.1:47831/v1';
 const DOVE = 'gian-ai-locale';
-const ATTESA_MS = 180_000, CONTESTO = 12_000, MEMORIA = 2_500;
+/** Un minuto anche per il controllo: Chrome la prima volta si ferma finché non si preme Consenti. */
+const ATTESA_MS = 180_000, CONTROLLO_MS = 60_000, CONTESTO = 12_000, MEMORIA = 2_500;
 
 /** Accesa e con la sua chiave solo su questo dispositivo. */
 export type Scelta = { accesa: boolean; chiave: string };
@@ -26,7 +27,7 @@ async function chiama(percorso: string, chiave: string, corpo?: object, signal?:
   const limite = new AbortController(), ferma = () => limite.abort();
   if (signal?.aborted) ferma();
   signal?.addEventListener('abort', ferma);
-  const tempo = setTimeout(ferma, corpo ? ATTESA_MS : 8_000);
+  const tempo = setTimeout(ferma, corpo ? ATTESA_MS : CONTROLLO_MS);
   try {
     const r = await fetch(`${INDIRIZZO}${percorso}`, {
       method: corpo ? 'POST' : 'GET', body: corpo && JSON.stringify(corpo), signal: limite.signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
