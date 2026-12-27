@@ -5,6 +5,7 @@ import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
 import type { Pause, Quote } from './orchestratore';
 import type { EsitoPrenotazione, Ricerca } from './ricerca';
+import type { Riga } from './uso';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
 export class ErroreApi extends Error {
@@ -190,9 +191,15 @@ export async function togliInvito(email: string): Promise<void> {
   if (!r.ok) throw erroreInviti();
 }
 
-export async function statoModelli(): Promise<unknown> {
+export async function statoModelli(): Promise<Riga[] | null> {
   const r = await comeServer('/rest/v1/uso_modelli?select=modello,giorno,richieste_giorno,pausa_fino');
   return r.ok ? r.json() : null;
+}
+/** Quante ricerche sul web ha fatto oggi questa persona. */
+export async function ricercheDi(utente: string): Promise<number> {
+  const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date()), r = await comeServer(`/rest/v1/uso_giornaliero?select=ricerche&utente=eq.${encodeURIComponent(utente)}&giorno=eq.${oggi}`);
+  if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+  return ((await r.json()) as { ricerche: number }[])[0]?.ricerche ?? 0;
 }
 
 /** Avvolge una rotta: errori previsti in chiaro, quelli imprevisti senza dettagli. */
