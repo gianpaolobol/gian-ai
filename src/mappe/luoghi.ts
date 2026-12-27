@@ -124,14 +124,14 @@ export function poco(trovati: (Trovato | null)[], mezzo: Mezzo, km?: number): bo
  * La zona ricavata dai nomi: si cerca ogni luogo ovunque e si guarda dove ne stanno di più, vicini fra loro. Nella prima prova vera l'AI aveva
  * letto bene nove tappe dell'Appennino bolognese e le aveva messe in Romagna. Una richiesta per nome, al massimo otto.
  */
-export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number): Promise<Zona | null> {
+export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number, avanza: (fase: string) => void = () => {}): Promise<Zona | null> {
   // Un giro di dodici chilometri sta tutto entro pochi chilometri dal suo centro.
   const raggio = Math.min(Math.min(PASSO[mezzo], RAGGIO - 1) * 0.75, km ? Math.max(4_000, km * 700) : Infinity);
   // Prima i nomi più particolari: «Piazza della Pace» c'è dappertutto.
   const nomi = [...new Map(luoghi.filter((l) => !coordinate(l)).map((l) => [piatto(l), l])).values()].sort((a, b) => piatto(b).split(' ').filter((p) => !GENERICHE.has(p)).join('').length - piatto(a).split(' ').filter((p) => !GENERICHE.has(p)).join('').length).slice(0, 8);
   if (nomi.length < 3) return null;
   const dove: Punto[][] = [];
-  for (const n of nomi) dove.push(daPhoton(await chiedi(`${PHOTON}?q=${parole(n)}&lang=default&limit=40`)).filter((c) => voto(n, c) >= SOGLIA).map((c) => c.punto));
+  for (const n of nomi) { avanza('Cerco la zona giusta'); dove.push(daPhoton(await chiedi(`${PHOTON}?q=${parole(n)}&lang=default&limit=40`)).filter((c) => voto(n, c) >= SOGLIA).map((c) => c.punto)); }
   let migliore: { vicini: Punto[]; quanti: number; largo: number } | null = null;
   for (const seme of dove.flat()) {
     const vicini = dove.flatMap((g) => { const p = g.map((x) => [x, distanza(seme, x)] as const).filter(([, m]) => m <= raggio).sort((a, b) => a[1] - b[1])[0]; return p ? [p[0]] : []; });
@@ -196,7 +196,7 @@ export function senzaIntrusi(trovati: (Trovato | null)[], mezzo: Mezzo, km?: num
 /** Il percorso calcolato è troppo diverso da ciò che ha detto l'utente? */
 export const nonTorna = (metri: number, km?: number) => Boolean(km && (metri > km * 1_200 || metri < km * 800));
 
-/** Tutte le tappe, con la zona dell'AI e, se non torna, con quella che i nomi stessi indicano. */
+/** `avanza` si chiama prima di ogni ricerca: se lancia un errore ci si ferma e nessun altro luogo esce dal dispositivo. Tutte le tappe, con la zona dell'AI e, se non torna, con quella che i nomi stessi indicano. */
 export async function trovaTappe(luoghi: string[], zona: string, mezzo: Mezzo, avanza: (fase: string) => void = () => {}, km?: number): Promise<{ trovati: (Trovato | null)[]; centro: Zona | null }> {
   const giro = async (centro: Zona | null) => {
     const trovati: (Trovato | null)[] = [];
@@ -211,8 +211,7 @@ export async function trovaTappe(luoghi: string[], zona: string, mezzo: Mezzo, a
     trovati = await giro(centro);
     if (!poco(trovati, mezzo, km)) return { trovati: raffina(trovati), centro };
   }
-  avanza('Cerco la zona giusta');
-  const vera = await zonaDaiNomi(luoghi, mezzo, km);
+  const vera = await zonaDaiNomi(luoghi, mezzo, km, avanza);
   if (!vera) return { trovati: raffina(senzaIntrusi(trovati ?? (await giro(centro)), mezzo, km)), centro };
   centro = vera;
   return { trovati: raffina(senzaIntrusi(await giro(vera), mezzo, km)), centro };

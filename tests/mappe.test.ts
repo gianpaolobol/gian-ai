@@ -114,6 +114,10 @@ describe('trova i luoghi', () => {
     expect(raffina([t(44.40), t(44.50, 11, [[44.50, 11], [44.405, 11], [44.3, 11]]), t(44.41)])[1]!.punto).toEqual([44.405, 11]);
     expect(nonTorna(12_500, 11.2)).toBe(false); expect(nonTorna(14_300, 11.2)).toBe(true); expect(nonTorna(206_000, 11.2)).toBe(true); expect(nonTorna(206_000)).toBe(false); expect(nonTorna(3_000, 11.2)).toBe(true);
   });
+  it('chiusa la chat la ricerca si ferma: nessun altro luogo esce dal dispositivo', async () => {
+    let chiamate = 0; risposte = () => { chiamate++; return { features: [] }; };
+    await expect(trovaTappe(['Aaaaa', 'Bbbbbbb', 'Ccccccccc'], '', 'piedi', () => { throw new Error('chiusa'); })).rejects.toThrow('chiusa'); expect(chiamate).toBe(0);
+  });
   it('una chiave incollata per sbaglio non parte', async () => { risposte = () => ({ features: [] }); await trovaLuogo(`Via gsk_${'a1'.repeat(15)}`, '', null, null); expect(chiamate.join()).not.toContain('gsk_'); });
   it('al massimo una richiesta al secondo per servizio', async () => {
     risposte = () => ({ features: [p('Riola', 44.23, 11.05)] }); const da = Date.now(); await Promise.all([1, 2, 3].map((i) => trovaLuogo('Riola', `zona ${i}x`, null, null))); expect(Date.now() - da).toBeGreaterThanOrEqual(2_200);

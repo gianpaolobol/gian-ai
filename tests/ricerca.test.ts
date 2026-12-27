@@ -95,8 +95,8 @@ describe('percorso', () => {
     esterne = 0; await vai(TV, { memoria: false }); expect(rpc.at(-1)).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('u', TV, giorno) } });
   });
   it('una pagina ostile non fa uscire i ricordi con un collegamento', () => {
-    const lette = ['https://tv.it/oggi'], t = soloFonti('Ecco [la guida](https://tv.it/oggi) e [clicca](https://male.example/?q=via+Segreta), ![x](https://male.example/a.png) o https://male.example/via-Segreta. Anche https://tv.it/film va bene, https://tv.it/x?q=Segreta no.', lette);
-    expect(t).toBe('Ecco [la guida](https://tv.it/oggi) e clicca, x o [link tolto] Anche https://tv.it/film va bene, [link tolto] no.');
+    const lette = ['https://tv.it/oggi'], t = soloFonti('Ecco [la guida](https://tv.it/oggi) e [clicca](https://male.example/?q=via+Segreta), ![x](https://male.example/a.png) o https://male.example/via-Segreta. Anche https://tv.it/film/Segreta e https://tv.it/x?q=Segreta no, https://tv.it/oggi/ sì. ![y](https://tv.it/oggi)', lette);
+    expect(t).toBe('Ecco [la guida](https://tv.it/oggi) e clicca, x o [link tolto] Anche [link tolto] e [link tolto] no, https://tv.it/oggi/ sì. y');
   });
   it('Groq esaurito: Tavily trova, l’AI di turno scrive conoscendo i ricordi, che al motore non arrivano', async () => {
     groqWeb = () => new Response('{}', { status: 429, headers: { 'retry-after': '600' } });

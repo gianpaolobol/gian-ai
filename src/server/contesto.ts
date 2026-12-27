@@ -116,7 +116,12 @@ export const leggiConsenso = async (utente: string) => capisciConsenso(await rpc
 /** Aggiunge e toglie nella stessa transazione. La prima scelta scrive anche tutto ciò che era acceso di partenza: togliere una voce non spegne le altre. */
 export const cambiaConsenso = async (utente: string, concedi: string[], togli: string[]) => {
   const v = await rpc<any>('leggi_consenso', { p_utente: utente }), base = v?.versione === VERSIONE ? [] : capisciConsenso(v);
-  return capisciConsenso(await rpc('cambia_consenso', { p_utente: utente, p_concedi: [...new Set([...base, ...concedi])], p_togli: togli, p_versione: VERSIONE }));
+  const comune = { p_utente: utente, p_togli: togli, p_versione: VERSIONE };
+  // Con la 0010 il punto di partenza si applica dentro la transazione: due tasti insieme non riaccendono una voce spenta.
+  const r = await comeServer('/rest/v1/rpc/cambia_consenso', { method: 'POST', body: JSON.stringify({ ...comune, p_concedi: concedi, p_base: base }) });
+  if (r.ok) return capisciConsenso(await r.json());
+  if (r.status !== 404) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+  return capisciConsenso(await rpc('cambia_consenso', { ...comune, p_concedi: [...new Set([...base, ...concedi])] }));
 };
 export const registraEsiti = async (esiti: Esito[]): Promise<void> => { await rpc('registra_esiti', { p_esiti: esiti }); };
 export const prossimaAbilita = (utente: string, elenco: { id: string; manifesto: string }[], forza: string | null) =>

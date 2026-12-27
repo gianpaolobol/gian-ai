@@ -416,3 +416,9 @@ Decisione di Gian: a ogni aggiornamento si confronta la versione nuova con la pr
 - Le risposte senza un fatto certo le valuta, senza sapere di quale versione sono, chi non ha scritto il codice.
 - Un difetto trovato nell'uso reale diventa una domanda in `domande.mjs`.
 
+
+## [Claude] Collegamenti, mappe e permessi — 2026-12-27
+
+- `soloFonti` tiene solo indirizzi uguali a una pagina letta, mai altri dello stesso sito, e mai immagini.
+- Le mappe salvate si cancellano a ogni uscita dall'account. `avanza` in `src/mappe/luoghi.ts` si chiama prima di ogni ricerca e lancia un errore se la mappa è chiusa.
+- Il punto di partenza dei permessi si applica dentro `cambia_consenso` (migrazione 0010). Senza, l'app funziona come prima.

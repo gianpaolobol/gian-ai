@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
+import { svuotaMappe } from '@/mappe/memoria';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { cambiaPermessi, leggiAccount, type Account } from './api';
@@ -43,7 +44,7 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
         if (vivo) setPronto(true);
       }
     })();
-    const ascolto = configurato ? supabase().auth.onAuthStateChange((_e, s) => setSessione(s)) : null;
+    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') svuotaMappe(); setSessione(s); }) : null;
     return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
   }, []);
 
