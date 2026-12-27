@@ -4,7 +4,7 @@ import { gpx, kml, linkGoogle } from '@/mappe/esporta';
 import { aereaDi } from '@/mappe/fondi';
 import { coordinate, distanza, erroreItinerario, leggiItinerario } from '@/mappe/formato';
 import { inquadra } from '@/mappe/immagine';
-import { centroDi, somiglianza, trovaLuogo } from '@/mappe/luoghi';
+import { centroDi, nonTorna, poco, raffina, senzaIntrusi, somiglianza, trovaLuogo, trovaTappe } from '@/mappe/luoghi';
 import { calcolaPercorso, decodifica, dislivello, tempo } from '@/mappe/percorso';
 import { capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, sistemaOpera } from '@/server/capacita';
 import { guidaApp } from '@/server/guida';
@@ -89,6 +89,30 @@ describe('trova i luoghi', () => {
     risposte = (u) => (decodeURIComponent(u).includes('q=Frazione Ignota') ? [] : [{ lat: '44.28', lon: '11.11', boundingbox: ['44.2', '44.3', '11.0', '11.2'] }]); expect(await centroDi('Frazione Ignota, Vergato')).toEqual({ punto: [44.28, 11.11], raggio: 60_000 });
     risposte = () => [{ lat: '42.6', lon: '12.6', boundingbox: ['35.3', '47.1', '6.6', '18.8'] }]; expect((await centroDi('Italia'))!.raggio).toBeGreaterThan(600_000);
     risposte = () => null; await expect(trovaLuogo('Riola', 'zona tre', null, null)).rejects.toThrow(/non risponde/);
+  });
+  it('zona sbagliata dall’AI: la si ricava dai nomi, che stanno tutti vicini solo in un posto', async () => {
+    const mondo = [p('Via Rara', 44.42, 11.05, { osm_key: 'highway' }), p('Borgo Unico', 44.43, 11.04), p('Molino Vecchio', 44.44, 11.06), p('Molino Vecchio', 43.9, 12.4), p('Piazza della Pace', 44.441, 11.065, { osm_key: 'highway' }), p('Piazza della Pace', 43.95, 12.45, { osm_key: 'highway' }), p('Conad Collina', 44.442, 11.066, { osm_key: 'shop' })];
+    const dentro = (f: any, q: URLSearchParams) => { const b = q.get('bbox')?.split(',').map(Number), [x, y] = f.geometry.coordinates; return !b || (x > b[0] && x < b[2] && y > b[1] && y < b[3]); };
+    risposte = (u) => { const q = new URL(u).searchParams, t = q.get('q')!; if (u.includes('nominatim')) return t === 'Romagna' ? [{ lat: '44.0', lon: '12.4', boundingbox: ['43.9', '44.1', '12.3', '12.5'] }] : []; return { features: mondo.filter((f) => f.properties.name.toLowerCase().includes(t.toLowerCase()) && dentro(f, q)) }; };
+    const tappe = ['Conad Castelletto', 'Piazza della Pace', 'Via Rara', 'Borgo Unico', 'Molino Vecchio', 'Piazza della Pace'];
+    for (const zona of ['Romagna', '']) {
+      const fasi: string[] = [], { trovati, centro } = await trovaTappe(tappe, zona, 'piedi', (f) => fasi.push(f));
+      expect(trovati.map((t) => t && t.punto[0].toFixed(2))).toEqual(['44.44', '44.44', '44.42', '44.43', '44.44', '44.44']); expect(trovati.map((t) => Boolean(t?.incerto))).toEqual([true, false, false, false, false, false]); expect(centro!.punto[1]).toBeCloseTo(11.05, 1); expect(fasi).toContain('Cerco la zona giusta');
+    }
+    expect(chiamate.length).toBeLessThan(60);
+  }, 60_000);
+  it('se le tappe tornano non si cerca altro; se nessun gruppo di tre sta vicino non si inventa una zona', async () => {
+    const t = (lat: number) => ({ punto: [lat, 11] as [number, number], nome: 'x' }); expect(poco([t(44), t(44.05), t(44.1)], 'piedi')).toBe(false); expect(poco([t(44), t(44.5), t(44.1)], 'piedi')).toBe(true); expect(poco([t(44), t(44.5), t(44.1)], 'auto')).toBe(false); expect(poco([t(44), null, null], 'piedi')).toBe(true);
+    risposte = (u) => (u.includes('nominatim') ? [] : { features: [p(new URL(u).searchParams.get('q')!, 30 + 7 * new URL(u).searchParams.get('q')!.length, 11)] }); expect((await trovaTappe(['Aaaaa', 'Bbbbbbb', 'Ccccccccc'], '', 'piedi')).centro).toBeNull();
+  }, 30_000);
+  it('i chilometri detti dall’utente smascherano gli omonimi', () => {
+    const t = (lat: number, lon = 11, altri?: [number, number][]) => ({ punto: [lat, lon] as [number, number], nome: 'x', ...(altri ? { altri } : {}) }), giro = [t(44.40), t(44.42), t(44.41), t(44.40)];
+    expect(leggiItinerario('km: 11,2 km\ntappa: A\ntappa: B')).toMatchObject({ km: 11.2 }); expect(leggiItinerario('tappa: A\ntappa: B')).not.toHaveProperty('km');
+    expect(poco(giro, 'piedi', 11.2)).toBe(false); expect(poco([t(44.40), t(44.55), t(44.40)], 'piedi', 11.2)).toBe(true); expect(poco([t(44.40), t(44.55)], 'piedi', 11.2)).toBe(true);
+    // Senza chilometri una tappa a 180 km resta comunque fuori: mai un giro a piedi di centinaia di chilometri.
+    for (const km of [11.2, undefined]) expect(senzaIntrusi([...giro, t(43)], 'piedi', km).map(Boolean)).toEqual([true, true, true, true, false]);
+    expect(raffina([t(44.40), t(44.50, 11, [[44.50, 11], [44.405, 11], [44.3, 11]]), t(44.41)])[1]!.punto).toEqual([44.405, 11]);
+    expect(nonTorna(12_500, 11.2)).toBe(false); expect(nonTorna(14_300, 11.2)).toBe(true); expect(nonTorna(206_000, 11.2)).toBe(true); expect(nonTorna(206_000)).toBe(false); expect(nonTorna(3_000, 11.2)).toBe(true);
   });
   it('una chiave incollata per sbaglio non parte', async () => { risposte = () => ({ features: [] }); await trovaLuogo(`Via gsk_${'a1'.repeat(15)}`, '', null, null); expect(chiamate.join()).not.toContain('gsk_'); });
   it('al massimo una richiesta al secondo per servizio', async () => {

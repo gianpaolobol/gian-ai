@@ -397,3 +397,11 @@ Decisione di Gian dopo la revisione: con un solo ricordo salvato nessuna rispost
 - Una chat chiusa **solo** per i ricordi (`soloMemoria`) si rilegge e si valuta come le altre. A chi rilegge vanno domanda e risposta, mai l'elenco dei ricordi.
 - Solo per il proprietario: i suoi ricordi vanno anche a Gemini, finché il permesso è acceso, e alla ricerca di Groq. Per gli invitati no: è una scelta che spetta a loro.
 - File, GitHub, dati di altre app e provenienza sconosciuta restano chiusi come prima.
+
+## [Claude] Rettifica: la zona di una mappa — 2026-12-27
+
+Segnalato da Gian: 11 km dichiarati, oltre 200 disegnati.
+
+- La zona scritta dall'AI è solo un'ipotesi. `trovaTappe` controlla che le tappe stiano vicine e dentro i chilometri detti dall'utente (`km` nel blocco); se no la ricava dai nomi (`zonaDaiNomi`: il posto dove ne stanno di più insieme).
+- Ciò che resta fuori dal gruppo si toglie e si segnala (`senzaIntrusi`). Mai disegnare un percorso impossibile.
+- Un nome che corrisponde solo in parte si usa solo lì vicino e porta «da controllare».

@@ -1,7 +1,8 @@
-import { coordinate, distanza, type Punto } from './formato';
+import { coordinate, distanza, type Mezzo, type Punto } from './formato';
 import { ErroreMappa, NOMINATIM, PHOTON, chiedi, parole } from './servizi';
 
-export type Trovato = { punto: Punto; nome: string };
+/** `incerto` = il nome corrisponde solo in parte: si mostra, dicendo di controllarlo. */
+export type Trovato = { punto: Punto; nome: string; incerto?: boolean; /** Altri punti con lo stesso nome: una via lunga ne ha molti, e quello giusto dipende dalle tappe vicine. */ altri?: Punto[] };
 /** Dove si cerca: il centro della zona e fin dove può stare un luogo prima di essere un omonimo. */
 export type Zona = { punto: Punto; raggio: number };
 /** `proprio` = il nome del luogo; `testo` = nome con via, paese e provincia. */
@@ -63,21 +64,24 @@ const daNominatim = (corpo: any): Candidato[] =>
  * Quanto un candidato è proprio quel luogo. Il nome cercato deve stare nel nome trovato, non nella provincia: «Puerto de la Cruz» non è una
  * via qualunque di Santa Cruz. Le parole in più tolgono punti: «Vidiciatico» è il paese, non la «Farmacia di Vidiciatico».
  */
-function voto(cercato: string, c: Candidato): number {
+function voto(cercato: string, c: Candidato, larga = false): number {
   const [nome, ...dove] = cercato.split(',');
   const dritto = somiglianza(nome, c.proprio), nomeTrovato = c.nome.split(', ')[0];
   // «Chiesa di Riola» si chiama San Pietro: vale il genere giusto nel paese giusto, ma solo se non c'è di meglio.
+  // Vicino alle altre tappe basta metà del nome: «Conad Castelletto» è il «Conad» che c'è lì.
+  if (larga && dritto >= 0.5) return 0.2 + 0.1 * dritto;
   if (dritto < SOGLIA) return stessoGenere(cercato, c.genere) && !/^highway/.test(c.genere) && somiglianza(cercato, c.testo) === 1 ? 0.3 : 0;
   const resto = dove.join(' ').trim() ? 0.3 * somiglianza(dove.join(' '), c.testo) : 0;
   return dritto + 0.6 * somiglianza(nomeTrovato, nome) + (stessoGenere(cercato, c.genere) ? 0.3 : 0) + (/^(place|natural|boundary|tourism)/.test(c.genere) ? 0.15 : 0) + resto;
 }
 /** Il migliore fra quelli che portano davvero quel nome; a parità, il più vicino alla tappa di prima. */
-function scegli(cercato: string, candidati: Candidato[], zona: Zona | null, vicino: Punto | null): { t: Trovato; sicuro: boolean } | null {
+function scegli(cercato: string, candidati: Candidato[], zona: Zona | null, vicino: Punto | null, larga = false): { t: Trovato; sicuro: boolean } | null {
   const da = vicino ?? zona?.punto ?? null;
-  const buoni = candidati.map((c) => ({ c, v: voto(cercato, c), metri: da ? distanza(da, c.punto) : 0 })).filter((x) => x.v > 0 && (!zona || distanza(zona.punto, x.c.punto) <= zona.raggio));
+  const buoni = candidati.map((c) => ({ c, v: voto(cercato, c, larga), metri: da ? distanza(da, c.punto) : 0 })).filter((x) => x.v > 0 && (!zona || distanza(zona.punto, x.c.punto) <= zona.raggio));
   if (!buoni.length) return null;
   buoni.sort((a, b) => (Math.abs(b.v - a.v) > 0.05 ? b.v - a.v : a.metri - b.metri));
-  return { t: { punto: buoni[0].c.punto, nome: buoni[0].c.nome }, sicuro: buoni[0].v >= 1.5 && (!zona || distanza(zona.punto, buoni[0].c.punto) < 10_000) };
+  const altri = buoni.filter((b) => buoni[0].v - b.v <= 0.05).slice(0, 12).map((b) => b.c.punto);
+  return { t: { punto: buoni[0].c.punto, nome: buoni[0].c.nome, ...(altri.length > 1 ? { altri } : {}), ...(buoni[0].v < 0.6 ? { incerto: true } : {}) }, sicuro: buoni[0].v >= 1.5 && (!zona || distanza(zona.punto, buoni[0].c.punto) < 10_000) };
 }
 
 const memoria = new Map<string, Trovato | null>(), zone = new Map<string, Zona>();
@@ -104,23 +108,112 @@ export async function centroDi(zona: string): Promise<Zona | null> {
   return null;
 }
 
+const riquadro = (z: Zona) => { const la = z.raggio / 133_000, lo = la / Math.cos((z.punto[0] * Math.PI) / 180); return [z.punto[1] - lo, z.punto[0] - la, z.punto[1] + lo, z.punto[0] + la].map((x) => x.toFixed(4)).join(','); };
+
+/** Quanto possono stare lontane due tappe di seguito, in linea d'aria, prima di pensare a un errore. */
+const PASSO: Record<Mezzo, number> = { piedi: 20_000, bici: 60_000, auto: 500_000, nessuno: 500_000 };
+const diritta = (t: Trovato[]) => t.reduce((n, x, i) => n + (i ? distanza(t[i - 1].punto, x.punto) : 0), 0);
+/** Tappe disperse o in buona parte introvabili: di solito la zona era sbagliata. */
+export function poco(trovati: (Trovato | null)[], mezzo: Mezzo, km?: number): boolean {
+  const ok = trovati.filter((x) => x !== null);
+  // In linea d'aria non si può fare più strada di quella dichiarata.
+  if (km && diritta(ok) > km * 1_300) return true;
+  return trovati.length > 2 && (ok.length < trovati.length * 0.7 || ok.some((x, i) => i > 0 && distanza(ok[i - 1].punto, x.punto) > PASSO[mezzo]));
+}
+/**
+ * La zona ricavata dai nomi: si cerca ogni luogo ovunque e si guarda dove ne stanno di più, vicini fra loro. Nella prima prova vera l'AI aveva
+ * letto bene nove tappe dell'Appennino bolognese e le aveva messe in Romagna. Una richiesta per nome, al massimo otto.
+ */
+export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number): Promise<Zona | null> {
+  // Un giro di dodici chilometri sta tutto entro pochi chilometri dal suo centro.
+  const raggio = Math.min(Math.min(PASSO[mezzo], RAGGIO - 1) * 0.75, km ? Math.max(4_000, km * 700) : Infinity);
+  // Prima i nomi più particolari: «Piazza della Pace» c'è dappertutto.
+  const nomi = [...new Map(luoghi.filter((l) => !coordinate(l)).map((l) => [piatto(l), l])).values()].sort((a, b) => piatto(b).split(' ').filter((p) => !GENERICHE.has(p)).join('').length - piatto(a).split(' ').filter((p) => !GENERICHE.has(p)).join('').length).slice(0, 8);
+  if (nomi.length < 3) return null;
+  const dove: Punto[][] = [];
+  for (const n of nomi) dove.push(daPhoton(await chiedi(`${PHOTON}?q=${parole(n)}&lang=default&limit=40`)).filter((c) => voto(n, c) >= SOGLIA).map((c) => c.punto));
+  let migliore: { vicini: Punto[]; quanti: number; largo: number } | null = null;
+  for (const seme of dove.flat()) {
+    const vicini = dove.flatMap((g) => { const p = g.map((x) => [x, distanza(seme, x)] as const).filter(([, m]) => m <= raggio).sort((a, b) => a[1] - b[1])[0]; return p ? [p[0]] : []; });
+    const largo = Math.max(...vicini.map((x) => distanza(seme, x)));
+    if (!migliore || vicini.length > migliore.quanti || (vicini.length === migliore.quanti && largo < migliore.largo)) migliore = { vicini, quanti: vicini.length, largo };
+  }
+  // Due nomi vicini possono essere un caso; tre di solito no.
+  if (!migliore || migliore.quanti < 3) return null;
+  const media = (i: 0 | 1) => migliore.vicini.reduce((n, p) => n + p[i], 0) / migliore.vicini.length;
+  return { punto: [media(0), media(1)], raggio };
+}
+
 /** `null` = nessun luogo con quel nome: si dice, non si mette un punto a caso. */
 export async function trovaLuogo(luogo: string, zona: string, centro: Zona | null, vicino: Punto | null): Promise<Trovato | null> {
   const punto = coordinate(luogo);
   if (punto) return { punto, nome: luogo };
-  const chiave = `${piatto(luogo)}|${piatto(zona)}`;
+  const chiave = `${piatto(luogo)}|${piatto(zona)}|${centro ? `${centro.punto.map((x) => x.toFixed(2))},${Math.round(centro.raggio)}` : ''}`;
   if (memoria.has(chiave)) return memoria.get(chiave)!;
   // Prima solo attorno alla zona, poi con il nome della zona accanto, che è il modo in cui le persone scrivono un indirizzo.
   const c = centro?.punto, stretta = c && centro.raggio <= RAGGIO;
-  const attorno = c ? `&lat=${c[0].toFixed(4)}&lon=${c[1].toFixed(4)}${stretta ? `&bbox=${[c[1] - 0.6, c[0] - 0.45, c[1] + 0.6, c[0] + 0.45].map((x) => x.toFixed(4)).join(',')}` : ''}` : '';
+  const attorno = c ? `&lat=${c[0].toFixed(4)}&lon=${c[1].toFixed(4)}${stretta ? `&bbox=${riquadro(centro)}` : ''}` : '';
   const primo = await chiedi(`${PHOTON}?q=${parole(luogo)}${attorno}&lang=default&limit=10`), da = daPhoton(primo);
   let esito = scegli(luogo, da, centro, vicino), secondo: any = null;
+  /** Zona ricavata dai nomi: è piccola e senza un nome suo, quindi a Nominatim si dà il riquadro. */
+  const ricavata = Boolean(c && centro.raggio < RAGGIO);
   if (!esito?.sicuro) {
     // Senza la zona in fondo se il luogo dice già il suo paese.
-    secondo = await chiedi(`${NOMINATIM}?q=${parole(zona && !luogo.includes(',') ? `${luogo}, ${zona}` : luogo)}&format=jsonv2&limit=5&accept-language=it`);
-    esito = scegli(luogo, [...da, ...daNominatim(secondo)], centro, vicino);
+    secondo = await chiedi(`${NOMINATIM}?q=${parole(!ricavata && zona && !luogo.includes(',') ? `${luogo}, ${zona}` : luogo)}${ricavata ? `&bounded=1&viewbox=${riquadro(centro!)}` : ''}&format=jsonv2&limit=5&accept-language=it`);
+    const tutti = [...da, ...daNominatim(secondo)];
+    esito = scegli(luogo, tutti, centro, vicino);
+    if (!esito && c && stretta) {
+      // Solo qui vicino, e dicendo di controllare, basta una parte del nome: il «Conad Castelletto» sulla mappa si chiama in un altro modo.
+      const presso = { punto: c, raggio: Math.min(centro.raggio, 15_000) }, [parola, altra] = luogo.split(/[\s,]+/).filter((p) => p.length > 3 && !GENERICHE.has(piatto(p)));
+      esito = scegli(luogo, tutti, presso, vicino, true);
+      if (!esito && altra) esito = scegli(luogo, daPhoton(await chiedi(`${PHOTON}?q=${parole(parola)}${attorno}&lang=default&limit=10`)), presso, vicino, true);
+    }
   }
   if (primo === null && secondo === null) throw new ErroreMappa('La ricerca dei luoghi ora non risponde. Riprova fra poco.');
   memoria.set(chiave, esito?.t ?? null);
   return esito?.t ?? null;
+}
+
+/** Fra i punti di una stessa via si tiene quello che allunga meno la strada fra la tappa prima e quella dopo. */
+export function raffina(trovati: (Trovato | null)[]): (Trovato | null)[] {
+  const t = [...trovati];
+  for (let volta = 0; volta < 3; volta++) for (const [i, x] of t.entries()) {
+    if (!x?.altri) continue;
+    const vicini = [t.slice(0, i).findLast(Boolean), t.slice(i + 1).find(Boolean)].filter((v) => v !== null && v !== undefined);
+    const costo = (p: Punto) => vicini.reduce((n, v) => n + distanza(p, v.punto), 0);
+    t[i] = { ...x, punto: x.altri.reduce((a, b) => (costo(b) < costo(a) ? b : a), x.punto) };
+  }
+  return t;
+}
+/** Meglio una tappa mancante che un giro di quattrocento chilometri a piedi: ciò che sta fuori dal gruppo più numeroso si toglie e si dice. */
+export function senzaIntrusi(trovati: (Trovato | null)[], mezzo: Mezzo, km?: number): (Trovato | null)[] {
+  if (!poco(trovati, mezzo, km)) return trovati;
+  const ok = trovati.filter((x) => x !== null), limite = Math.min(PASSO[mezzo], km ? km * 1_000 : Infinity);
+  const attorno = (x: Trovato) => ok.filter((y) => distanza(x.punto, y.punto) <= limite).length;
+  const perno = [...ok].sort((a, b) => attorno(b) - attorno(a))[0];
+  return perno ? trovati.map((x) => (x && distanza(x.punto, perno.punto) <= limite ? x : null)) : trovati;
+}
+/** Il percorso calcolato è troppo diverso da ciò che ha detto l'utente? */
+export const nonTorna = (metri: number, km?: number) => Boolean(km && (metri > km * 1_200 || metri < km * 800));
+
+/** Tutte le tappe, con la zona dell'AI e, se non torna, con quella che i nomi stessi indicano. */
+export async function trovaTappe(luoghi: string[], zona: string, mezzo: Mezzo, avanza: (fase: string) => void = () => {}, km?: number): Promise<{ trovati: (Trovato | null)[]; centro: Zona | null }> {
+  const giro = async (centro: Zona | null) => {
+    const trovati: (Trovato | null)[] = [];
+    for (const [i, l] of luoghi.entries()) {
+      avanza(`Cerco i luoghi: ${i + 1} di ${luoghi.length}`);
+      trovati.push(await trovaLuogo(l, zona, centro, trovati.findLast(Boolean)?.punto ?? null));
+    }
+    return trovati;
+  };
+  let centro = await centroDi(zona), trovati: (Trovato | null)[] | null = null;
+  if (centro || luoghi.length < 3) {
+    trovati = await giro(centro);
+    if (!poco(trovati, mezzo, km)) return { trovati: raffina(trovati), centro };
+  }
+  avanza('Cerco la zona giusta');
+  const vera = await zonaDaiNomi(luoghi, mezzo, km);
+  if (!vera) return { trovati: raffina(senzaIntrusi(trovati ?? (await giro(centro)), mezzo, km)), centro };
+  centro = vera;
+  return { trovati: raffina(senzaIntrusi(await giro(vera), mezzo, km)), centro };
 }
