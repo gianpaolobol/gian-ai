@@ -20,3 +20,4 @@ server/voce/modelli/
 server/voce/OpenVoice/
 __pycache__/
 .venv/
+tests/confronto/uscita/
