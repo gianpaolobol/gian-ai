@@ -228,7 +228,7 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 # Chiavi per altri programmi. A è proprietario, B no.
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
 I1=$(printf 'a%.0s' {1..64}); I2=$(printf 'b%.0s' {1..64})
-crea() { srv "select crea_chiave('$1','$2','$3','abcd',$4)"; }
+crea() { srv "select crea_chiave('$1','$2','$3','abcd',$4,${5:-false})"; }
 uguale "solo il proprietario crea chiavi" "$(crea $A Strata $I1 true) $(crea $B Altro $I2 false)" "ok riservato"
 uguale "una seconda chiave, senza ricordi" "$(crea $A Comandi $I2 false)" ok
 QUANTI=$("${P[@]}" -c "select count(*) from ricordi where utente='$A'")
@@ -262,10 +262,31 @@ uguale "una chiave nuova nasce con il giorno di Roma" "$(tr '\n' ' ' </tmp/zone)
 "${P[@]}" -c "update chiavi_api set giorno=giorno-1" -c "update uso_api set giorno=giorno-1"
 uguale "a mezzanotte l'elenco riparte da zero" "$(srv "select (elenca_chiavi('$A')->>'oggi')||' '||(elenca_chiavi('$A')->'chiavi'->0->>'oggi')")" "0 0"
 uguale "a mezzanotte si riparte" "$(srv "select apri_chiave('$I1',7)->>'utente'")" $A
-for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave('$I1',7)" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())" "select prenota_modello_chiave('$I1','[]','{}')"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
+for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave('$I1',7)" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true,true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())" "select prenota_modello_chiave('$I1','[]','{}')" "select prenota_ricerca_chiave('$I1','$A',true,'[]','{}')" "select chiudi_api('$I1','$A',-1,'{}',true)" "select chiave_viva('$I1')"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
 K1=$("${P[@]}" -c "select id from chiavi_api where impronta='$I1'")
 UNO='[{"id":"prova-chiave","fornitore":"x","minuto":5,"giorno":5}]'
 uguale "a ogni AI si rilegge la chiave: buona prenota, sconosciuta no" "$(srv "select prenota_modello_chiave('$I1','$UNO','{}')") $(srv "select prenota_modello_chiave(repeat('c',64),'$UNO','{}')") $("${P[@]}" -c "select richieste_giorno from uso_modelli where modello='prova-chiave'")" "prova-chiave annullata 1"
+# API40C-1 e 3: il web è un permesso della chiave, e chiave e ruolo si rileggono a ogni motore.
+W=$(printf 'f%.0s' {1..64}); DUE='[{"id":"motore-uno","fornitore":"cercatore","minuto":50,"giorno":50}]'; crea $A Conweb $W false true >/dev/null; "${P[@]}" -c "update uso_giornaliero set ricerche=0"
+rc() { srv "select prenota_ricerca_chiave('$1','$2',true,'$DUE','{}')"; }
+uguale "cerca solo la chiave con il web, e solo per il suo proprietario" "$(rc $W $A) $(rc $I1 $A) $(rc $W $B) $(rc $(printf '7%.0s' {1..64}) $A)" '{"id": "motore-uno"} {"annullata": true} {"annullata": true} {"annullata": true}'
+uguale "il web risulta nell'elenco e all'apertura" "$(srv "select apri_chiave('$W',1000)->>'web'") $(srv "select apri_chiave('$I1',1000)->>'web'") $(srv "select x->>'web' from jsonb_array_elements(elenca_chiavi('$A')->'chiavi') x where x->>'nome'='Conweb'")" "true false true"
+"${P[@]}" -c "update inviti set proprietario=false where email='a@x.it'"
+uguale "tolto il ruolo non cerca, non chiede e non consegna" "$(rc $W $A) $(srv "select prenota_modello_chiave('$W','$UNO','{}')") $(srv "select chiudi_api('$W','$A',0,'{}',true)")" '{"annullata": true} annullata f'
+"${P[@]}" -c "update inviti set proprietario=true where email='a@x.it'"
+# API40C-2: una chiusura sola scrive le pause, controlla la chiave e restituisce i secondi se non si consegna.
+OGGI="utente='$A' and giorno=(now() at time zone 'Europe/Rome')::date"; "${P[@]}" -c "insert into uso_giornaliero (utente,giorno) values ('$A',(now() at time zone 'Europe/Rome')::date) on conflict do nothing" -c "update uso_giornaliero set secondi=100 where $OGGI"
+sec() { "${P[@]}" -c "select secondi from uso_giornaliero where $OGGI"; }
+uguale "si consegna: i secondi restano e la pausa è scritta" "$(srv "select chiudi_api('$W','$A',-30,'{\"fornitore:prova\":600}',true)") $(sec) $("${P[@]}" -c "select pausa_fino>now() from uso_modelli where modello='fornitore:prova'")" "t 100 t"
+uguale "non riuscita: i secondi tornano" "$(srv "select chiudi_api('$W','$A',-30,'{}',false)") $(sec)" "f 70"
+# Chi aspetta mentre la chiave viene annullata: né ricerca, né AI, né consegna.
+{ "${P[@]}" -c "begin" -c "select pg_advisory_xact_lock(hashtextextended('$A',11))" -c "select pg_sleep(1.5)" -c "delete from chiavi_api where impronta='$W'" -c "commit" >/dev/null; } & sleep 0.5
+rc $W $A >/tmp/r1 & srv "select prenota_modello_chiave('$W','$UNO','{\"fornitore:altra\":600}')" >/tmp/r2 & srv "select chiudi_api('$W','$A',-30,'{}',true)" >/tmp/r3 & wait
+uguale "annullata mentre aspettano: nessuna ricerca, nessuna AI, nessuna consegna, secondi restituiti" "$(cat /tmp/r1 /tmp/r2 /tmp/r3 | tr '\n' ' ')$(sec) $("${P[@]}" -c "select count(*) from uso_modelli where modello='fornitore:altra'")" '{"annullata": true} annullata f 40 1'
+crea $A Conweb $W false true >/dev/null
+for x in $(seq 40); do case $((x % 4)) in 0) rc $W $A;; 1) srv "select chiudi_api('$W','$A',-1,'{\"motore-uno\":0,\"z$x\":1}',$([ $((x % 8)) = 1 ] && echo true || echo false))";; 2) srv "select prenota_modello_chiave('$W','$UNO','{\"motore-uno\":0}')";; 3) srv "select prenota_ricerca('$A',null,true,'$DUE','{}')";; esac >/dev/null 2>>/tmp/stalli & done; wait
+uguale "quaranta richieste insieme: nessuno stallo" "$(grep -c . /tmp/stalli || true)" 0; rm -f /tmp/stalli /tmp/r1 /tmp/r2 /tmp/r3
+V4=$("${P[@]}" -c "select id from chiavi_api where impronta='$W'"); srv "select annulla_chiave('$A','$V4')" >/dev/null
 srv "select annulla_chiave('$B','$K1')" >/dev/null; uguale "B non annulla le chiavi di A" "$(srv "select chiave_esiste('$I1')")" t
 srv "select annulla_chiave('$A','$K1')" >/dev/null; uguale "annullata smette subito" "$(srv "select apri_chiave('$I1',7) is null")" t
 for x in 1 2 3 4; do crea $A "k$x" $(printf "$x%.0s" {1..64}) false >/dev/null; done
@@ -286,7 +307,7 @@ uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (sele
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
 "${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
 "${P[@]}" -f server/supabase/ritorno/0011.sql
-uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'chiav'") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
+uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'chiav|chiudi_api'") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql; uguale "e si può rifare, senza chiavi" "$(srv "select elenca_chiavi('$A')->'chiavi'")" "[]"; "${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -c "delete from ricordi where testo='resta il ricordo'"
 "${P[@]}" -f server/supabase/ritorno/0010.sql
 "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null

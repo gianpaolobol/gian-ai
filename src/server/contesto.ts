@@ -4,7 +4,7 @@ import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
 import type { Pause, Quote } from './orchestratore';
-import type { EsitoPrenotazione, Ricerca } from './ricerca';
+import { Revocata, type EsitoPrenotazione, type Ricerca } from './ricerca';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
 export class ErroreApi extends Error {
@@ -133,15 +133,35 @@ export const elencaAbilita = () => rpc<{ id: string; nome: string; attiva: boole
 export const prenotaGiudizio = (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
   rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
-export const chiaveAperta = (impronta: string, massimo: number) => rpc<{ utente?: string; ricordi?: Ricordo[] | null; limite?: boolean } | null>('apri_chiave', { p_impronta: impronta, p_massimo: massimo });
-/** Come `quote.prenota`, ma nello stesso passo rilegge la chiave: annullata a metà risposta, nessun'altra AI riceve la domanda. */
-export const quotePer = (impronta: string): Quote => ({ ...quote, prenota: async (candidati, pause) => {
-  const id = await rpc<string | null>('prenota_modello_chiave', { p_impronta: impronta, p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause });
-  if (id === 'annullata') throw new ErroreApi(401, 'invalid_api_key', 'Chiave di Gian AI non valida o annullata.');
-  return id;
-} });
+export const chiaveAperta = (impronta: string, massimo: number) => rpc<{ utente?: string; ricordi?: Ricordo[] | null; web?: boolean; limite?: boolean } | null>('apri_chiave', { p_impronta: impronta, p_massimo: massimo });
+/**
+ * I contatori visti da un programma. Prima di ogni AI e di ogni motore di ricerca si rilegge la chiave, nello stesso passo della prenotazione.
+ * `pausa` non fa richieste: le pause arrivano al database con `chiudiApi`, così il conto delle richieste esterne resta uno solo.
+ */
+export const quotePer = (impronta: string, daScrivere: Pause): Quote => ({
+  prenota: async (candidati, pause) => {
+    const id = await rpc<string | null>('prenota_modello_chiave', { p_impronta: impronta, p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause });
+    if (id === 'annullata') throw new Revocata();
+    return id;
+  },
+  pausa: async (pause) => { Object.assign(daScrivere, pause); },
+});
+export const ricercaConChiave = (impronta: string, utente: string): Ricerca => ({
+  ...ricercaPer(utente, false),
+  prenota: async (motori, pause, _, prima) => {
+    const r = await rpc<EsitoPrenotazione & { annullata?: boolean }>('prenota_ricerca_chiave', { p_chiave: impronta, p_utente: utente, p_prima: prima, p_candidati: motori.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause });
+    if (r?.annullata) throw new Revocata();
+    return r;
+  },
+});
+/**
+ * L'unica chiusura di una richiesta, riuscita o no: scrive le pause, ricontrolla la chiave e, se la risposta non può uscire, restituisce i secondi.
+ * Tutto in una richiesta sola. Falso = non si consegna. Se il database non risponde lancia un errore: nemmeno allora si consegna.
+ */
+export const chiudiApi = async (impronta: string, utente: string, delta: number, pause: Pause, consegna: boolean) =>
+  (await rpc<boolean>('chiudi_api', { p_chiave: impronta, p_utente: utente, p_delta: delta, p_pause: pause, p_consegna: consegna })) === true;
 export const chiaveEsiste = (impronta: string) => rpc<boolean>('chiave_esiste', { p_impronta: impronta });
-export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi });
+export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean, web: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi, p_web: web });
 export const elencaChiavi = (utente: string) => rpc<{ chiavi: object[]; oggi: number }>('elenca_chiavi', { p_utente: utente });
 export const annullaChiave = (utente: string, id: string) => rpc<null>('annulla_chiave', { p_utente: utente, p_id: id });
 export const leggiClassifica = () => rpc<(Classifica[number] & { volte: number })[]>('leggi_classifica', { p_argomento: null });

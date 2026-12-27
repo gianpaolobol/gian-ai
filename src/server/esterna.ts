@@ -47,12 +47,12 @@ export async function presenta(req: Request): Promise<string> {
   return impronta;
 }
 /** Controllo finale e consumo nello stesso passo del database. Si chiama solo con una richiesta già controllata: una sbagliata non si conta. */
-export async function entra(impronta: string): Promise<{ utente: string; ricordi: Ricordo[] | null }> {
+export async function entra(impronta: string): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean }> {
   const v = await chiaveAperta(impronta, API_AL_GIORNO);
   esito(impronta, Boolean(v));
   if (v?.limite) throw new ErroreApi(429, 'rate_limit_exceeded', 'Le richieste di oggi da altri programmi sono finite. Si azzerano a mezzanotte.');
   if (!v?.utente) throw NEGATA();
-  return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null };
+  return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true };
 }
 
 /** Solo per provare il collegamento: non conta come richiesta. */
@@ -69,9 +69,11 @@ function testoDi(c: unknown): string {
 }
 /**
  * Un programma può mettere nella domanda un documento, una nota o un link: nessuna di queste cose è una richiesta di cercare.
- * Vale solo un ordine all'inizio, su una riga sola e breve: «Cerca sul web …». Nella chat la regola è più larga, perché lì scrive la persona.
+ * Il permesso vero sta fuori dal testo: è una voce della chiave (`web`), spenta di partenza. In più la domanda intera deve essere un ordine:
+ * «Cerca sul web …» e parole semplici. Si dice cosa è ammesso, non cosa è vietato: qualunque separatore, segno invisibile, virgoletta,
+ * punteggiatura, indirizzo o seconda frase la esclude. Nella chat la regola è più larga, perché lì scrive la persona.
  */
-export const vuoleWeb = (domanda: string) => domanda.length <= 300 && !/[\r\n]/.test(domanda) && /^(per favore,? |puoi )?(cerca|cercami|cercare) (sul|nel) web\b(?! *[»"”'])/i.test(domanda.trim());
+export const vuoleWeb = (domanda: string) => domanda.length <= 200 && /^(per favore,? |puoi )?(cerca|cercami|cercare) (sul|nel) web( [\p{L}\p{M}\p{N}'’%€+/-]*[\p{L}\p{N}][\p{L}\p{M}\p{N}'’%€+/-]*)+ ?\??$/iu.test(domanda);
 
 /** I comandi interni dell'app cominciano così: scritti da fuori, o verso fuori, sono testo qualunque. */
 const innocuo = (t: string) => t.replace(/<{3,}(?=[A-Za-z])/g, '‹‹‹');

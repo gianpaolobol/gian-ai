@@ -10,7 +10,7 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoSicuro, redigi } from './invio';
@@ -31,7 +31,7 @@ export type Opzioni = {
   consenso: Consenso;
   scelto?: string;
   /** Arriva da un altro programma: solo testo, senza file da creare, mappe o proposte di ricordi. Le sue istruzioni non sono dell'utente né nostre: partono come testo qualunque. */
-  esterna?: { istruzioni: string };
+  esterna?: { istruzioni: string; /** La chiave può cercare sul web. */ web: boolean; /** La domanda è un ordine di cercare. */ ordine: boolean };
   /** Collaudo: prova solo questo modello, senza riserve. */
   soltanto?: string;
   vocale?: boolean;
@@ -259,7 +259,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!liberi.length || !imp) return null;
     riletta = true;
     esterne--;
-    const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch(() => null);
+    const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch((e) => { if (e instanceof Revocata) throw e; return null; });
     pause = {};
     const g = liberi.find((x) => x.id === id);
     if (!g) return null;
@@ -284,7 +284,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
   const domandaUtente = messaggi.at(-1)?.testo ?? '', dove: Perimetro = { ...perimetroDi(o), chiuso: privata };
   /** Dove può andare questa domanda: si decide destinazione per destinazione. */
-  const archivi = puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
+  // Gli archivi non si prenotano, quindi per un programma non ci sarebbe un punto in cui ricontrollare la chiave: lì cercano solo i motori.
+  const archivi = !o.esterna && puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
   const trattenuta = Boolean(o.ricerca && (o.soloSeChiesta && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
   const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriSi : [];
@@ -336,7 +337,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
       if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
       esterne--;
-      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch(() => null);
+      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata) throw e; return null; });
       pause = {}; prima = false;
       if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
@@ -531,7 +532,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     }
     if (testo) {
       const p = proposte;
-      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima) && 'Non ho controllato sul web. Per farlo, comincia la domanda con «Cerca sul web».'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && (o.esterna.ordine ? !o.esterna.web : imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima)) && (o.esterna.web ? 'Non ho controllato sul web. Per farlo, comincia la domanda con «Cerca sul web».' : 'Non ho controllato sul web: questa chiave non può farlo. Si sceglie quando la crei, in Gian AI, Impostazioni.')].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     // Non ha risposto: è un problema di disponibilità, non di qualità. Si mette in pausa e il suo voto non cambia.
     segnala('risposta vuota');

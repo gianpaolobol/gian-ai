@@ -40,6 +40,9 @@ export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof f
   } catch { return false; }
 }
 
+/** Il conto è già stato controllato da poco: `contoGratuito` non farà nessuna richiesta. */
+export const contoRecente = (env: Env) => ultimoControllo?.chiave === env[FORNITORI.openrouter.chiave] && Date.now() - (ultimoControllo?.quando ?? 0) < VALIDITA_CONTROLLO;
+
 /** Se la risposta segnala un conto a pagamento blocca il fornitore: chi chiama deve scartarla. */
 export async function rilevaCosto(n: NomeFornitore, r: Response, corpo: any, quote: Quote): Promise<boolean> {
   const costo = Number(corpo?.usage?.cost ?? 0) > 0;

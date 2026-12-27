@@ -473,3 +473,13 @@ Dalla seconda revisione di ChatGPT sulla PR 40 (`e3ed1920` su GIA-112) e da un r
 - **Web.** Prima bastava la parola «online» o un link dentro un documento. Ora vale solo `vuoleWeb`: un ordine all'inizio, su una riga sola, fino a 300 caratteri («Cerca sul web …»). La regola più larga della chat (`cercaChiesta`) non decide mai per un programma.
 - **Chiave annullata.** Si rilegge a ogni AI interpellata, nello stesso passo della prenotazione (`prenota_modello_chiave`), e prima di consegnare. Ciò che è già partito non si richiama.
 - **Dieci richieste.** All'orchestratore ne restano 6: una serve al controllo finale della chiave.
+
+## [Claude] Rettifica: web, dieci richieste e revoca nell'API — 2026-12-28
+
+Dalla terza revisione di ChatGPT sulla PR 40 (`c6246277`, API40C-1…3), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Web.** Il permesso sta nella chiave (`chiavi_api.web`, spento di partenza), non nel testo. In più `vuoleWeb` dice cosa è ammesso: «Cerca sul web» e parole semplici, fino a 200 caratteri. Ogni separatore, segno invisibile, virgoletta, punteggiatura o indirizzo esclude la ricerca. Limite: un titolo fatto solo di parole semplici resta uguale a un ordine; per questo serve anche la chiave.
+- **Archivi.** Per un programma non si usano: non si prenotano, quindi non ci sarebbe dove ricontrollare la chiave.
+- **Revoca.** `chiave_viva` rilegge chiave e ruolo, aspettando chi annulla, prima di ogni AI, di ogni motore e della consegna. Una revoca lancia `Revocata`, che nessuno deve inghiottire. Ciò che è già partito non si richiama.
+- **Dieci richieste.** Una sola chiusura, `chiudi_api`: pause, controllo finale e secondi restituiti insieme. Dopo non parte nulla. `quotePer` raccoglie le pause senza fare richieste. Il conto di OpenRouter si controlla prima di prenotare.
+- Chi tocca la rotta, i contatori o l'orchestratore esegue `tests/esterna-limiti.test.ts` con più semi: `SEME=1 npx vitest run tests/esterna-limiti.test.ts`.

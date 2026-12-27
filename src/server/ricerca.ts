@@ -16,6 +16,8 @@ export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] 
 
 export type Fonte = { titolo: string; url: string; testo: string };
 export type Salvata = { testo: string; modello: string; fornitore: string; id: string };
+/** La chiave del programma non vale più: ci si ferma, senza provare altre AI o altri motori. */
+export class Revocata extends Error {}
 export type EsitoPrenotazione = { id?: string; risposta?: Salvata; limite?: boolean };
 /** Ciò che la struttura offre all'orchestratore: contatori, tetto per persona e riuso delle ricerche uguali. */
 export type Ricerca = {
