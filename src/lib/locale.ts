@@ -33,7 +33,7 @@ async function chiama(percorso: string, chiave: string, corpo?: object, signal?:
       method: corpo ? 'POST' : 'GET', body: corpo && JSON.stringify(corpo), signal: limite.signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { ...(corpo ? { 'content-type': 'application/json' } : {}), ...(chiave ? { authorization: `Bearer ${chiave}` } : {}) },
     });
-    if (r.status === 401 || r.status === 403) throw new ErroreLocale('Strata rifiuta la chiave. Ricopiala da Strata, pagina Serving, in Impostazioni.');
+    if (r.status === 401 || r.status === 403) throw new ErroreLocale(chiave ? 'Strata rifiuta la chiave. Ricopiala da Strata, pagina Serving, in Impostazioni.' : 'Strata accetta un sito solo con una chiave. Creala in Strata, pagina Serving, e incollala in Impostazioni.');
     const v = await r.json().catch(() => null);
     if (!r.ok || !v) throw new ErroreLocale(`Strata ha dato un errore (${r.status}). Controlla che il modello sia caricato e riprova.`);
     return v;

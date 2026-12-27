@@ -449,3 +449,4 @@ Decisione di Gian: collegarla solo quando usa quel computer. Prova del 27/12/202
 - Domande, ricordi e risposte vanno solo a `127.0.0.1`: niente nostro server, niente cronologia. Se Strata non risponde si dice: mai un'AI online al suo posto.
 - Salute, leggi e natura non le arrivano (`delicata` in `src/lib/locale.ts`). Si toglie solo dopo una prova con risposte giuste.
 - Mai tunnel o condivisione in rete senza una decisione di Gian.
+- Provato il 27/12/2026 da gian-ai.expo.app con Chrome 159: serve premere Consenti per la rete locale. Senza una chiave Strata risponde 403 a ogni sito: la chiave è obbligatoria.

@@ -31,7 +31,7 @@ describe('AI di questo computer', () => {
     await expect(rispondiLocale([u('ciao')], [], '')).rejects.toThrow('non è andata a nessun’altra AI'); expect(inviate).toHaveLength(1);
     vi.stubGlobal('fetch', async () => Response.json({ data: [] })); await expect(modelloLocale('')).rejects.toThrow('modello caricato');
     vi.stubGlobal('fetch', async () => Response.json({ data: [{ id: 'q', status: { value: 'loading' } }] })); await expect(modelloLocale('')).rejects.toThrow('modello caricato');
-    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 })); await expect(modelloLocale('x')).rejects.toThrow('rifiuta la chiave');
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 })); await expect(modelloLocale('x')).rejects.toThrow('rifiuta la chiave'); await expect(modelloLocale('')).rejects.toThrow('solo con una chiave');
   });
   it('i ricordi restano pochi: regole prima, poi quelli vicini alla domanda', () => {
     const tanti = [...Array.from({ length: 200 }, (_, i) => ({ id: i + 10, tipo: 'fatto' as const, testo: `Appunto numero ${i} senza legami con altro` })), ...R], scelti = ricordiUtili(tanti, 'Come si chiama il mio cane?');
