@@ -29,6 +29,8 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 
 Controllo del 24/12/2026: Groq piano Free; OpenRouter credito 0 e nessuna transazione; Mistral credito 0, nessuna carta, ricarica automatica spenta. Gemini senza pagamenti attivi, confermato da Gian. **25/12/2026: Mistral è spento nel codice**, perché il piano Free non comprende più l'API e chiede il pagamento a consumo (non attivarlo). La variabile si imposta dopo la revisione indipendente.
 
+**SambaNova (27/12/2026):** sospesa nel codice (`FORNITORI`), anche con la chiave. Se un giorno si riapre: si accende solo con `SAMBANOVA_KEY` e `sambanova:data` nelle verifiche, e solo se al conto non è collegato alcun pagamento. Se la registrazione chiede una carta ci si ferma.
+
 Dove controllare la fatturazione: Groq → Billing (piano Free); Google AI Studio → progetto *Free tier*; OpenRouter → Credits mai acquistati; Cloudflare → Workers piano *Free*. Con *Workers Paid* i neuroni oltre i 10.000 al giorno si pagano: se il piano cambia, togliere `cloudflare` da `FORNITORI_GRATUITI_VERIFICATI`.
 
 ## 3. Pubblicazione web

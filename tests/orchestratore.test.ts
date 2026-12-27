@@ -89,7 +89,7 @@ describe('costo zero', () => {
   it('la stessa AI presso due fornitori è una scelta sola, e chi la sceglie la riceve anche se il primo è pieno', async () => {
     const scelte = sceltePer(MODELLI);
     expect(new Set(scelte.map((s) => s.etichetta)).size).toBe(scelte.length);
-    expect(scelte[0]).toMatchObject({ id: 'groq-120b', fornitore: 'Groq, Cloudflare' });
+    expect(scelte[0]).toMatchObject({ id: 'groq-120b', fornitore: 'Groq, Cloudflare, SambaNova' });
     expect(ordina(MODELLI, 'veloce', 'groq-120b').slice(0, 2).map((m) => m.id)).toEqual(['groq-120b', 'cloudflare-120b']);
   });
   it('Cloudflare viene dopo lo stesso modello di Groq', () => {

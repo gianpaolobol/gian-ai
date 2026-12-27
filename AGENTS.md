@@ -422,3 +422,13 @@ Decisione di Gian: a ogni aggiornamento si confronta la versione nuova con la pr
 - L'invito a chiedere una ricerca si dà a un'AI solo se restano almeno 4 richieste esterne: con meno la ricerca partirebbe senza che resti di che rispondere.
 - Su salute, leggi e natura conta la migliore AI senza `usaDati` quando ci sono ricordi: altrimenti si perdono le fonti.
 - Se le pagine si trovano ma nessuna AI risponde si danno i collegamenti, mai i testi dei siti.
+
+## [Claude] SambaNova sospesa e prove con le chiavi — 2026-12-27
+
+Dopo i rilievi SN1-SN5 di ChatGPT su GIA-112, controllati sulle fonti.
+
+- SambaNova è `sospeso` nel codice: i suoi modelli sono solo per valutazione e le condizioni vietano di divulgare confronti senza consenso scritto. Mai nei confronti né nei registri pubblici.
+- Un fornitore nuovo non riceve mai ricordi per il solo fatto di esistere: serve un permesso con il suo nome.
+- Le prove con chiavi vere leggono solo l'ambiente `development` di Expo, dove Gian mette le sole chiavi delle AI. Mai `env:pull production` per una prova.
+- La data in `FORNITORI_GRATUITI_VERIFICATI` la scrive Gian. Un workflow non la genera mai: sarebbe un'autocertificazione.
+- Elenco chiuso di modelli, tetto di richieste, stop al primo 402. Nei registri solo esiti e tempi, mai risposte intere.
