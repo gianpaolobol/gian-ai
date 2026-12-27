@@ -8,7 +8,7 @@ import type { Vista } from '@/mappe/fondi';
 import { leggiItinerario, type Itinerario, type Punto } from '@/mappe/formato';
 import { conserva, ritrova } from '@/mappe/memoria';
 import { calcolaPercorso, tempo, type Percorso } from '@/mappe/percorso';
-import { centroDi, trovaLuogo, type Trovato } from '@/mappe/luoghi';
+import { centroDi, trovaLuogo, trovaTappe, nonTorna, type Trovato, type Zona } from '@/mappe/luoghi';
 import { ErroreMappa } from '@/mappe/servizi';
 import { Avviso, Bottone, Campo, Testo } from './Base';
 import { Cartina } from './Cartina';
@@ -28,7 +28,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const [luoghi, setLuoghi] = useState<(Trovato | null)[] | null>(null), [percorso, setPercorso] = useState<Percorso | null>(null);
   const [vista, setVista] = useState<Vista>('mappa'), [fase, setFase] = useState(''), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const [segna, setSegna] = useState<number | null>(null), [cerca, setCerca] = useState('');
-  const vivo = useRef(true), giroDi = useRef(0);
+  const vivo = useRef(true), giroDi = useRef(0), zona = useRef<Zona | null>(null);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
   /** Con le tappe nuove rifà la strada. Se nel frattempo ne arriva un'altra versione, questa si butta. */
@@ -49,12 +49,8 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const costruisci = async () => {
     setErrore(''); setFase('Cerco i luoghi');
     try {
-      const trovati: (Trovato | null)[] = [], centro = await centroDi(giro.zona);
-      for (const [i, t] of giro.tappe.entries()) {
-        if (!vivo.current) return;
-        setFase(`Cerco i luoghi: ${i + 1} di ${giro.tappe.length}`);
-        trovati.push(await trovaLuogo(t.luogo, giro.zona, centro, trovati.findLast(Boolean)?.punto ?? null));
-      }
+      const { trovati, centro } = await trovaTappe(giro.tappe.map((t) => t.luogo), giro.zona, giro.mezzo, (f) => { if (vivo.current) setFase(f); }, giro.km);
+      zona.current = centro;
       if (vivo.current) await strada(trovati);
     } catch (e) { if (vivo.current) { setErrore(parla(e)); setFase(''); } }
   };
@@ -71,7 +67,9 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
     if (segna === null || !cerca.trim() || attesa) return;
     setAttesa('cerca'); setErrore('');
     try {
-      const t = await trovaLuogo(cerca.trim(), giro.zona, await centroDi(giro.zona), luoghi?.slice(0, segna).findLast(Boolean)?.punto ?? null);
+      // Riaprendo una chat la zona ricavata non c'è più: la si prende dalle tappe già a posto.
+      const vicina = luoghi?.find((l) => l !== null), intorno = zona.current ?? (vicina ? { punto: vicina.punto, raggio: 45_000 } : await centroDi(giro.zona));
+      const t = await trovaLuogo(cerca.trim(), giro.zona, intorno, luoghi?.slice(0, segna).findLast(Boolean)?.punto ?? null);
       if (vivo.current) { if (t) metti(segna, t); else setErrore('Non trovo nemmeno questo. Prova un nome vicino oppure tocca la mappa.'); }
     } catch (e) { if (vivo.current) setErrore(parla(e)); }
     if (vivo.current) setAttesa('');
@@ -99,6 +97,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
       </View>
       <Cartina punti={luoghi.map((l) => l?.punto ?? null)} nomi={nomi} linea={linea} vista={vista} segna={segna} onSposta={sposta} />
       {fase ? <Testo tipo="nota" role="status">{fase}…</Testo> : percorso ? <Testo tipo="medio">{[km(percorso.metri), `circa ${durata(tempo(percorso, giro.mezzo))} ${{ piedi: 'a piedi', bici: 'in bici', auto: 'in auto', nessuno: '' }[giro.mezzo]}`, percorso.salita !== null ? `salita ${percorso.salita} m, discesa ${percorso.discesa} m` : ''].filter(Boolean).join(' · ')}</Testo> : null}
+      {percorso && nonTorna(percorso.metri, giro.km) ? <Avviso tono="info">{`La tua lista dice ${String(giro.km).replace('.', ',')} km, questo percorso ne misura ${km(percorso.metri).replace(' km', '')}: forse si passa da un sentiero che la mappa non conosce, oppure una tappa va spostata. Trascina i numeri dove serve.`}</Avviso> : null}
       {mancano ? <Avviso>{mancano === 1 ? 'Una tappa non si trova sulla mappa e il percorso la salta: toccala per metterla.' : `${mancano} tappe non si trovano sulla mappa e il percorso le salta: toccale per metterle.`}</Avviso> : null}
       {errore ? <Avviso>{errore}</Avviso> : null}
       <View role="list" style={{ gap: 2 }}>
@@ -106,9 +105,9 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
           const l = luoghi[i], fatti = distanze[i];
           return (
             <View key={i} role="listitem">
-              <Pressable role="button" aria-label={`${i + 1}. ${t.luogo}${l ? '' : ', non trovata'}: correggi`} aria-expanded={segna === i} onPress={() => { setSegna(segna === i ? null : i); setCerca(''); setErrore(''); }} style={s.tappa}>
+              <Pressable role="button" aria-label={`${i + 1}. ${t.luogo}${!l ? ', non trovata' : l.incerto ? ', da controllare' : ''}: correggi`} aria-expanded={segna === i} onPress={() => { setSegna(segna === i ? null : i); setCerca(''); setErrore(''); }} style={s.tappa}>
                 <Testo tipo="nota" style={s.numero}>{i + 1}</Testo>
-                <Testo tipo="nota" style={[s.nome, !l && { color: colori.errore }]}>{[t.luogo, t.nota].filter(Boolean).join(' · ')}{l ? '' : ' · non trovata'}</Testo>
+                <Testo tipo="nota" style={[s.nome, !l && { color: colori.errore }]}>{[t.luogo, t.nota].filter(Boolean).join(' · ')}{!l ? ' · non trovata' : l.incerto ? ' · da controllare' : ''}</Testo>
                 {fatti !== null ? <Testo tipo="nota">{km(fatti)}</Testo> : null}
               </Pressable>
               {segna === i ? <View style={s.correggi}>
