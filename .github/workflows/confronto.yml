@@ -14,6 +14,8 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[esito]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Il token Expo sta qui (docs/ATTIVAZIONE.md). Uso autorizzato da Gian il 27/12/2026 per il confronto; le regole dell’ambiente restano quelle.
+    environment: pubblicazione
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
