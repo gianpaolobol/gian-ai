@@ -32,6 +32,7 @@ await ctx.addInitScript(() => { window.letti = []; speechSynthesis.speak = (u) =
 const p = await ctx.newPage();
 const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('console', (m) => m.type() === 'error' && errori.push(m.text()));
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
+const segrete = [];
 const passo = (t) => console.log('ok ', t);
 try {
   for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita', 'cantiere', 'scultura', 'consenso']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
@@ -352,11 +353,23 @@ try {
     await p.goto(`${URL_APP}/voce`); await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByRole('button', { name: 'Va bene, trascrivi' }).waitFor(); await p.waitForTimeout(300); await foto('19d-voce-senza-permesso'); }
   passo('permessi tolti uno per uno dalle impostazioni: valgono subito, e un errore non si nasconde');
 
+  { // Altri programmi: la chiave si vede una volta, funziona, e annullata smette subito.
+    const api = (via, k, corpo) => fetch(`${URL_APP}/api/v1/${via}`, { method: corpo ? 'POST' : 'GET', body: corpo && JSON.stringify(corpo), headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' } });
+    await p.goto(`${URL_APP}/impostazioni`); await campo('Programma che la userà').fill('Strata'); const conRicordi = p.getByRole('switch', { name: 'Può usare i miei ricordi' }); await conRicordi.waitFor(); assert.equal(await conRicordi.isChecked(), false);
+    await premi('Crea la chiave'); const chiave = await p.getByLabel('Chiave nuova').innerText(); assert.match(chiave, /^gai_[\w-]{43}$/); segrete.push(chiave); await p.getByLabel('Chiave nuova').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('19g-chiave');
+    await premi('Copia l’indirizzo'); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), `${URL_APP}/api/v1`); await premi('Fatto'); assert.equal(await p.getByText(chiave).count(), 0);
+    assert.equal((await (await api('models', chiave)).json()).data[0].id, 'gian-ai'); const salvati = stato.messaggi.length;
+    // Facoltativo: un programma vero contro questa API, per esempio il lettore originale di Strata.
+    if (process.env.PROVA_CLIENTE) await (await import(process.env.PROVA_CLIENTE)).default(`${URL_APP}/api/v1`, chiave);
+    const r = await api('chat/completions', chiave, { model: 'gian-ai', messages: [{ role: 'user', content: 'Come si scrive un sollecito?' }], stream: true }); assert.equal(r.status, 200); assert.match(await r.text(), /Tre passi[\s\S]*\[DONE\]/); assert.equal(stato.messaggi.length, salvati);
+    await p.reload(); await p.getByText('senza ricordi').waitFor(); await premi('Annulla la chiave Strata'); await premi('Annulla per sempre Strata'); await p.getByText('Chiave annullata').waitFor(); assert.equal((await api('models', chiave)).status, 401); }
+  passo('altri programmi: chiave mostrata una volta, risposta nel formato giusto, annullata smette subito');
+
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await p.getByText('Accedi a Gian AI').waitFor(); assert(stato.eliminato);
   passo('eliminazione account');
-  assert(!/sollecito|password|amico@|chiave-|via Emilia|senza elenchi/.test(registro), 'testi o chiavi nel registro del server');
+  assert(!/sollecito|password|amico@|chiave-|via Emilia|senza elenchi/.test(registro), 'testi o chiavi nel registro del server'); assert(!segrete.some((k) => registro.includes(k)), 'chiavi nel registro');
   const gravi = errori.filter((e) => !/status of (400|401|403|422|429|503)/.test(e)); if (gravi.length) console.log('errori console:', gravi);
   assert.equal(gravi.length, 0);
 } catch (e) { await foto('errore'); console.error(e); console.error(errori, registro.slice(-1500)); process.exitCode = 1; }
