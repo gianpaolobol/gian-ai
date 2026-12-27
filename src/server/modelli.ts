@@ -54,7 +54,7 @@ export const FORNITORI: Record<NomeFornitore, Fornitore> = {
   groq: { nome: 'Groq', base: 'https://api.groq.com/openai/v1', chiave: 'GROQ_API_KEY', usaDati: false, soloProprietario: false },
   openrouter: { nome: 'OpenRouter', base: 'https://openrouter.ai/api/v1', chiave: 'OPENROUTER_APIKEY', usaDati: false, soloProprietario: false },
   cloudflare: { nome: 'Cloudflare', base: 'https://api.cloudflare.com/client/v4/accounts/{conto}/ai/v1', chiave: 'CLOUDFLARE_TOKEN', conto: 'CLOUDFLARE_ACCOUNT_ID', usaDati: false, soloProprietario: false },
-  sambanova: { nome: 'SambaNova', base: 'https://api.sambanova.ai/v1', chiave: 'SAMBANOVA_API_KEY', usaDati: false, soloProprietario: true },
+  sambanova: { nome: 'SambaNova', base: 'https://api.sambanova.ai/v1', chiave: 'SAMBANOVA_KEY', usaDati: false, soloProprietario: true },
   // I termini Gemini vietano la quota gratuita nelle app offerte a utenti SEE, Svizzera e Regno Unito.
   gemini: { nome: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', chiave: 'GEMINI_API_KEY', usaDati: true, soloProprietario: true },
 };

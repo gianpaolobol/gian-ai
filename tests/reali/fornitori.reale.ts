@@ -29,7 +29,7 @@ describe('fornitori veri', () => {
         const corpo = await r.clone().json().catch(() => null) as any;
         if (String(u).endsWith('/chat/completions')) {
           const errore = r.ok ? null : corpo;
-          dettaglio = `HTTP ${r.status} modello=${corpo?.model ?? '-'} costo=${corpo?.usage?.cost ?? 'n/d'} limite=${r.headers.get('x-ratelimit-limit-requests') ?? '-'} ${errore ? pulisci(JSON.stringify(errore)) : ''}`;
+          dettaglio = `HTTP ${r.status} modello=${corpo?.model ?? '-'} costo=${corpo?.usage?.cost ?? 'n/d'} limite=${r.headers.get('x-ratelimit-limit-requests') ?? '-'} al_giorno=${r.headers.get('x-ratelimit-limit-requests-day') ?? '-'} ${errore ? pulisci(JSON.stringify(errore)) : ''}`;
         } else dettaglio = `metadati HTTP ${r.status} is_free_tier=${corpo?.data?.is_free_tier}`;
         return r;
       };

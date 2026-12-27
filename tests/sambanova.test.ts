@@ -10,8 +10,8 @@ const base = { consenso: DI_PARTENZA, chiuso: false };
 
 describe('SambaNova', () => {
   it('resta spento senza chiave o senza verifica del conto', () => {
-    expect(fornitoreAttivo(n, { SAMBANOVA_API_KEY: 'k', FORNITORI_GRATUITI_VERIFICATI: `sambanova:${oggi}` })).toBe(true);
-    for (const e of [{ SAMBANOVA_API_KEY: 'k' }, { FORNITORI_GRATUITI_VERIFICATI: `sambanova:${oggi}` }]) expect(fornitoreAttivo(n, e)).toBe(false);
+    expect(fornitoreAttivo(n, { SAMBANOVA_KEY: 'k', FORNITORI_GRATUITI_VERIFICATI: `sambanova:${oggi}` })).toBe(true);
+    for (const e of [{ SAMBANOVA_KEY: 'k' }, { FORNITORI_GRATUITI_VERIFICATI: `sambanova:${oggi}` }]) expect(fornitoreAttivo(n, e)).toBe(false);
   });
   it('risponde solo al proprietario: domande e ricordi sì, file e altre app no', () => {
     expect(puoRispondere(n, { ...base, proprietario: true }, {})).toBe(true);
