@@ -378,3 +378,22 @@ Decisione di Gian dopo l'uso reale: la PR 31 aveva peggiorato l'app. Prevale sul
 - **Cosa parte.** Con contenuti riservati al motore vanno solo domande dell'utente: le ultime quattro, oppure una sola se ci sono dati di altre app o file. Le parole scelte da un'AI si usano solo se non contengono ricordi che l'utente non ha scritto (`portaRicordi`).
 - **`riservata` dell'app** conta solo quando le firme non dicono nulla: altrimenti ogni chat con ricordi diventava sconosciuta al secondo messaggio.
 - Chi tocca riservatezza o ricerca prova anche il **secondo** messaggio di una chat con la memoria accesa.
+
+## [Claude] Mappe e percorsi — 2026-12-27
+
+Richiesta di Gian: mappe di percorsi con OpenStreetMap e vista satellitare di tutto il mondo.
+
+- L'AI scrive solo nomi in un blocco `<<<MAPPA` (`src/mappe/formato.ts`). Punti, strada, chilometri e dislivello li calcola la struttura. Mai coordinate o distanze da un'AI. Un luogo non trovato si dice, non si indovina.
+- Le richieste partono dal dispositivo, senza passare da noi: niente chiavi, niente quote nostre. Tutte da `chiedi` di `src/mappe/servizi.ts`, che ne lascia passare una al secondo per servizio. Le condizioni d'uso sono scritte lì: mai ricerca mentre si scrive, mai scaricare zone intere, attribuzione sempre visibile.
+- Sfondi in `src/mappe/fondi.ts`. Satellite mondiale: solo l'annata 2016 di EOX è CC BY; le successive vietano l'uso commerciale. Esri e Google vogliono un account: non usati. Una fotografia aerea nuova si aggiunge con licenza verificata e il suo confine.
+- Chi cambia la scelta dei luoghi (`voto`) riprova dal vivo dal ramo `prova/mappe` con luoghi neutri, mai con i giri veri di qualcuno: i registri sono pubblici.
+- `src/mappe/` non dipende dal resto dell'app, tranne `senzaSegreti`: è riusabile.
+
+## [Claude] Rettifica: memoria senza freni — 2026-12-27
+
+Decisione di Gian dopo la revisione: con un solo ricordo salvato nessuna risposta veniva riletta o valutata e l'orchestratore non imparava. Prevale sulle sezioni precedenti.
+
+- I ricordi si consultano a **ogni** domanda, anche quando si parte dal web. A scrivere la risposta è un'AI che li conosce; `soloFonti` toglie i collegamenti verso siti non letti, così una pagina ostile non può farli uscire.
+- Una chat chiusa **solo** per i ricordi (`soloMemoria`) si rilegge e si valuta come le altre. A chi rilegge vanno domanda e risposta, mai l'elenco dei ricordi.
+- Solo per il proprietario: i suoi ricordi vanno anche a Gemini, finché il permesso è acceso, e alla ricerca di Groq. Per gli invitati no: è una scelta che spetta a loro.
+- File, GitHub, dati di altre app e provenienza sconosciuta restano chiusi come prima.

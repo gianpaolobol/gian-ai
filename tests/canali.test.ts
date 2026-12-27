@@ -56,7 +56,8 @@ describe('nel percorso della chat', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consenso: TUTTI, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
     expect(rpc + f.mock.calls.length).toBeLessThanOrEqual(6);
-    expect(JSON.stringify(f.mock.calls)).not.toContain('via Segreta');
+    // I ricordi li riceve chi scrive la risposta, mai gli archivi o i motori di ricerca.
+    expect(JSON.stringify(f.mock.calls.filter(([u]: any) => !String(u).includes('api.groq.com')))).not.toContain('via Segreta'); const scritte = f.mock.calls.filter(([u]: any) => String(u).includes('api.groq.com')); if (scritte.length) expect(JSON.stringify(scritte)).toContain('via Segreta');
     return { r, f, ricerca };
   };
   it('con dati riservati gli archivi seguono la restrizione dell’amministratore e il permesso', async () => {

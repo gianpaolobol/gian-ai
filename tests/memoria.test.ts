@@ -62,9 +62,10 @@ it('legge i ricordi con l’accesso dell’utente e resta entro 10 richieste', a
   expect(richieste.length).toBeLessThanOrEqual(10);
 });
 
-it('con dei ricordi Gemini è escluso anche se scelto; senza ricordi o a memoria spenta no', async () => {
+it('con dei ricordi Gemini risponde solo al proprietario che l’ha acceso', async () => {
   const gemini = () => candidati.at(-1).some((c: any) => c.fornitore === 'gemini');
-  await vai({ modello: 'gemini-lite' }); expect(gemini()).toBe(false);
+  await vai({ modello: 'gemini-lite' }); expect(gemini()).toBe(true); expect(sistema()).toContain(R[0].testo);
+  vi.stubEnv('PROPRIETARIO_EMAIL', 'altri@x.it'); await vai({ modello: 'gemini-lite' }); expect(gemini()).toBe(false); vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it');
   await vai({ modello: 'gemini-lite', memoria: false }); expect(gemini()).toBe(true);
   expect(sistema()).not.toContain(R[0].testo);
   memoria = () => Response.json([]);

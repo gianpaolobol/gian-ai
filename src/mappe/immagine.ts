@@ -26,8 +26,8 @@ export function inquadra(punti: Punto[], vista: Vista): { z: number; centro: [nu
 }
 
 /** Un'immagine da mandare a chi viene in gita: al massimo 36 tessere, quasi tutte già viste sullo schermo. */
-export async function immagine(tappe: Punto[], linea: Punto[], vista: Vista): Promise<Uint8Array> {
-  const { z, centro, fondo } = inquadra(linea.length ? [...linea, ...tappe] : tappe, vista);
+export async function immagine(tappe: { punto: Punto; numero: number }[], linea: Punto[], vista: Vista): Promise<Uint8Array> {
+  const { z, centro, fondo } = inquadra([...linea, ...tappe.map((t) => t.punto)], vista);
   const tela = document.createElement('canvas');
   tela.width = tela.height = LATO;
   const g = tela.getContext('2d')!;
@@ -53,9 +53,9 @@ export async function immagine(tappe: Punto[], linea: Punto[], vista: Vista): Pr
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 24px sans-serif';
   // Al contrario: partenza e arrivo spesso coincidono e deve vedersi l'1.
   for (let i = tappe.length - 1; i >= 0; i--) {
-    const [x, y] = qui(tappe[i]);
+    const [x, y] = qui(tappe[i].punto);
     g.beginPath(); g.arc(x, y, 20, 0, 7); g.fillStyle = '#0E0B0F'; g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = '#ffffff'; g.fillText(String(i + 1), x, y + 1);
+    g.fillStyle = '#ffffff'; g.fillText(String(tappe[i].numero), x, y + 1);
   }
   const firma = soloTesto(fondo.firma) + (/OpenStreetMap/.test(fondo.firma) ? '' : ' · percorso © OpenStreetMap');
   g.font = '18px sans-serif'; g.textAlign = 'right';

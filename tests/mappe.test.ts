@@ -69,18 +69,25 @@ describe('trova i luoghi', () => {
   it('somiglianza: una lettera si perdona, un nome diverso no', () => {
     expect(somiglianza('Via Montefiorina', 'Via Montefiorino Vergato')).toBe(1); expect(somiglianza('Chiesa di San Giacomo', 'Chiesa di San Martino')).toBe(0); expect(somiglianza('Conad', 'Porretta Terme')).toBe(0); expect(somiglianza('Playa de las Teresitas', 'Las Teresitas')).toBe(1);
   });
+  it('numeri scritti in modi diversi, e il paese prima di ciò che ne porta il nome', async () => {
+    expect(somiglianza('Piazza XV Agosto', 'Piazza Quindici Agosto')).toBe(1); expect(somiglianza('Via 4 Novembre', 'Via Quattro Novembre')).toBe(1); expect(somiglianza('Via XX Settembre', 'Via XXV Aprile')).toBe(0);
+    risposte = (u) => (u.includes('photon') ? { features: [p('Farmacia Comunale Vidiciatico', 44.17, 10.87, { osm_key: 'amenity' }), p('Vidiciatico', 44.1689, 10.8706)] } : []); expect((await trovaLuogo('Vidiciatico', 'zona quattro', null, null))!.nome).toMatch(/^Vidiciatico/);
+    risposte = (u) => (u.includes('photon') ? { features: [p('Calle Puerto Rico', 28.17, -16.74, { osm_key: 'highway', county: 'Santa Cruz de Tenerife' })] } : []); expect(await trovaLuogo('Puerto de la Cruz', 'zona cinque', null, null)).toBeNull();
+    risposte = (u) => (u.includes('photon') ? { features: [p('San Mamante', 44.16, 10.89, { city: 'Lizzano', osm_key: 'amenity', osm_value: 'place_of_worship' }), p('Bar', 44.16, 10.88, { city: 'Lizzano', osm_key: 'amenity', osm_value: 'bar' })] } : []); expect((await trovaLuogo('Chiesa di Lizzano', 'zona sei', null, null))!.nome).toMatch(/^San Mamante/);
+  });
   it('fra omonimi sceglie quello del genere giusto e più vicino alla tappa prima', async () => {
     risposte = () => ({ features: [p('Riola', 44.30, 11.20, { osm_key: 'shop' }), p('Via Riola', 44.24, 11.10, { osm_key: 'highway', osm_value: 'residential' }), p('Via Riola', 44.40, 11.30, { osm_key: 'highway', osm_value: 'residential' })] });
-    expect((await trovaLuogo('Via Riola', 'zona uno', [44.28, 11.11], [44.39, 11.29]))!.punto).toEqual([44.40, 11.30]);
+    expect((await trovaLuogo('Via Riola', 'zona uno', { punto: [44.28, 11.11], raggio: 60_000 }, [44.39, 11.29]))!.punto).toEqual([44.40, 11.30]);
   });
   it('un omonimo lontano non vale: si passa a Nominatim, poi si dice che non c’è', async () => {
     risposte = (u) => (u.includes('photon') ? { features: [p('Piazza della Pace', 41.9, 12.5)] } : []);
-    expect(await trovaLuogo('Piazza della Pace', 'zona due', [44.28, 11.11], null)).toBeNull(); expect(chiamate.map((u) => new URL(u).host)).toEqual(['photon.komoot.io', 'nominatim.openstreetmap.org']); expect(decodeURIComponent(chiamate[1])).toContain('Piazza della Pace, zona due');
+    expect(await trovaLuogo('Piazza della Pace', 'zona due', { punto: [44.28, 11.11], raggio: 60_000 }, null)).toBeNull(); expect(chiamate.map((u) => new URL(u).host)).toEqual(['photon.komoot.io', 'nominatim.openstreetmap.org']); expect(decodeURIComponent(chiamate[1])).toContain('Piazza della Pace, zona due');
     // Lo stesso luogo non si chiede due volte.
-    await trovaLuogo('Piazza della Pace', 'zona due', [44.28, 11.11], null); expect(chiamate).toHaveLength(2);
+    await trovaLuogo('Piazza della Pace', 'zona due', { punto: [44.28, 11.11], raggio: 60_000 }, null); expect(chiamate).toHaveLength(2);
   });
   it('zona dal nome preciso al più largo; servizi fermi = errore, non «non trovato»', async () => {
-    risposte = (u) => ({ features: decodeURIComponent(u).includes('q=Frazione Ignota') ? [] : [p('Vergato', 44.28, 11.11)] }); expect(await centroDi('Frazione Ignota, Vergato')).toEqual([44.28, 11.11]);
+    risposte = (u) => (decodeURIComponent(u).includes('q=Frazione Ignota') ? [] : [{ lat: '44.28', lon: '11.11', boundingbox: ['44.2', '44.3', '11.0', '11.2'] }]); expect(await centroDi('Frazione Ignota, Vergato')).toEqual({ punto: [44.28, 11.11], raggio: 60_000 });
+    risposte = () => [{ lat: '42.6', lon: '12.6', boundingbox: ['35.3', '47.1', '6.6', '18.8'] }]; expect((await centroDi('Italia'))!.raggio).toBeGreaterThan(600_000);
     risposte = () => null; await expect(trovaLuogo('Riola', 'zona tre', null, null)).rejects.toThrow(/non risponde/);
   });
   it('una chiave incollata per sbaglio non parte', async () => { risposte = () => ({ features: [] }); await trovaLuogo(`Via gsk_${'a1'.repeat(15)}`, '', null, null); expect(chiamate.join()).not.toContain('gsk_'); });

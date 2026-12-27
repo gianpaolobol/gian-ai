@@ -22,12 +22,13 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
-- Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`).
+- Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
 
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-27 [Claude] Mappe di percorsi (`src/mappe/`), chieste da Gian: tappe scritte o da una foto, luoghi e strada da OpenStreetMap, dislivello, sentieri, satellite, GPX, KML, immagine e Google Maps. Servizi provati dal vivo in Chrome da GitHub Actions (ramo `prova/mappe`); lettura delle tappe da una foto con le AI vere e iPhone ancora da provare. Memoria senza freni, decisa da Gian: consultata a ogni domanda anche con il web, non blocca più rilettura e apprendimento; i ricordi del solo proprietario vanno anche a Gemini e alla ricerca. Revisione indipendente non fatta.
 - 2026-12-26 [Claude] PR 31 pubblicata (a745ed1) con le migrazioni 0007-0009. Gian ha segnalato che la ricerca non funzionava più e che le richieste di permesso erano di troppo: corretto, con le sue domande come prove. Provato con servizi finti, non ancora pubblicato né revisionato da un'altra AI.
 - 2026-12-26 [Claude] Ultime due correzioni chieste da ChatGPT sul candidato PR 31: password dichiarate di sole lettere tolte da ogni invio; account non ancora letto = nessun permesso per il microfono. Gian ha autorizzato in chat unione, migrazioni 0007-0009 e pubblicazione della PR 31 dopo i controlli.
 - 2026-12-26 [Claude] Candidato PR 31 dopo la revisione `eff7d469`: un permesso per ogni destinatario e uso, revocabile, Gemini compreso; chiavi e password tolte da ogni invio; divieto scritto sulle foto che vince su tutto; motore 3D spento con un interruttore sul server; passi di rilascio in `docs/RILASCIO.md`. Migrazioni 0007-0009 provate in locale, non eseguite. Provato con servizi finti, non su iPhone né con AI vere. Da riesaminare da un'altra AI.

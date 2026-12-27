@@ -9,7 +9,7 @@ export const DATI = ['groq', 'cloudflare', 'openrouter'] as const;
  * - `voce`: la registrazione va a Groq per essere trascritta;
  * - `foto`: le foto allegate si fanno leggere senza chiederlo ogni volta;
  * - `immagini`: la descrizione di un'immagine da creare va a Cloudflare;
- * - `gemini`: le chat senza dati riservati possono andare a Google, che le usa per addestrare. Solo il proprietario.
+ * - `gemini`: le chat, anche con i ricordi (decisione di Gian del 27/12/2026), possono andare a Google, che le usa per addestrare. Solo il proprietario.
  */
 export const PERMESSI = [...DATI, 'web', 'voce', 'foto', 'immagini', 'gemini'] as const;
 /**

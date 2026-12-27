@@ -79,7 +79,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
 
   if (!luoghi) return fase ? <Testo tipo="nota" role="status">{fase}…</Testo> : <>{errore ? <Avviso>{errore}</Avviso> : null}<Bottone testo={errore ? 'Riprova' : 'Apri la mappa'} variante="linea" onPress={costruisci} /></>;
 
-  const nomi = giro.tappe.map((t) => t.luogo), presenti = luoghi.flatMap((l, i) => (l ? [{ punto: l.punto, nome: [nomi[i], giro.tappe[i].nota].filter(Boolean).join(' · ') }] : []));
+  const nomi = giro.tappe.map((t) => t.luogo), presenti = luoghi.flatMap((l, i) => (l ? [{ punto: l.punto, numero: i + 1, nome: [nomi[i], giro.tappe[i].nota].filter(Boolean).join(' · ') }] : []));
   const mancano = luoghi.filter((l) => !l).length, linea = percorso?.linea ?? [];
   /** Chilometri dalla partenza per ogni tappa trovata: quelle saltate non hanno un tratto. */
   let somma = 0, tratto = 0;
@@ -123,7 +123,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
       {presenti.length ? <>
         <Bottone testo="Apri in Google Maps" variante="linea" onPress={() => { Linking.openURL(linkGoogle(presenti.map((x) => x.punto), giro.mezzo)).catch(() => {}); }} />
         <View style={s.riga}>
-          <View style={{ flex: 1 }}><Bottone testo="Immagine" etichetta="Salva l’immagine della mappa" attesa={attesa === 'jpg'} onPress={() => salva('jpg', async () => [nomeFile(titolo, 'jpg'), await (await import('@/mappe/immagine')).immagine(presenti.map((x) => x.punto), linea, vista), 'image/jpeg'])} /></View>
+          <View style={{ flex: 1 }}><Bottone testo="Immagine" etichetta="Salva l’immagine della mappa" attesa={attesa === 'jpg'} onPress={() => salva('jpg', async () => [nomeFile(titolo, 'jpg'), await (await import('@/mappe/immagine')).immagine(presenti, linea, vista), 'image/jpeg'])} /></View>
           <View style={{ flex: 1 }}><Bottone testo="GPX" etichetta="Scarica GPX" attesa={attesa === 'gpx'} onPress={() => salva('gpx', async () => [nomeFile(titolo, 'gpx'), testo(gpx(titolo, presenti, linea)), 'application/gpx+xml'])} /></View>
           <View style={{ flex: 1 }}><Bottone testo="KML" etichetta="Scarica KML" attesa={attesa === 'kml'} onPress={() => salva('kml', async () => [nomeFile(titolo, 'kml'), testo(kml(titolo, presenti, linea)), 'application/vnd.google-earth.kml+xml'])} /></View>
         </View>

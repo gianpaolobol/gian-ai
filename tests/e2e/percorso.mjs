@@ -228,8 +228,8 @@ try {
   const luogo = (name, lat, lon, osm_value) => ({ geometry: { coordinates: [lon, lat] }, properties: { name, city: 'Vergato', osm_key: osm_value === 'place_of_worship' ? 'amenity' : 'railway', osm_value } });
   await ctx.route(/komoot\.io|openstreetmap\.(org|de)|opentopomap|eox\.at|minambiente|emilia-romagna\.it|ign\.es/, (r) => {
     const u = new URL(r.request().url()), q = u.searchParams.get('q') ?? ''; if (/komoot|nominatim|routing|valhalla/.test(u.host)) mappe.push(decodeURIComponent(u.href) + (r.request().postData() ?? ''));
-    if (u.host.includes('komoot')) return json(r, { features: /Vergato/.test(q) ? [luogo('Vergato', 44.28, 11.11, 'town')] : /Stazione/.test(q) ? [luogo('Stazione', 44.284, 11.112, 'station')] : /Chiesa/.test(q) ? [luogo('Chiesa di Prova', 44.27, 11.09, 'place_of_worship')] : /Municipio/.test(q) ? [luogo('Municipio', 44.275, 11.12, 'hall')] : [] });
-    if (u.host.includes('nominatim')) return json(r, []);
+    if (u.host.includes('komoot')) return json(r, { features: /Stazione/.test(q) ? [luogo('Stazione', 44.284, 11.112, 'station')] : /Chiesa/.test(q) ? [luogo('Chiesa di Prova', 44.27, 11.09, 'place_of_worship')] : /Municipio/.test(q) ? [luogo('Municipio', 44.275, 11.12, 'hall')] : [] });
+    if (u.host.includes('nominatim')) return json(r, q === 'Vergato, Bologna' ? [{ lat: '44.28', lon: '11.11', display_name: 'Vergato, Bologna' }] : []);
     if (u.host.includes('routing')) { const n = u.pathname.split('/').at(-1).split(';').length; return json(r, { code: 'Ok', routes: [{ geometry: 'ordnGgswbAvyAnbCwyAobC', distance: 2500 * (n - 1), duration: 1800 * (n - 1), legs: Array.from({ length: n - 1 }, () => ({ distance: 2500 })) }] }); }
     if (u.host.includes('valhalla')) return json(r, { height: JSON.parse(r.request().postData()).shape.map((_, i) => 200 + (i % 2) * 120) });
     return r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: tessera });
@@ -345,7 +345,7 @@ try {
   passo('memoria vista, aggiunta, corretta, copiata, spenta e cancellata');
   await p.goto(`${URL_APP}/impostazioni`); { const levetta = (n) => p.getByRole('switch', { name: n, exact: true }), fino = async (f) => { for (let k = 0; k < 40 && !f(); k++) await p.waitForTimeout(100); assert(f(), JSON.stringify(stato.consenso)); };
     await levetta('Dati riservati a Groq').waitFor(); await levetta('Dati riservati a Groq').scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await foto('19c-permessi');
-    for (const [n, id] of [['Dati riservati a Groq', 'groq'], ['Trascrivi la mia voce', 'voce'], ['Gemini per le chat normali', 'gemini']]) { assert.equal(await levetta(n).isChecked(), true, n); await levetta(n).click(); await fino(() => !stato.consenso.permessi.includes(id)); }
+    for (const [n, id] of [['Dati riservati a Groq', 'groq'], ['Trascrivi la mia voce', 'voce'], ['Gemini, anche con i ricordi', 'gemini']]) { assert.equal(await levetta(n).isChecked(), true, n); await levetta(n).click(); await fino(() => !stato.consenso.permessi.includes(id)); }
     assert(stato.consenso.permessi.includes('cloudflare') && stato.consenso.permessi.includes('web')); assert.equal(await levetta('Leggi le foto senza chiedere').isChecked(), true);
     // Se il server non conferma, l'interruttore torna dov'era e lo dice.
     await p.route('**/api/consenso', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 503, json: { errore: 'x' } }) : r.continue())); await levetta('Dati riservati a Cloudflare').click(); await p.getByText('Permesso NON tolto').waitFor(); assert.equal(await levetta('Dati riservati a Cloudflare').isChecked(), true); await p.unroute('**/api/consenso');
