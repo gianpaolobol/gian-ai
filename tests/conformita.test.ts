@@ -13,14 +13,16 @@ import { PG, Sessione } from './aiuti/psql';
 const A = '00000000-0000-0000-0000-0000000000a1', B = '00000000-0000-0000-0000-0000000000b1', C = '00000000-0000-0000-0000-0000000000c1', NESSUNO = '00000000-0000-0000-0000-0000000000ee';
 const s = PG ? new Sessione() : null; afterAll(() => s?.chiudi());
 
-it.skipIf(!PG)('quattrocentottanta storie a caso: stesse risposte e stesse tabelle, passo per passo', async () => {
+it.skipIf(!PG)('almeno quattrocentottanta storie a caso: stesse risposte e stesse tabelle, passo per passo', async () => {
   let x = Number(process.env.SEME ?? 40_004), n = 0; const dado = (k: number) => { x = (Math.imul(x, 1_103_515_245) + 12_345) >>> 0; return Math.floor((x / 4_294_967_296) * k); }, uno = <T,>(l: readonly T[]) => l[dado(l.length)], uuid = () => `00000000-0000-4000-9000-${String(++n).padStart(12, '0')}`;
   const vicino = () => [0, 25 * 60_000].map((k) => new Date(Date.now() + k)).map((d) => d.toISOString().slice(0, 10) + d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })).some((d, _, t) => d !== t[0]);
   const q = (t: string) => s!.sql(t), visti: Record<string, number> = {}, stati: Record<string, number> = {};
   // L'altra prova dello stesso giro alza il piano, e può girare prima.
   await q('update piani set secondi_giorno=7200');
   for (const [id, mail] of [[A, 'a@c.it'], [B, 'b@c.it'], [C, 'c@c.it']]) await q(`insert into auth.users values ('${id}','${mail}')`);
-  for (let giro = 0; giro < 480; giro++) {
+  // Vicino a mezzanotte gli spostamenti di minuti si saltano e i silenzi sono più rari: si continua finché ogni stato è stato visto abbastanza, mai con meno storie.
+  const STATI = ['confermata', 'attesa', 'muta', 'errore'], bastano = () => STATI.every((k) => (stati[k] ?? 0) > 40);
+  for (let giro = 0; giro < 480 || (!bastano() && giro < 1_440); giro++) {
     // Mai a cavallo di un minuto vero: i due leggono l'ora in istanti diversi.
     const sec = new Date().getSeconds(); if (sec > 54) await new Promise((r) => setTimeout(r, (61 - sec) * 1_000));
     let avanti = 0, giorni = 0; const db: any = new DbApi(() => Date.now() + avanti), nomi = new Map<string, string>();
@@ -69,5 +71,5 @@ it.skipIf(!PG)('quattrocentottanta storie a caso: stesse risposte e stesse tabel
     }
   }
   process.stderr.write(`\nconfronto con PostgreSQL: ${Object.values(visti).reduce((a, b) => a + b, 0)} operazioni. ${Object.entries(visti).map(([k, v]) => `${k} ${v}`).join(', ')}. Stati: ${Object.entries(stati).map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
-  for (const k of ['confermata', 'attesa', 'muta', 'errore']) expect(stati[k], k).toBeGreaterThan(40);
+  for (const k of STATI) expect(stati[k], k).toBeGreaterThan(40);
 }, 900_000);
