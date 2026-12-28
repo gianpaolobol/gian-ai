@@ -1,6 +1,7 @@
 import type { Ricordo } from '@/lib/ricordi-formato';
 import type { Messaggio } from './orchestratore';
 import { ErroreApi, chiaveAperta, chiaveEsiste } from './contesto';
+import type { Turno } from './turno';
 
 /**
  * Gian AI usata da altri programmi, nel formato di OpenAI. Solo testo: niente file, mappe, foto o strumenti del programma.
@@ -47,12 +48,12 @@ export async function presenta(req: Request): Promise<string> {
   return impronta;
 }
 /** Controllo finale e consumo nello stesso passo del database. Si chiama solo con una richiesta già controllata: una sbagliata non si conta. */
-export async function entra(impronta: string): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean }> {
-  const v = await chiaveAperta(impronta, API_AL_GIORNO);
+export async function entra(impronta: string): Promise<{ utente: string; turno: Turno; ricordi: Ricordo[] | null; web: boolean }> {
+  const { v, turno } = await chiaveAperta(impronta, API_AL_GIORNO);
   esito(impronta, Boolean(v));
   if (v?.limite) throw new ErroreApi(429, 'rate_limit_exceeded', 'Le richieste di oggi da altri programmi sono finite. Si azzerano a mezzanotte.');
-  if (!v?.utente) throw NEGATA();
-  return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true };
+  if (!v?.utente || !turno) throw NEGATA();
+  return { utente: v.utente, turno, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true };
 }
 
 /** Solo per provare il collegamento: non conta come richiesta. */
@@ -98,14 +99,23 @@ export function leggiRichiesta(c: any): { messaggi: Messaggio[]; istruzioni: str
   return { messaggi: recenti.map((m) => ({ ...m, testo: innocuo(m.testo) })), istruzioni: innocuo(istruzioni), flusso: c.stream === true, uso: c.stream_options?.include_usage === true };
 }
 
+/**
+ * Il testo esce solo quando chi trasporta la risposta lo chiede, e solo se il turno vale ancora in quell'istante: una risposta rimasta ferma non parte dopo.
+ * Fino a lì una revoca la può fermare; da lì il testo è già stato trasmesso e non si richiama.
+ */
+function corpoNelTurno(testo: string, turno: Turno): ReadableStream<Uint8Array> {
+  return new ReadableStream({ pull(c) { try { turno.prendi(); } catch (e) { c.error(e); return; } c.enqueue(new TextEncoder().encode(testo)); c.close(); } }, { highWaterMark: 0 });
+}
+
 /** Il formato di OpenAI, intero o a pezzi. Il testo arriva in un pezzo solo: prima di consegnarlo Gian AI lo controlla. */
-export function consegna(scritto: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
+export function consegna(turno: Turno, scritto: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
   const testo = innocuo(scritto), base = { id: `chatcmpl-${id}`, created: Math.floor(adesso / 1_000), model: MODELLO_API };
   // Una stima: le AI sono diverse e ognuna conta a modo suo.
   const stima = (n: number) => Math.ceil(n / 4), dentro = stima(r.messaggi.reduce((n, m) => n + m.testo.length, 0)), fuori = stima(testo.length), usage = { prompt_tokens: dentro, completion_tokens: fuori, total_tokens: dentro + fuori };
-  if (!r.flusso) return Response.json({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: testo }, finish_reason: 'stop' }], usage });
+  const manda = (corpo: string, tipo: string) => { if (!turno.vale) throw new ErroreApi(503, 'esaurito', 'La risposta è arrivata troppo tardi per consegnarla. Riprova.'); return new Response(corpoNelTurno(corpo, turno), { headers: { 'content-type': tipo } }); };
+  if (!r.flusso) return manda(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: testo }, finish_reason: 'stop' }], usage }), 'application/json');
   const pezzi = [{ choices: [{ index: 0, delta: { role: 'assistant', content: testo }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }, ...(r.uso ? [{ choices: [], usage }] : [])];
-  return new Response(`${pezzi.map((p) => `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...p })}\n\n`).join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  return manda(`${pezzi.map((p) => `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...p })}\n\n`).join('')}data: [DONE]\n\n`, 'text/event-stream; charset=utf-8');
 }
 
 /** Come `rotta`, con gli errori scritti come li capiscono gli altri programmi. Nei registri mai chiavi o testi. */

@@ -14,10 +14,11 @@ export const POST = rotta(async (req) => {
   if (esito !== 'ok') throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
   return Response.json({ chiave, ...(await elenco(u.id)) });
 });
+/** `attesa` 0 = annullata davvero. Di più: è già ferma, ma un server può ancora finire ciò che aveva cominciato. L'app richiama finché non è zero. */
 export const DELETE = rotta(async (req) => {
   const u = await soloProprietario(req), id = (await leggiJson(req, 1_000))?.id;
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
-  await annullaChiave(u.id, id);
-  return Response.json(await elenco(u.id));
+  const attesa = await annullaChiave(u.id, id);
+  return Response.json({ attesa, ...(await elenco(u.id)) });
 });
 export const OPTIONS = nienteAltriSiti;

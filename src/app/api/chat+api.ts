@@ -88,7 +88,7 @@ export const POST = rotta(async (req) => {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
     if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso, soloMemoria: !fonti && !allegato && !abilita?.length && [...prima].every((x) => x === 'm') })) {
-      await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
+      await correggiUso(utente.id, -SECONDI_MESSAGGIO, {}, inizio.giorno).catch(() => null);
       return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []);
     }
     const r = await rispondi(messaggi, quote, {
@@ -111,7 +111,7 @@ export const POST = rotta(async (req) => {
       soloUltima: prima.has('a') || prima.has('f'),
       ricerca: corpo.web === true && !prima.has('g') && !allegato ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
-    if (r.chiediWeb) { await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null); return locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []); }
+    if (r.chiediWeb) { await correggiUso(utente.id, -SECONDI_MESSAGGIO, {}, inizio.giorno).catch(() => null); return locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []); }
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
     const adesso = new Set<Origine>([...(r.memoria ? ['m'] : []), ...(r.abilita ? ['a'] : []), ...(allegato || immagine ? ['f'] : []), ...(fonti ? ['g'] : [])] as Origine[]);
@@ -127,7 +127,7 @@ export const POST = rotta(async (req) => {
     const giudizio = daGiudicare || letti ? await contrassegna(segretoServer(), { utente: utente.id, chiuso: !libera, ia: r.modello, argomento: tipo.argomento, domanda: String(corpo.messaggi.at(-1).testo), risposta: r.testo, esiti: letti, presso: !libera ? MODELLI.find((m) => m.id === r.id)?.fornitore : undefined }) : undefined;
     return Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !ricordi, giudizio });
   } catch (e) {
-    await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}).catch(() => null);
+    await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}, inizio.giorno).catch(() => null);
     if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');
     throw e;
   }

@@ -19,7 +19,7 @@ export const POST = rotta(async (req) => {
   const seme = Number.isInteger(c.seme) ? Math.abs(c.seme) % 2_147_483_647 : 1;
   // La descrizione può nascere da una chat riservata e qui non si vede: serve sempre il permesso.
   if (!puoDisegnare(await leggiConsenso(utente.id))) throw new ErroreApi(403, 'consenso_immagini', 'Per disegnare serve il tuo permesso. Non ho mandato nulla.');
-  await prenotaUso(utente.id, SECONDI);
+  const giorno = await prenotaUso(utente.id, SECONDI);
   let liberi = GENERATORI.filter((g) => fornitoreAttivo(g.fornitore)), pause: Record<string, number> = {};
   for (let giro = 0; giro < 2 && liberi.length; giro++) {
     const id = await quote.prenota(liberi as any, pause).catch(() => null), g = liberi.find((x) => x.id === id);
@@ -37,9 +37,9 @@ export const POST = rotta(async (req) => {
     if (immagine) return Response.json({ ...immagine, autore: g.etichetta });
     console.warn(`[immagini] ${g.id}: HTTP ${r.status}`);
     // 3030 = contenuto rifiutato dal filtro: riprovare altrove non avrebbe senso.
-    if ([corpo?.errors].flat().some((e) => Number(e?.code) === 3030)) { await correggiUso(utente.id, -SECONDI).catch(() => null); throw new ErroreApi(422, 'vietata', 'Questa immagine non si può creare.'); }
+    if ([corpo?.errors].flat().some((e) => Number(e?.code) === 3030)) { await correggiUso(utente.id, -SECONDI, {}, giorno).catch(() => null); throw new ErroreApi(422, 'vietata', 'Questa immagine non si può creare.'); }
     pause[g.id] = r.status === 429 ? 3_600 : 120;
   }
-  await correggiUso(utente.id, -SECONDI, pause).catch(() => null);
+  await correggiUso(utente.id, -SECONDI, pause, giorno).catch(() => null);
   throw new ErroreApi(503, 'esaurito', 'Per ora le immagini gratuite sono finite o occupate. Riprova più tardi.');
 });

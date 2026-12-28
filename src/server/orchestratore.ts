@@ -1,4 +1,5 @@
-import { circuito, contoGratuito, rilevaCosto } from './costi';
+import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
+import { TurnoScaduto } from './turno';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
@@ -361,9 +362,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
-      } catch {
+      } catch (e) {
         console.warn(`[ricerca] ${m.id}: nessuna risposta`);
-        pause[m.id] = 30;
+        if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
         continue;
       }
       if (groq && await costa('groq', r, corpo)) {
@@ -432,7 +433,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */
     const escludi = () => { restanti = restanti.filter((x) => x.fornitore !== m.fornitore); };
 
-    if (m.fornitore === 'openrouter') {
+    if (m.fornitore === 'openrouter' && o.esterna) {
+      // Per un programma il conto si controlla prima di cominciare: una richiesta qui cadrebbe fra il sì del database e l'invio. Se quel controllo è scaduto non si spedisce.
+      if (!contoRecente(env)) { segnala('controllo del conto scaduto'); escludi(); continue; }
+    } else if (m.fornitore === 'openrouter') {
       if (esterne < 2) break;
       esterne--;
       if (!(await contoGratuito(m.fornitore, env, chiama))) {
@@ -469,9 +473,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         signal: AbortSignal.timeout(tempo),
       });
       corpo = await r.json().catch(() => null);
-    } catch {
+    } catch (e) {
       segnala('nessuna risposta');
-      pause[m.id] = 30;
+      if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
       continue;
     }
 

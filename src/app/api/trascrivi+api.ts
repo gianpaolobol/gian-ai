@@ -28,7 +28,7 @@ export const POST = rotta(async (req) => {
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');
 
   const conMemoria = new URL(req.url).searchParams.get('memoria') === '1' && puoRispondere('groq', { proprietario: utente.proprietario, consenso, chiuso: true });
-  const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA)]);
+  const [ricordi, giorno] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA)]);
   const spunto = redigi(suggerimento(nomiDaRicordi(ricordi ?? [])));
   let addebito = 0;
   const pause: Pause = {};
@@ -69,6 +69,6 @@ export const POST = rotta(async (req) => {
     if (!provato) throw new ErroreApi(503, 'esaurito', 'La trascrizione gratuita di oggi è finita. Puoi continuare a scrivere.');
     throw new ErroreApi(503, 'trascrizione', 'Trascrizione non riuscita. Riprova o scrivi la domanda.');
   } finally {
-    await correggiUso(utente.id, addebito - STIMA, pause).catch(() => null);
+    await correggiUso(utente.id, addebito - STIMA, pause, giorno).catch(() => null);
   }
 });

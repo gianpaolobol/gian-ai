@@ -27,10 +27,10 @@ export const azzeraControlli = () => { ultimoControllo = null; };
  * Solo OpenRouter lo offre: `is_free_tier` è vero se non sono mai stati acquistati crediti.
  * Per gli altri vale la verifica datata del proprietario.
  */
-export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof fetch): Promise<boolean> {
+export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof fetch, margine = 0): Promise<boolean> {
   if (n !== 'openrouter') return true;
   const chiave = env[FORNITORI.openrouter.chiave] ?? '';
-  if (ultimoControllo?.chiave === chiave && Date.now() - ultimoControllo.quando < VALIDITA_CONTROLLO) return true;
+  if (contoRecente(env, margine)) return true;
   try {
     const r = await chiama(`${FORNITORI.openrouter.base}/key`, { headers: { authorization: `Bearer ${chiave}` }, signal: AbortSignal.timeout(5_000) });
     const corpo = r.ok ? ((await r.json()) as { data?: { is_free_tier?: boolean } }) : null;
@@ -40,8 +40,11 @@ export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof f
   } catch { return false; }
 }
 
-/** Il conto è già stato controllato da poco: `contoGratuito` non farà nessuna richiesta. */
-export const contoRecente = (env: Env) => ultimoControllo?.chiave === env[FORNITORI.openrouter.chiave] && Date.now() - (ultimoControllo?.quando ?? 0) < VALIDITA_CONTROLLO;
+/** Il conto è già stato controllato da poco, e il controllo varrà ancora per `margine`: `contoGratuito` non farà nessuna richiesta. Un orologio tornato indietro non vale. */
+export function contoRecente(env: Env, margine = 0): boolean {
+  const passati = ultimoControllo?.chiave === (env[FORNITORI.openrouter.chiave] ?? '') ? Date.now() - ultimoControllo.quando : NaN;
+  return passati >= 0 && passati + margine < VALIDITA_CONTROLLO;
+}
 
 /** Se la risposta segnala un conto a pagamento blocca il fornitore: chi chiama deve scartarla. */
 export async function rilevaCosto(n: NomeFornitore, r: Response, corpo: any, quote: Quote): Promise<boolean> {

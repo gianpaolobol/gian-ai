@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-28 [Claude] API per altri programmi, quarta revisione di ChatGPT (API40D-1…5): ogni invio e consegna ha un turno a scadenza, l'annullamento si conferma solo quando non può più uscire nulla; secondi restituiti al giorno giusto; prove su PostgreSQL con più sessioni. Attende la quinta revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-28 [Claude] API per altri programmi, terza revisione di ChatGPT (API40C-1…3): il web è un permesso di ogni chiave, spento di partenza; dieci richieste esterne garantite con una chiusura unica; la chiave si rilegge prima di ogni AI e di ogni motore. Attende la quarta revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-27 [Claude] API per altri programmi, seconda revisione di ChatGPT: il web parte solo con un ordine esplicito all'inizio della domanda; una chiave annullata a metà ferma le AI successive e la consegna. Attende la terza revisione prima di pubblicare; 0011 non eseguita.
 - 2026-12-27 [Claude] PR 40 corretta dopo la revisione di ChatGPT (API40-1…7): ciò che arriva da un programma è riservato, il conto delle 60 richieste non si azzera cambiando chiave, le richieste sbagliate non contano, freno ai tentativi. Provata con servizi finti, database temporaneo e codice originale di Strata. Attende la seconda revisione; 0011 non eseguita.

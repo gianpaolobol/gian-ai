@@ -483,3 +483,15 @@ Dalla terza revisione di ChatGPT sulla PR 40 (`c6246277`, API40C-1…3), consegn
 - **Revoca.** `chiave_viva` rilegge chiave e ruolo, aspettando chi annulla, prima di ogni AI, di ogni motore e della consegna. Una revoca lancia `Revocata`, che nessuno deve inghiottire. Ciò che è già partito non si richiama.
 - **Dieci richieste.** Una sola chiusura, `chiudi_api`: pause, controllo finale e secondi restituiti insieme. Dopo non parte nulla. `quotePer` raccoglie le pause senza fare richieste. Il conto di OpenRouter si controlla prima di prenotare.
 - Chi tocca la rotta, i contatori o l'orchestratore esegue `tests/esterna-limiti.test.ts` con più semi: `SEME=1 npx vitest run tests/esterna-limiti.test.ts`.
+
+## [Claude] Rettifica: turni a scadenza nell'API — 2026-12-28
+
+Dalla quarta revisione di ChatGPT sulla PR 40 (`8b206bcb`, API40D-1…5), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Turno.** Il blocco del database finisce prima dell'invio: rileggere la chiave sposta solo la finestra. Ogni sì è un turno a scadenza (`src/server/turno.ts`, `turni_api`), contato qui da prima di chiedere e più lungo nel database di `MARGINE`. Vale per un solo invio o una sola consegna; scaduto, l'invio si interrompe.
+- **Annullare ha due momenti.** Chiesto: nessun nuovo sì, da subito. Confermato: `annulla_chiave` risponde zero, nessun turno è più valido e non esce più nulla. «Annullata» si dice solo allora, al massimo dopo 33 secondi. Vale anche per l'eliminazione dell'account.
+- Per un programma si esce solo con `turno.fetch` e si consegna solo con `corpoNelTurno`. Mai `fetch` diretto in quella rotta.
+- **OpenRouter.** Il conto si controlla prima di cominciare e deve valere per tutta la domanda. Mai `/key` dopo una prenotazione: se è scaduto non si spedisce.
+- **Secondi.** Si restituiscono alla prenotazione, nel suo giorno e una volta sola: nel turno per l'API, con `restituisci_uso` per chat, voce, immagini e modelli 3D.
+- **Database finto.** Uno solo, `tests/aiuti/db-api.mjs`. Chi cambia la 0011 cambia anche quello: `test:sql` li confronta a caso e prova la rotta con dodici sessioni PostgreSQL.
+- Limite: byte già spediti, o un processo sospeso fra controllo e invio più a lungo di `MARGINE`, non si possono richiamare: i fornitori non accettano un contrassegno da verificare.

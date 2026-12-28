@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 // Supabase e fornitori AI finti, solo per le prove. Nessuna chiamata esce dal computer.
 import { createServer } from 'node:http';
+import { DbApi } from '../aiuti/db-api.mjs';
 
 const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
+/** Il database delle chiavi, uno per ogni giro di prove. */
+function apiDi(stato, id) { if (!stato.api) { stato.api = new DbApi(); stato.api.persone.set(id, { proprietario: true }); stato.api.piano = 1e9; Object.assign(stato.api.imp, { giornoMax: 1e9, minutoMax: 1e9 }); } return stato.api; }
+
 export const stato = { consenso: { permessi: ['gemini'], versione: 2 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
@@ -56,14 +60,13 @@ export const server = createServer(async (req, res) => {
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
-    stato.chiavi ??= [];
-    if (p.endsWith('crea_chiave')) { stato.chiavi.push({ id: crypto.randomUUID(), nome: a.p_nome, impronta: a.p_impronta, coda: a.p_coda, ricordi: a.p_ricordi, web: a.p_web, oggi: 0 }); return dai('ok'); }
-    if (p.endsWith('elenca_chiavi')) return dai({ chiavi: stato.chiavi.map(({ impronta, ...k }) => k), oggi: stato.usoApi ?? 0 });
-    if (p.endsWith('annulla_chiave')) { stato.chiavi = stato.chiavi.filter((k) => k.id !== a.p_id); return dai(null, 204); }
-    if (p.endsWith('prenota_modello_chiave')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta) ? (stato.tuttiEsauriti ? null : a.p_candidati[0]?.id ?? null) : 'annullata');
-    if (p.endsWith('chiudi_api')) { const si = a.p_consegna && stato.chiavi.some((k) => k.impronta === a.p_chiave); if (!si) stato.uso += a.p_delta; return dai(si); }
-    if (p.endsWith('chiave_esiste')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta));
-    if (p.endsWith('apri_chiave')) { const k = stato.chiavi.find((x) => x.impronta === a.p_impronta); if (k) { k.oggi++; stato.usoApi = (stato.usoApi ?? 0) + 1; } return dai(k ? { utente: utente.id, ricordi: null, web: k.web } : null); }
+    // Le chiavi per altri programmi: lo stesso modello che `test:sql` confronta con PostgreSQL.
+    const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
+    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'inizia_api', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api'].includes(nome)) {
+      if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
+      if (nome === 'inizia_api') api.permessi.set(utente.id, stato.consenso);
+      const r = api.chiama(nome, a); return dai(r.corpo, r.stato);
+    }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);
     if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
     if (p.endsWith('leggi_classifica')) return dai(esperienza);
