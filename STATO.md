@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-28 [Claude] PR 39, secondo rilievo di Dot su L5: l’origine dai ricordi viaggia con ogni risposta, anche con più chat aperte; una prima risposta il cui ricordo è sparito non si consegna; il modello si ricontrolla prima del secondo invio. Provato solo con servizi finti. Da rivedere da ChatGPT.
 - 2026-12-28 [Claude] PR 39, rilievi L1–L4 di ChatGPT e L5 di Dot corretti su richiesta di Gian: Strata deve chiedere davvero la chiave, solo Qwen4, chiave mai salvata e chiusa a ogni cambio di accesso, ricordi spenti di partenza, dubbi su salute, leggi e natura fermati. Provata solo con uno Strata finto. Attende la revisione; non unita, non pubblicata.
 - 2026-12-27 [Claude] Chat privata con l'AI del computer di Gian (`src/app/locale.tsx`), spenta di partenza. Provata con uno Strata finto; Qwen4 vero provato a parte. Resta da provare dal sito pubblicato: Chrome può chiedere il permesso per la rete locale, Safari può bloccarla.
 - 2026-12-27 [Claude] PR 40 corretta dopo la revisione di ChatGPT (API40-1…7): ciò che arriva da un programma è riservato, il conto delle 60 richieste non si azzera cambiando chiave, le richieste sbagliate non contano, freno ai tentativi. Provata con servizi finti, database temporaneo e codice originale di Strata. Attende la seconda revisione; 0011 non eseguita.

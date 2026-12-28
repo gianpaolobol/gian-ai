@@ -17,7 +17,7 @@ beforeEach(() => {
   for (const s of ['localStorage', 'sessionStorage']) vi.stubGlobal(s, new Proxy({}, { get: (_, k) => (...a: unknown[]) => { disco.push(`${s}.${String(k)} ${a}`); return null; } })); vi.stubGlobal('fetch', strata);
 });
 afterEach(() => { chiudiLocale(); vi.unstubAllGlobals(); });
-const u = (testo: string) => ({ ruolo: 'user' as const, testo }), a = (testo: string) => ({ ruolo: 'assistant' as const, testo }), D = 'Scrivi una mail a un cliente: la bici è pronta';
+const u = (testo: string) => ({ ruolo: 'user' as const, testo }), a = (testo: string, origine: string[] = []) => ({ ruolo: 'assistant' as const, testo, origine }), D = 'Scrivi una mail a un cliente: la bici è pronta';
 const domande = () => inviate.filter((x) => x.corpo), conVera = () => inviate.filter((x) => x.chiave === CHIAVE);
 const R = [{ id: 1, tipo: 'fatto' as const, testo: 'Ha un cane di nome Argo' }, { id: 2, tipo: 'regola' as const, testo: 'Vuole risposte brevi' }, { id: 3, tipo: 'fatto' as const, testo: 'Suona il violoncello' }];
 const sospesa = () => { let libera!: () => void, qui!: () => void; const b = new Promise<void>((r) => { libera = r; }), arrivata = new Promise<void>((r) => { qui = r; }); return { libera, arrivata, passo: () => { qui(); return b; } }; };
@@ -42,7 +42,7 @@ describe('L1: solo un servizio che chiede la chiave, solo Qwen4', () => {
   });
   it('risponde un altro modello, o non dice quale: la risposta non si mostra', async () => { for (const m of ['altro', ' ']) { await collega(A, CHIAVE); daChi = m; await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('modello diverso'); expect(vistaLocale()).toBeNull(); daChi = ''; } });
   it('parla solo con questo computer, senza seguire rinvii né mandare cookie', async () => {
-    await collega(A, CHIAVE); expect(await rispondiLocale(A, [u('ciao')])).toEqual({ testo: 'Ciao.', modello: 'Qwen4 Compact' }); expect(new URL(INDIRIZZO).hostname).toBe('127.0.0.1'); expect(domande()[0].corpo.model).toBe(ID);
+    await collega(A, CHIAVE); expect(await rispondiLocale(A, [u('ciao')])).toEqual({ testo: 'Ciao.', modello: 'Qwen4 Compact', origine: [] }); expect(new URL(INDIRIZZO).hostname).toBe('127.0.0.1'); expect(domande()[0].corpo.model).toBe(ID);
     for (const x of inviate) { expect(x.url.startsWith(`${INDIRIZZO}/`)).toBe(true); expect(x.init).toMatchObject({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); }
   });
   it('se Strata si chiude lo dice, e nessun altro riceve la domanda', async () => { await collega(A, CHIAVE); let n = 0; vi.stubGlobal('fetch', async () => { n++; throw new TypeError('rifiutata'); }); await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('non è andata a nessun’altra AI'); expect(n).toBe(1); });
@@ -73,7 +73,34 @@ describe('L5: i ricordi si possono togliere davvero', () => {
   for (const [dove, n] of [['/models', 4], ['/chat/completions', 5]] as const) it(`spenti durante ${dove}: si interrompe, non riprova e resta collegata`, async () => { await collega(A, CHIAVE); await accendiRicordi(A, async () => R); risposte = ['', 'Argo']; const x = sospesa(); tieni = (d, i) => (d === dove && i === n ? x.passo() : undefined); const p = expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('Hai spento i ricordi'); await x.arrivata; spegniRicordi(A); expect(inviate.at(-1)!.init.signal.aborted).toBe(true); x.libera(); await p; await new Promise((r) => setTimeout(r, 5)); expect(inviate).toHaveLength(n); expect(vistaLocale()).toMatchObject({ utente: A, ricordi: false }); });
   it('spenti mentre si rileggono per una domanda: non parte', async () => { const x = attesa(); let prima = true; await collega(A, CHIAVE); await accendiRicordi(A, async () => { if (prima) { prima = false; return R; } return x.leggi(); }); const p = expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('Hai spento i ricordi'); await new Promise((r) => setTimeout(r, 5)); spegniRicordi(A); x.ok(R); await p; expect(domande()).toEqual([]); });
   it('le risposte nate da un ricordo tolto non tornano a Strata; con una chat nuova si riparte', async () => {
-    for (const togli of [() => spegniRicordi(A), () => { ci = R.slice(1); }]) { var ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); await rispondiLocale(A, [u(CANE)]); const chat = [u(CANE), a('Si chiama Argo.'), u('Scrivi una mail a un cliente: la bici è pronta')]; await rispondiLocale(A, chat); inviate = []; togli(); await expect(rispondiLocale(A, chat)).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); await rispondiLocale(A, [u(D)]); await rispondiLocale(A, [u(D), a('Ecco.'), u('Riscrivi in modo più cordiale la mail')]); expect(dette()).not.toContain('Argo'); }
+    for (const togli of [() => spegniRicordi(A), () => { ci = R.slice(1); }]) { var ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); await rispondiLocale(A, [u(CANE)]); const chat = [u(CANE), a('Si chiama Argo.', [R[0].testo]), u('Scrivi una mail a un cliente: la bici è pronta')]; await rispondiLocale(A, chat); inviate = []; togli(); await expect(rispondiLocale(A, chat)).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); await rispondiLocale(A, [u(D)]); await rispondiLocale(A, [u(D), a('Ecco.'), u('Riscrivi in modo più cordiale la mail')]); expect(dette()).not.toContain('Argo'); }
+  });
+});
+
+describe('L5, residuo segnalato da Dot (9ba1aacc): la provenienza segue la risposta', () => {
+  const CANE = 'Come si chiama il mio cane?', CORDIALE = u('Riscrivi in modo più cordiale la mail');
+  /** Come fa la schermata: la risposta entra nella chat così come è stata consegnata. */
+  const poi = (r: { testo: string; origine: string[] }) => ({ ruolo: 'assistant' as const, ...r });
+  it('prima risposta con un ricordo, ricordo cancellato, secondo tentativo vuoto: la prima non si consegna', async () => {
+    let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); risposte = ['Si chiama Argo 药房', '']; const x = sospesa(); let n = 0; tieni = (d) => (d === '/chat/completions' && ++n === 1 ? x.passo() : undefined);
+    const p = expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('ricordi'); await x.arrivata; ci = R.slice(1); x.libera(); await p; expect(domande()).toHaveLength(2);
+  });
+  it('se il ricordo c’è ancora la prima risposta resta, e cancellandolo dopo non torna a Strata', async () => {
+    let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); risposte = ['Si chiama Argo 药房', '']; const r = await rispondiLocale(A, [u(CANE)]); expect(r.testo).toContain('Argo');
+    ci = R.slice(1); risposte = ['Ecco.']; inviate = []; await expect(rispondiLocale(A, [u(CANE), poi(r), u(D)])).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]);
+  });
+  it('due chat aperte insieme: cominciarne una non fa dimenticare da dove viene l’altra, e non la blocca', async () => {
+    let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); risposte = ['Si chiama Argo.']; const uno = await rispondiLocale(A, [u(CANE)]); risposte = ['Ecco.']; const due = await rispondiLocale(A, [u(D)]);
+    ci = R.slice(1); inviate = []; await expect(rispondiLocale(A, [u(CANE), poi(uno), u(D)])).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); await rispondiLocale(A, [u(D), poi(due), CORDIALE]); expect(domande()).toHaveLength(1);
+  });
+  it('una risposta nata da una risposta nata da un ricordo porta con sé la stessa origine', async () => {
+    let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); risposte = ['Si chiama Argo.']; const uno = await rispondiLocale(A, [u(CANE)]); risposte = ['Ecco la mail su Argo.']; const due = await rispondiLocale(A, [u(CANE), poi(uno), u(D)]);
+    ci = R.slice(1); inviate = []; await expect(rispondiLocale(A, [u(D), poi(due), CORDIALE])).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]);
+  });
+  it('una risposta senza origine dichiarata non parte', async () => { await collega(A, CHIAVE); await expect(rispondiLocale(A, [u(D), { ruolo: 'assistant', testo: 'Ecco.' } as any, CORDIALE])).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); });
+  it('scollegata e ricollegata: la chat rimasta aperta non perde l’origine', async () => { await collega(A, CHIAVE); await accendiRicordi(A, async () => R); risposte = ['Si chiama Argo.']; const r = await rispondiLocale(A, [u(CANE)]); await collega(A, CHIAVE); inviate = []; await expect(rispondiLocale(A, [u(CANE), poi(r), u(D)])).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); });
+  it('modello cambiato fra il primo e il secondo tentativo: il secondo non parte', async () => {
+    await collega(A, CHIAVE); risposte = ['']; const x = sospesa(); tieni = (d) => (d === '/chat/completions' ? x.passo() : undefined); const p = expect(rispondiLocale(A, [u(D)])).rejects.toThrow('è cambiato'); await x.arrivata; modelli = { data: [caricato(ID, { meta: { instanceId: 'i2' } })] }; x.libera(); await p; expect(domande()).toHaveLength(1); expect(vistaLocale()).toBeNull();
   });
 });
 

@@ -487,3 +487,11 @@ Dai rilievi L1–L4 di ChatGPT e L5 di Dot sulla PR 39, corretti su richiesta di
 - **Temi.** `esamina` decide: salute, leggi, natura e dubbio non partono, neanche dentro un blocco di codice; una risposta che li tocca non si mostra. I collegamenti scritti da questa AI restano testo. Non è infallibile: una frase sfuggita si aggiunge a `tests/locale.test.ts`.
 - **Account.** `account` di `useStato` vale solo per chi è collegato adesso: mentre si legge quello nuovo è null.
 - **Fuori da qui (GIA-115):** programma intermedio sul PC, blocco delle uscite di rete di Strata, uso da iPhone. Una pagina non può riconoscere un programma che imita Strata sulla stessa porta.
+
+## [Claude] Rettifica: origine delle risposte dell'AI del computer — 2026-12-28
+
+Da un rilievo di Dot sulla PR 39 (`9ba1aacc` su GIA-112). Prevale sulla voce «Ricordi» della sezione precedente.
+
+- I ricordi da cui nasce una risposta stanno in `origine`, dentro la risposta, e passano alle risposte che ne nascono. Mai nel collegamento: più chat possono stare aperte insieme. Una risposta senza `origine` non torna a Strata.
+- Se si tiene la prima risposta e intanto un suo ricordo è sparito, non si consegna.
+- Il modello si ricontrolla prima di ogni invio, anche del secondo tentativo.

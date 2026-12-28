@@ -40,12 +40,12 @@ function Chat({ utente, ricordi }: { utente: string; ricordi: boolean }) {
     const prima = turni, tutti = [...turni, { ruolo: 'user' as const, testo }];
     setErrore(''); setBozza('');
     const esito = esamina(tutti.filter((t) => t.ruolo === 'user').map((t) => t.testo));
-    if (esito !== 'va') { setTurni([...prima, { ruolo: 'user', testo, fuori: true }, { ruolo: 'assistant', testo: NO[esito], da: 'Gian AI', fuori: true }]); return; }
+    if (esito !== 'va') { setTurni([...prima, { ruolo: 'user', testo, fuori: true }, { ruolo: 'assistant', testo: NO[esito], origine: [], da: 'Gian AI', fuori: true }]); return; }
     setTurni(tutti); setAttesa(true);
     const c = new AbortController(); fermo.current = c;
     try {
       const r = await rispondiLocale(utente, tutti.filter((t) => !t.fuori), c.signal);
-      if (!c.signal.aborted) setTurni([...tutti, { ruolo: 'assistant', testo: r.testo, da: r.modello }]);
+      if (!c.signal.aborted) setTurni([...tutti, { ruolo: 'assistant', testo: r.testo, origine: r.origine, da: r.modello }]);
     } catch (e) { setTurni(prima); setBozza(testo); if (!c.signal.aborted) setErrore(e instanceof Error ? e.message : 'Riprova.'); }
     if (fermo.current === c) { fermo.current = null; setAttesa(false); }
   };
