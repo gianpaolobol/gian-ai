@@ -1,4 +1,4 @@
-import { ErroreApi, autentica, conTurno, leggiJson, prenotaScultura, rotta, segnaScultura, segretoServer } from '@/server/contesto';
+import { ErroreApi, autentica, conTurno, leggiJson, prenotaScultura, riprendiScultura, rotta, segnaScultura, segretoServer } from '@/server/contesto';
 import { apriTappa, chiudiTappa } from '@/server/tappa';
 import { CANDIDATO, CODICE, FOTO, avviaScultura, biglietto, esitoScultura, improntaLavoro, preparaMotore, pulisciFoto, ricontrolla, ritiraScultura, sculturaAttiva, valido, type Scelte } from '@/server/scultura';
 
@@ -29,7 +29,8 @@ export const POST = rotta(async (req) => {
   const impronta = await improntaLavoro(segretoServer(), foto, scelte), scopo = `scultura|${codice}|${impronta}`;
   // Seconda tappa di una ripresa: il motore non conosceva il lavoro. Vale meno dei 60 secondi in cui il database lo riserva a chi l'ha chiesto.
   const ripresa = c.continua === undefined ? null : await apriTappa<{ conto: string }>(segretoServer(), scopo, utente.id, c.continua);
-  if (c.continua !== undefined && ripresa?.conto !== conto) return Response.json({ stato: 'attesa' });
+  // La tappa si può ripetere: chi spedisce lo decide il database, una volta sola.
+  if (c.continua !== undefined && (ripresa?.conto !== conto || !(await riprendiScultura(utente.id, codice, impronta)))) return Response.json({ stato: 'attesa' });
   const turno = ripresa ? 'nuovo' : await prenotaScultura(utente.id, codice, impronta, SECONDI, CANDIDATO);
   if (turno === 'gia') return ok();
   if (turno === 'attendi') return Response.json({ stato: 'attesa' });

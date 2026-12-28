@@ -566,3 +566,11 @@ Dalla nona revisione di ChatGPT sulla PR 40 (`ce00457f`, API40I-1…8), presa in
 - **Insieme.** Mai `Promise.all` sul server: si usa `insieme`, che aspetta tutti anche dopo un errore. I corpi delle risposte si leggono fino in fondo, anche quelli degli errori (`intera`).
 - **Modelli 3D.** Una ripresa si fa in due richieste dell'app: prima si chiede al motore, poi si spedisce. Così un rifiuto restituisce i 30 secondi.
 - **Velocità.** Sapere prima che la repo è ammessa costa un'attesa. La lettura torna ai tempi della versione di partenza; la prima domanda resta più rapida perché l'elenco è già pronto. Le soglie sono in `tests/velocita.test.ts`.
+
+## [Claude] Rettifica: una ripresa 3D si usa una volta — 2026-12-28
+
+Da un rilievo di Dot sulla PR 44 (`58e12ff8` su GIA-112). Prevale sulla voce «Modelli 3D» della sezione precedente.
+
+- La tappa di una ripresa resta valida 45 secondi e può arrivare due volte: scadenza e cifratura non bastano. Prima di spedire si chiama `riprendi_scultura` (nella `0011`), che dà un sì solo al primo e solo se il lavoro è ancora in attesa di ripresa.
+- Regola generale: una tappa che porta a spedire o scrivere si consuma nel database, oppure in un punto che accetta una volta sola come il nome del ramo.
+- La seconda tappa fa 9 richieste su 10: non c'è posto per altro.

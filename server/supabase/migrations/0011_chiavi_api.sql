@@ -111,6 +111,44 @@ begin
   end if;
 end $$;
 
+-- La ripresa di un modello 3D sta in due richieste dell'app. La tappa si può ripetere: chi spedisce lo decide questo segno, che si usa una volta sola.
+alter table public.sculture add column da_riprendere boolean not null default false;
+create or replace function public.prenota_scultura(p_utente uuid, p_codice text, p_impronta text, p_secondi integer, p_candidato jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v public.sculture%rowtype;
+  esito text;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text || p_codice, 8));
+  perform public.scadi_sculture();
+  select * into v from public.sculture where utente = p_utente and codice = p_codice;
+  if found then
+    if v.impronta <> p_impronta then return 'diverso'; end if;
+    if v.stato = 'avviato' then return 'gia'; end if;
+    if v.libero_dal > now() then return 'attendi'; end if;
+    update public.sculture set stato = 'invio', libero_dal = now() + interval '60 seconds', da_riprendere = true where utente = p_utente and codice = p_codice;
+    return 'riprova';
+  end if;
+  esito := public.prenota_uso(p_utente, p_secondi);
+  if esito <> 'ok' then return esito; end if;
+  if public.prenota_modello(jsonb_build_array(p_candidato), '{}'::jsonb) is null then
+    perform public.correggi_uso(p_utente, -p_secondi, '{}'::jsonb);
+    return 'esaurito';
+  end if;
+  insert into public.sculture (utente, codice, impronta, libero_dal) values (p_utente, p_codice, p_impronta, now() + interval '60 seconds');
+  return 'nuovo';
+end $$;
+
+-- Vero solo per chi arriva per primo dopo un 'riprova', finché il lavoro è ancora suo. Da qui ha un minuto per spedire.
+create function public.riprendi_scultura(p_utente uuid, p_codice text, p_impronta text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text || p_codice, 8));
+  update public.sculture set da_riprendere = false, libero_dal = now() + interval '60 seconds'
+    where utente = p_utente and codice = p_codice and impronta = p_impronta and stato = 'invio' and da_riprendere and libero_dal > now();
+  return found;
+end $$;
+
 create function public.crea_chiave(p_utente uuid, p_nome text, p_impronta text, p_coda text, p_ricordi boolean, p_web boolean) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -328,7 +366,7 @@ begin
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'apri_lavoro(uuid, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
+  foreach f in array array['riprendi_scultura(uuid, text, text)', 'crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'apri_lavoro(uuid, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

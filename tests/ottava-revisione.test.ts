@@ -49,6 +49,7 @@ beforeEach(async () => {
       if (n === 'prenota_giudizio') return Response.json(a.p_candidati[0].id);
       if (n === 'prossima_abilita') return Response.json({ id: 'orto', vista: '', voci: 0, restano: 0 });
       if (n === 'prenota_scultura') return Response.json(scultura);
+      if (n === 'riprendi_scultura') return Response.json(true);
       if (n === 'elenca_abilita') return Response.json([]);
       if (/^(salva_abilita|trattieni_abilita|segna_scultura|registra_esiti)$/.test(n)) return new Response(null, { status: 204 });
       return m.rpc(n, a);

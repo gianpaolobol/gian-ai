@@ -301,6 +301,8 @@ export async function prenotaScultura(utente: string, codice: string, impronta: 
   if (esito === 'esaurito') throw new ErroreApi(429, 'esaurito', 'Per ora i modelli 3D da foto sono finiti. Riprova più tardi.');
   accetta(esito === 'ok' ? '' : esito); throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
 }
+/** La seconda tappa di una ripresa può arrivare due volte: solo un sì chiaro del database fa spedire la foto. */
+export const riprendiScultura = async (utente: string, codice: string, impronta: string) => (await rpc<boolean>('riprendi_scultura', { p_utente: utente, p_codice: codice, p_impronta: impronta })) === true;
 export const segnaScultura = (utente: string, codice: string, esito: 'avviato' | 'ignoto' | 'rifiutato', secondi: number) => rpc<null>('segna_scultura', { p_utente: utente, p_codice: codice, p_esito: esito, p_secondi: secondi });
 
 export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({

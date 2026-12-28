@@ -226,9 +226,20 @@ rifiutato "il client non prenota lavori 3D" $A "select prenota_scultura('$A','$K
 rifiutato "il client non segna lavori 3D" $A "select segna_scultura('$A','$K','rifiutato',30)"
 uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A','corto','$F1',1,'{\"id\":\"hf-officina\",\"fornitore\":\"huggingface\",\"minuto\":90,\"giorno\":90}')" 2>&1 || true) | grep -c 'violates check')" 1
 # Chiavi per altri programmi. A è proprietario, B no.
-impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
+impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
+# La seconda tappa di una ripresa si usa una volta sola.
+rip() { srv "select riprendi_scultura('$A','$K','${1:-$F1}')"; }
+"${P[@]}" -c "delete from sculture where utente='$A'"
+scu "$K" "$F1" >/dev/null; uguale "su un lavoro nuovo non c'è nulla da riprendere" "$(rip)" f
+"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; uguale "la ripresa va a chi l'ha chiesta, con la stessa foto" "$(scu "$K" "$F1") $(rip "$F2")" "riprova f"
+seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select riprendi_scultura('$A','$K','$F1')" > "$D/riprese"
+uguale "venti tappe uguali insieme: spedisce una sola" "$(grep -cx t "$D/riprese") $(grep -cx f "$D/riprese")" "1 19"
+"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; scu "$K" "$F1" >/dev/null; "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second'"; uguale "scaduta non vale più" "$(rip)" f
+scu "$K" "$F1" >/dev/null; segna avviato; uguale "accettato: niente da riprendere" "$(rip)" f
+"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; scu "$K" "$F1" >/dev/null; segna rifiutato; uguale "rifiutato: niente da riprendere, nemmeno se poi si prenota di nuovo" "$(rip) $(scu "$K" "$F1") $(rip)" "f nuovo f"
+rifiutato "il client non riprende lavori 3D" $A "select riprendi_scultura('$A','$K','$F1')"; "${P[@]}" -c "delete from sculture where utente='$A'"
 # Una copia per i confronti che girano in Node: il modello in memoria contro PostgreSQL, e la rotta vera con più sessioni insieme.
 "${P[@]}" -c "create database confronto template postgres"
 PROVA_PG="$D:$PORTA:confronto" PATH="$BIN:$PATH" npx vitest run tests/conformita.test.ts tests/due-sessioni.test.ts --no-file-parallelism
