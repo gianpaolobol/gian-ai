@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '@/lib/api';
+import { DbApi } from './aiuti/db-api.mjs';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } })); vi.mock('expo/fetch', () => ({ fetch: null }));
@@ -14,10 +15,10 @@ vi.mock('react-native', () => ({ Platform: { OS: 'web' } })); vi.mock('expo/fetc
 const T = { app: 80, db: 50, leggi: 200, cerca: 450, scrivi: 400 }; let SCALA = 10;
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms / SCALA)), R = 'gianpaolobol/prova', b64 = (t: string) => Buffer.from(t).toString('base64');
 const MODIFICA = (n = 2) => ['a.txt', 'b.txt'].slice(0, n).map((file) => ({ file, cerca: `perché ${giro}`, sostituisci: 'però' }));
-let giro = 0, chiamate: string[], rami: Set<string>, pr: { head: string; number: number; html_url: string }[], scheda: any, stato: number, dopo: (dove: string) => Promise<Response | void> | Response | void, perdi: (via: string) => boolean, abilita: { id: string; file: number }[], inVolo: number, resti: number[], perRichiesta: number[], contesti: number;
+let db: any, giro = 0, chiamate: string[], rami: Set<string>, pr: { head: string; number: number; html_url: string }[], scheda: any, stato: number, dopo: (dove: string) => Promise<Response | void> | Response | void, perdi: (via: string) => boolean, abilita: { id: string; file: number }[], inVolo: number, resti: number[], perRichiesta: number[], contesti: number;
 const N = async (via: string) => (await import(`@/app/api/${via}+api`)) as any;
 beforeEach(() => {
-  SCALA = 10; giro++; chiamate = []; rami = new Set(); pr = []; scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } }; stato = 200; dopo = () => {}; perdi = () => false; abilita = []; inVolo = 0; resti = []; perRichiesta = []; contesti = 0;
+  SCALA = 10; giro++; chiamate = []; rami = new Set(); pr = []; scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } }; stato = 200; dopo = () => {}; perdi = () => false; abilita = []; db = new DbApi(); inVolo = 0; resti = []; perRichiesta = []; contesti = 0;
   vi.restoreAllMocks(); for (const x of ['warn', 'info'] as const) vi.spyOn(console, x).mockImplementation(() => {});
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab' })) vi.stubEnv(k, v);
   let presi = 0;
@@ -35,6 +36,7 @@ beforeEach(() => {
       if (p.endsWith('fine_turno')) resti.push(inVolo); await pausa(T.db);
       if (p.endsWith('/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: 'x' });
       if (p.endsWith('apri_lavoro')) return Response.json('ok');
+      if (p.endsWith('approvazione_di')) return Response.json(db.chiama('approvazione_di', JSON.parse(String(i.body))).corpo);
       if (p.endsWith('prossima_abilita')) { const a = abilita[presi]; if (!a) return Response.json({}); presi++; return Response.json({ id: a.id, vista: '', voci: 0, restano: abilita.length - presi }); }
       return new Response(null, { status: 204 });
     }
@@ -65,9 +67,9 @@ const PERCORSI: Record<string, () => Promise<number>> = {
   // Come fa la schermata: l'elenco delle repo si chiede all'apertura della chat. La versione di partenza lo chiedeva solo con la domanda.
   'prima domanda su una repo': async () => { vi.resetModules(); const a: typeof api = await import('@/lib/api'); if (!process.env.SENZA_ANTICIPO) { a.repoDisponibili().catch(() => {}); await pausa(3_000); } return cronometro(() => a.consultaGithub([{ ruolo: 'user', testo: 'come funziona la repo prova?' }], null)); },
   'leggere una repo': () => cronometro(() => api.leggiGithub(R, 'come funziona il programma principale?')),
-  'approvare, 1 file': async () => { const m = MODIFICA(1); (api as any).preparaModifica?.(R, m); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m)); },
-  'approvare, 2 file': async () => { const m = MODIFICA(); (api as any).preparaModifica?.(R, m); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m)); },
-  'approvare subito, senza leggere': async () => { const m = MODIFICA(1); (api as any).preparaModifica?.(R, m); return cronometro(() => api.inviaModifica(R, 'Prova', m)); },
+  'approvare, 1 file': async () => { const m = MODIFICA(1); (api as any).preparaModifica?.(R, m, 100 + giro); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m, 100 + giro)); },
+  'approvare, 2 file': async () => { const m = MODIFICA(); (api as any).preparaModifica?.(R, m, 100 + giro); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m, 100 + giro)); },
+  'approvare subito, senza leggere': async () => { const m = MODIFICA(1); (api as any).preparaModifica?.(R, m, 100 + giro); return cronometro(() => api.inviaModifica(R, 'Prova', m, 100 + giro)); },
   '4 abilità cambiate': () => { abilita = [{ id: 'uno', file: 4 }, { id: 'due', file: 2 }, { id: 'tre', file: 4 }, { id: 'quattro', file: 1 }]; return cronometro(() => api.aggiornaAbilita(true)); },
 };
 it.skipIf(!process.env.VELOCITA)('tabella', async () => { for (const [nome, f] of Object.entries(PERCORSI)) { const v = []; for (let i = 0; i < 5; i++) { giro++; chiamate = []; rami.clear(); pr = []; vi.stubGlobal('x', i); v.push(await f()); if (nome.startsWith('4')) break; } process.stderr.write(`${nome.padEnd(34)} ${v.sort((a, b) => a - b)[Math.floor(v.length / 2)]} ms\n`); } }, 60_000);
@@ -106,28 +108,28 @@ describe('letture insieme', () => {
 describe('Dot 1: fra il controllo e la scrittura la repo può cambiare', () => {
   const CASI: Record<string, () => void> = { 'altra repo con lo stesso nome': () => { scheda.id = 99; }, 'passata a un altro': () => { scheda.owner = { login: 'altri' }; }, 'rinominata o trasferita, con un rinvio': () => { stato = 301; }, 'sparita': () => { stato = 404; }, 'permesso tolto': () => { vi.stubEnv('GITHUB_REPO_AMMESSI', ''); } };
   for (const [nome, f] of Object.entries(CASI)) it(nome, async () => {
-    const m = MODIFICA(); await api.preparaModifica(R, m); chiamate = []; f(); await expect(api.inviaModifica(R, 'Prova', m)).rejects.toThrow(/non è fra quelle|è cambiata/); expect(contenuti()).toEqual([]); expect(scritture()).toEqual([]);
+    const m = MODIFICA(); await api.preparaModifica(R, m, 100 + giro); chiamate = []; f(); await expect(api.inviaModifica(R, 'Prova', m, 100 + giro)).rejects.toThrow(/non è fra quelle|è cambiata/); expect(contenuti()).toEqual([]); expect(scritture()).toEqual([]);
   });
-  it('GitHub non segue mai un rinvio con la chiave', async () => { const f = globalThis.fetch, modi: unknown[] = []; vi.stubGlobal('fetch', (u: string, i: RequestInit) => { if (u.includes('api.github.com')) modi.push(i.redirect); return f(u, i); }); await api.inviaModifica(R, 'Prova', MODIFICA()); abilita = [{ id: 'uno', file: 1 }]; await api.aggiornaAbilita(true); expect(modi.length).toBeGreaterThan(8); expect(new Set(modi)).toEqual(new Set(['manual'])); });
+  it('GitHub non segue mai un rinvio con la chiave', async () => { const f = globalThis.fetch, modi: unknown[] = []; vi.stubGlobal('fetch', (u: string, i: RequestInit) => { if (u.includes('api.github.com')) modi.push(i.redirect); return f(u, i); }); await api.inviaModifica(R, 'Prova', MODIFICA(), 100 + giro); abilita = [{ id: 'uno', file: 1 }]; await api.aggiornaAbilita(true); expect(modi.length).toBeGreaterThan(8); expect(new Set(modi)).toEqual(new Set(['manual'])); });
 });
 
 describe('Dot 2: un’approvazione, una pull request', () => {
-  const manda = async (POST: any, m: object[], continua: string, titolo = 'Prova') => { const r = await POST(new Request('http://app/', { method: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ repo: R, titolo, modifiche: m, continua }) })); return [r.status, await r.json()]; };
+  const manda = async (POST: any, m: object[], continua: string, titolo = 'Prova') => { const r = await POST(new Request('http://app/', { method: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ repo: R, titolo, modifiche: m, approvazione: 100 + giro, continua }) })); return [r.status, await r.json()]; };
   it('due invii insieme, a due copie del server: un ramo, una pull request; ripetuta dopo, la stessa', async () => {
-    const m = MODIFICA(), t = await api.preparaModifica(R, m), una = (await N('modifica')).POST; vi.resetModules(); const altra = (await N('modifica')).POST; expect(altra).not.toBe(una);
+    const m = MODIFICA(), t = await api.preparaModifica(R, m, 100 + giro), una = (await N('modifica')).POST; vi.resetModules(); const altra = (await N('modifica')).POST; expect(altra).not.toBe(una);
     const v = await Promise.all([manda(una, m, t), manda(altra, m, t), manda(una, m, t, 'Altro titolo')]); expect(rami.size).toBe(1); expect(pr).toHaveLength(1); expect(v.filter(([s]) => s === 200)).toHaveLength(1); expect(v.filter(([, x]) => x.codice === 'in_corso')).toHaveLength(2);
     const scritte = scritture().filter((c) => !c.endsWith('/git/refs')).length; expect(scritte).toBe(3); chiamate = []; expect(await manda(altra, m, t)).toEqual([200, { numero: 5, url: pr[0].html_url }]); expect(scritture()).toHaveLength(1); expect(pr).toHaveLength(1); expect(chiamate.length).toBeLessThanOrEqual(10);
   });
   it('risposta persa: premendo di nuovo si ritrova la pull request già aperta', async () => {
-    const m = MODIFICA(1); await api.preparaModifica(R, m); perdi = (v) => v === 'modifica'; await expect(api.inviaModifica(R, 'Prova', m)).rejects.toThrow(); perdi = () => false; expect(await api.inviaModifica(R, 'Prova', m)).toEqual({ numero: 5, url: pr[0].html_url }); expect(pr).toHaveLength(1); expect(rami.size).toBe(1);
+    const m = MODIFICA(1); await api.preparaModifica(R, m, 100 + giro); perdi = (v) => v === 'modifica'; await expect(api.inviaModifica(R, 'Prova', m, 100 + giro)).rejects.toThrow(); perdi = () => false; expect(await api.inviaModifica(R, 'Prova', m, 100 + giro)).toEqual({ numero: 5, url: pr[0].html_url }); expect(pr).toHaveLength(1); expect(rami.size).toBe(1);
   });
   it('GitHub apre la pull request ma non risponde: ripetendo non se ne apre un’altra', async () => {
-    const m = MODIFICA(1); await api.preparaModifica(R, m); dopo = (d) => { if (d.startsWith('POST') && d.endsWith('/pulls')) { pr.push({ head: [...rami][0].replace('refs/heads/', ''), number: 5, html_url: 'x' }); throw new TypeError('rete'); } }; await expect(api.inviaModifica(R, 'Prova', m)).rejects.toThrow('a metà'); dopo = () => {}; expect((await api.inviaModifica(R, 'Prova', m)).numero).toBe(5); expect(pr).toHaveLength(1);
+    const m = MODIFICA(1); await api.preparaModifica(R, m, 100 + giro); dopo = (d) => { if (d.startsWith('POST') && d.endsWith('/pulls')) { pr.push({ head: [...rami][0].replace('refs/heads/', ''), number: 5, html_url: 'x' }); throw new TypeError('rete'); } }; await expect(api.inviaModifica(R, 'Prova', m, 100 + giro)).rejects.toThrow('a metà'); dopo = () => {}; expect((await api.inviaModifica(R, 'Prova', m, 100 + giro)).numero).toBe(5); expect(pr).toHaveLength(1);
   });
   it('il controllo in anticipo non scrive nulla; scaduto si rifà da solo, una volta', async () => {
-    const m = MODIFICA(1); await api.preparaModifica(R, m); await api.preparaModifica(R, m); expect(scritture()).toEqual([]); expect(chiamate.filter((c) => c.endsWith('apri_lavoro'))).toHaveLength(1);
-    const vero = Date.now(); let salto = 0; vi.spyOn(Date, 'now').mockImplementation(() => vero + salto); const n = MODIFICA(1).map((x) => ({ ...x, sostituisci: 'altro' })); await api.preparaModifica(R, n); salto = 500_000; const f = globalThis.fetch; let una = true; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { if (una && String(i?.body).includes('continua')) { una = false; salto = 700_000; } return f(u, i); });
-    expect((await api.inviaModifica(R, 'Prova', n)).numero).toBe(5); expect(pr).toHaveLength(1);
+    const m = MODIFICA(1); await api.preparaModifica(R, m, 100 + giro); await api.preparaModifica(R, m, 100 + giro); expect(scritture()).toEqual([]); expect(chiamate.filter((c) => c.endsWith('apri_lavoro'))).toHaveLength(1);
+    const vero = Date.now(); let salto = 0; vi.spyOn(Date, 'now').mockImplementation(() => vero + salto); const n = MODIFICA(1).map((x) => ({ ...x, sostituisci: 'altro' })); await api.preparaModifica(R, n, 200 + giro); salto = 500_000; const f = globalThis.fetch; let una = true; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { if (una && String(i?.body).includes('continua')) { una = false; salto = 700_000; } return f(u, i); });
+    expect((await api.inviaModifica(R, 'Prova', n, 200 + giro)).numero).toBe(5); expect(pr).toHaveLength(1);
   });
 });
 

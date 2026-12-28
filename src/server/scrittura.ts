@@ -1,5 +1,5 @@
 import type { Modifica } from '@/lib/modifiche';
-import { ErroreApi } from './contesto';
+import { ErroreApi, legaApprovazione } from './contesto';
 import { github, leggibile, schedaAmmessa } from './github';
 import { insieme } from './insieme';
 import { improntaDi } from './tappa';
@@ -8,7 +8,7 @@ import { improntaDi } from './tappa';
  * Applica una modifica approvata dal proprietario: sempre su un ramo nuovo e con una pull request.
  * Non scrive mai sul ramo principale, non unisce e non cancella.
  */
-/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, PR già aperta, due letture, fine = 8. Scrittura: accesso, turno, scheda, due letture, ramo, due file, PR, fine = 10; se il ramo c'è già: accesso, turno, scheda, due letture, ramo, PR, ramo, fine = 9. */
+/** In due richieste dell'app. Controllo: accesso, turno, legame letto, scheda, ramo, PR già aperta, due letture, legame scritto, fine = 10. Scrittura: accesso, turno, scheda, due letture, ramo, due file, PR, fine = 10; se il ramo c'è già: accesso, turno, scheda, due letture, ramo, PR, ramo, fine = 9. */
 const MAX_FILE = 2;
 const MAX_MODIFICHE = 10;
 const MAX_TESTO = 20_000;
@@ -70,11 +70,12 @@ function codifica(t: string): string {
 export type Aperta = { numero: number; url: string };
 /** Ciò che il controllo ha stabilito: la scrittura riparte esattamente da lì. */
 export type Controllata = { /** Il nome può passare a un'altra repo e una repo a un'altra persona: si rileggono tutti e due. */ id: number; di: string; base: string; principale: string; partenza: string; ramo: string; /** Questa approvazione aveva già aperto la sua pull request. */ aperta?: Aperta };
+const ALTRA = () => no('Questa proposta era per un’altra repo con lo stesso nome. Non ho letto né cambiato nulla: rifai la domanda.', 409);
 /**
- * Il nome del ramo dipende solo da che cosa è stato approvato: persona, repo, modifiche e proposta. Rifacendo il controllo dopo una risposta persa, una
+ * Il nome del ramo dipende solo da che cosa è stato approvato: persona, repo, modifiche e proposta, cioè il messaggio salvato in cronologia. Rifacendo il controllo dopo una risposta persa, una
  * scadenza o da un'altra scheda si ottiene lo stesso ramo, GitHub ne crea uno solo e la pull request resta una.
  */
-const ramoDi = async (utente: string, id: number, modifiche: Modifica[], approvazione: string) => `gian-ai/${[...atob(await improntaDi([utente, id, modifiche, approvazione]))].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').slice(0, 24)}`;
+const ramoDi = async (utente: string, id: number, modifiche: Modifica[], approvazione: number) => `gian-ai/${[...atob(await improntaDi([utente, id, modifiche, approvazione]))].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').slice(0, 24)}`;
 async function giaAperta(base: string, ramo: string): Promise<Aperta | null> {
   const r = await github(`${base}/pulls?state=all&per_page=1&head=${encodeURIComponent(`${base.split('/')[2]}:${ramo}`)}`);
   if (!r.ok) throw no('GitHub non risponde alla richiesta delle pull request. Riprova.', 502);
@@ -90,17 +91,26 @@ async function prepara({ base, partenza }: Pick<Controllata, 'base' | 'partenza'
     return { f, sha: c?.sha, testo: applica(c ? decodifica(c.content!) : null, modifiche.filter((m) => m.file === f)) };
   }));
 }
-/** Repo ammessa, ramo di partenza e ogni punto da cambiare trovato. Nulla viene scritto. */
-export async function controlla(utente: string, repo: string, modifiche: Modifica[], approvazione: string): Promise<Controllata> {
-  const { id, di, base, principale } = await schedaAmmessa(repo), ramo = await ramoDi(utente, id, modifiche, approvazione);
-  // L'ultimo commit del ramo principale, e se questa approvazione è già arrivata fino in fondo: allora il file può essere già cambiato, e non si controlla altro.
-  const [rif, aperta] = await insieme([github(`${base}/commits?per_page=1`), giaAperta(base, ramo)]);
-  if (aperta) return { id, di, base, principale, partenza: '', ramo, aperta };
-  const partenza = rif.ok ? ((await rif.json()) as { sha?: unknown }[])[0]?.sha : null;
+/**
+ * Repo ammessa, ramo di partenza e ogni punto da cambiare trovato. Su GitHub non si scrive nulla. La prima volta che riesce, la proposta si lega nel database a
+ * quella repo (ID e proprietario) e a quel commit: ogni controllo dopo, anche da un'altra scheda o dopo giorni, riparte da lì e non si sposta mai su un'altra.
+ * `letta` = l'ID della repo da cui è nata la proposta, finché l'app lo ricorda.
+ */
+export async function controlla(utente: string, repo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<Controllata> {
+  const impronta = await improntaDi([repo, modifiche]), nota = await legaApprovazione(utente, approvazione, impronta, repo, null) as Controllata | null;
+  const ora = await schedaAmmessa(repo), { id, di, base } = ora, ramo = await ramoDi(utente, id, modifiche, approvazione);
+  // Stesso nome non vuol dire stessa repo: con una differenza ci si ferma qui, prima di chiedere altro.
+  const stessa = (c: Controllata) => { if (c.id !== id || c.di !== di || c.base !== base || c.ramo !== ramo || typeof c.partenza !== 'string' || !c.partenza || typeof c.principale !== 'string') throw ALTRA(); return c; };
+  if (letta !== undefined && letta !== id) throw ALTRA(); if (nota) stessa(nota);
+  // L'ultimo commit del ramo principale, se non è già deciso, e se questa approvazione è già arrivata fino in fondo: allora il file può essere già cambiato, e non si controlla altro.
+  const [rif, aperta] = await insieme([nota ? null : github(`${base}/commits?per_page=1`), giaAperta(base, ramo)]);
+  if (aperta) return { id, di, base, principale: ora.principale, partenza: '', ramo, aperta };
+  const partenza = nota ? nota.partenza : rif?.ok ? ((await rif.json()) as { sha?: unknown }[])[0]?.sha : null;
   if (typeof partenza !== 'string') throw no('Questa repo è vuota: serve prima un ramo principale.');
-  const c = { id, di, base, principale, partenza, ramo };
+  const c: Controllata = { id, di, base, principale: nota?.principale ?? ora.principale, partenza, ramo };
   await prepara(c, modifiche);
-  return c;
+  // Se nel frattempo l'ha legata un'altra scheda vale il suo legame, purché sia la stessa repo.
+  return nota ? c : stessa(await legaApprovazione(utente, approvazione, impronta, repo, c) as Controllata);
 }
 
 export async function apriPullRequest(repo: string, c: Controllata, titolo: string, modifiche: Modifica[]): Promise<Aperta> {

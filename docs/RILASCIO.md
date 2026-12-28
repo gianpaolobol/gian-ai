@@ -41,7 +41,7 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 
 ## API per altri programmi (PR 40 e 44) [Claude] — 2026-12-28
 1. Prima si esegue la `0011`, poi si pubblica: senza, **non funziona quasi nulla**: chat, dettatura, voce, immagini, GitHub, modelli 3D, API ed eliminazione dell'account rispondono «non disponibile». È voluto: senza turno un account eliminato non fermerebbe ciò che è in corso.
-2. Ritorno: prima si ripubblica un commit che non usa la `0011` (online oggi c'è `35b10e4`), poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni e conto del giorno.
+2. Ritorno: prima si ripubblica un commit che non usa la `0011` (online oggi c'è `35b10e4`), poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni, conto del giorno e i legami delle proposte già controllate (le pull request aperte restano su GitHub).
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
 4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
 

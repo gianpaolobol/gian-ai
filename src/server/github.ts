@@ -9,7 +9,7 @@ export { senzaSegreti };
  * Non si registrano mai nomi, percorsi o contenuti: i repository possono essere privati.
  */
 export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
-export type Lettura = { fonti: string; file: string[] };
+export type Lettura = { fonti: string; file: string[]; /** L'ID della repo letta: una proposta nata da qui vale solo per lei. */ id?: number };
 
 const API = 'https://api.github.com';
 /** Insieme a 5.000 caratteri di conversazione resta sotto gli 8.000 token/minuto di Groq. */
@@ -60,13 +60,14 @@ export async function github(percorso: string, o: { grezzo?: boolean; method?: '
   if (!chiave) throw new ErroreApi(503, 'github', 'GitHub non è ancora collegato.');
   let r: Response;
   try {
+    const signal = AbortSignal.timeout(10_000);
     r = await intera(await fetch(`${API}${percorso}`, {
       method: o.method ?? 'GET',
       body: o.corpo && JSON.stringify(o.corpo),
       headers: { ...(o.corpo ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${chiave}`, accept: o.grezzo ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' },
       // Una repo rinominata o passata ad altri risponde con un rinvio: non si segue, non è più quella ammessa.
-      redirect: 'manual', signal: AbortSignal.timeout(10_000),
-    }));
+      redirect: 'manual', signal,
+    }), signal);
   } catch { throw new ErroreApi(502, 'github', 'GitHub non risponde. Riprova.'); }
   if (r.status === 401) throw new ErroreApi(502, 'github', 'La chiave di GitHub è scaduta o non valida: va rinnovata.');
   if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) throw new ErroreApi(429, 'github', 'GitHub ha raggiunto il limite di richieste. Riprova tra qualche minuto.');
@@ -152,12 +153,12 @@ export async function leggiStoria(repo: string): Promise<{ fonti: string }> {
 
 export async function leggiFile(repo: string, domanda: string): Promise<Lettura> {
   const modifica = chiedeModifica(domanda), termini = parole(domanda).slice(0, 3);
-  const { base } = await schedaAmmessa(repo);
+  const { base, id } = await schedaAmmessa(repo);
   const [albero, ricerca] = await insieme([
     github(`${base}/git/trees/HEAD?recursive=1`),
     termini.length ? facoltativo(`/search/code?per_page=10&q=${encodeURIComponent(`${termini.join(' OR ')} repo:${repo}`)}`) : null,
   ]);
-  if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [] };
+  if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [], id };
   if (!albero.ok) throw new ErroreApi(404, 'github', 'Non trovo questo repository, o la chiave non può leggerlo.');
   const a = (await albero.json()) as { tree: { path: string; type: string; size?: number }[] };
   const validi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path));
@@ -189,7 +190,7 @@ export async function leggiFile(repo: string, domanda: string): Promise<Lettura>
     const t = `--- File ${f.p}${v.intero ? '' : v.inizio ? ' (solo una parte, dal mezzo)' : ' (solo l’inizio)'}\n${v.testo}`;
     pezzi.push(t); resto -= t.length + 2;
   });
-  return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, spazio), file: letti.map((f) => f.p) };
+  return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, spazio), file: letti.map((f) => f.p), id };
 }
 
 export async function riassumiRepo(): Promise<Lettura> {

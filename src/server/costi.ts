@@ -1,3 +1,4 @@
+import { intera } from './insieme';
 import { FORNITORI, type NomeFornitore } from './modelli';
 import type { Quote } from './orchestratore';
 
@@ -39,7 +40,7 @@ export async function contoGratuito(n: NomeFornitore, env: Env, chiama: typeof f
   const quando = Date.now(), mono = performance.now(), visto = smentite;
   let gratis: unknown;
   try {
-    const r = await chiama(`${FORNITORI.openrouter.base}/key`, { headers: { authorization: `Bearer ${chiave}` }, signal: AbortSignal.timeout(5_000) });
+    const signal = AbortSignal.timeout(5_000), r = await intera(await chiama(`${FORNITORI.openrouter.base}/key`, { headers: { authorization: `Bearer ${chiave}` }, signal }), signal);
     gratis = r.status === 402 ? false : r.ok ? ((await r.json()) as { data?: { is_free_tier?: unknown } } | null)?.data?.is_free_tier : undefined;
   } catch { gratis = undefined; }
   if (gratis !== true) { smentisci(); if (gratis === false) ferma?.({ [circuito(n)]: VALIDITA_CONTROLLO / 1_000 }); return false; }

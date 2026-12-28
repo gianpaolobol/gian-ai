@@ -1,6 +1,7 @@
 import type { AbilitaScelta, Voce } from './abilita';
 import { DI_PARTENZA, NESSUNO, PERMESSI, VERSIONE, type Consenso } from '@/lib/consenso';
 import { uuid } from '@/lib/uuid';
+import { intera } from './insieme';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -29,10 +30,7 @@ export async function autentica(req: Request): Promise<Utente> {
   const { url, pubblica } = config();
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) throw new ErroreApi(401, 'accesso', 'Accedi per continuare.');
-  const r = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: pubblica, authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(8_000),
-  });
+  const signal = AbortSignal.timeout(8_000), r = await intera(await fetch(`${url}/auth/v1/user`, { headers: { apikey: pubblica, authorization: `Bearer ${token}` }, signal }), signal);
   if (!r.ok) throw new ErroreApi(401, 'accesso', 'La sessione è scaduta: accedi di nuovo.');
   const u = (await r.json()) as { id?: string; email?: string; email_confirmed_at?: string | null };
   const id = uuid(u.id); if (!id) throw new ErroreApi(401, 'accesso', 'La sessione non è valida: accedi di nuovo.');
@@ -46,22 +44,22 @@ export async function autentica(req: Request): Promise<Utente> {
 export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
   const { url, pubblica } = config();
   try {
-    const r = await fetch(`${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
-      headers: { apikey: pubblica, authorization: req.headers.get('authorization') ?? '' },
-      signal: AbortSignal.timeout(5_000),
-    });
+    const signal = AbortSignal.timeout(5_000), r = await intera(await fetch(`${url}/rest/v1/ricordi?select=id,tipo,testo&order=aggiornato_il.desc,id.desc&limit=500`, {
+      headers: { apikey: pubblica, authorization: req.headers.get('authorization') ?? '' }, signal,
+    }), signal);
     const v = r.ok ? await r.json() : null;
     return Array.isArray(v) ? v : null;
   } catch { return null; }
 }
 
-function comeServer(percorso: string, init: RequestInit = {}, altre: Record<string, string> = {}) {
-  const { url, segreta } = config();
-  return fetch(`${url}${percorso}`, {
+/** Risposte del database, buone o cattive: tornano solo con il corpo già letto o annullato. Così nessuna è ancora in viaggio quando il turno finisce. */
+async function comeServer(percorso: string, init: RequestInit = {}, altre: Record<string, string> = {}) {
+  const { url, segreta } = config(), signal = AbortSignal.timeout(8_000);
+  return intera(await fetch(`${url}${percorso}`, {
     ...init,
     headers: { apikey: segreta, authorization: `Bearer ${segreta}`, 'content-type': 'application/json', ...altre },
-    signal: AbortSignal.timeout(8_000),
-  });
+    signal,
+  }), signal);
 }
 
 async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise<T> {
@@ -119,7 +117,7 @@ const daOggetto = (campi: string[]) => (v: unknown) => {
   if (v.esito === 'ok') return Object.keys(v).every((k) => k === 'esito' || campi.includes(k)) ? 'ok' : null;
   return soltanto(v, 'esito') && USO.includes(v.esito) ? v.esito : null;
 };
-const INIZIO = ['classifica', 'consenso', 'abilita'], esitoChat = daOggetto(INIZIO), esitoChiave = daOggetto([...INIZIO, 'utente', 'chiave', 'web', 'ricordi']);
+const INIZIO = ['classifica', 'consenso', 'abilita'], esitoChat = daOggetto(INIZIO), esitoChiave = daOggetto([...INIZIO, 'utente', 'chiave', 'web', 'ricordi', 'prova']);
 const oggetto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 function accetta(esito: string): void {
   if (esito === 'ok') return;
@@ -189,12 +187,16 @@ export async function chiaveAperta(turno: Turno, impronta: string, massimo: numb
   const e = esitoChiave(v); if (e === null) throw incerto();
   if (e !== 'ok') { turno.concludi(); accetta(e); }
   // Senza sapere di chi è e con quale chiave, un annullamento già arrivato a questo server non la fermerebbe: non è un sì.
-  const chi = uuid(v.utente), chiave = uuid(v.chiave); if (!chi || !chiave) throw incerto();
+  // Non basta che siano scritti bene: la prova li lega a questo turno e alla chiave presentata. Una risposta scambiata, anche in parte, non è un sì.
+  const chi = uuid(v.utente), chiave = uuid(v.chiave);
+  if (!chi || !chiave || typeof v.web !== 'boolean' || v.prova !== (await provaDi([turno.id, impronta, chi, chiave, v.web, v.ricordi !== null]))) throw incerto();
   turno.utente = chi; turno.di = [chi, chiave];
   // L'annullamento è già arrivato a questo server: la domanda nuova non comincia, anche se il database ha detto sì prima di saperlo.
   if (turno.fermato) { await fineTurno(turno, -secondi); return null; }
   return { utente: chi, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
 }
+/** La stessa somma di `apri_chiave` nella 0011: chi cambia una cambia l'altra. */
+const provaDi = async (x: (string | boolean)[]) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x.join('|'))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const soltanto = (v: object, k: string) => Object.keys(v).length === 1 && Object.hasOwn(v, k);
 /** Null = nessuno libero. Altrimenti uno di quelli chiesti: qualunque altra cosa non è una prenotazione. */
 function unoDi(v: unknown, candidati: { id: string }[]): string | null { if (v === null || candidati.some((c) => c.id === v)) return v as string | null; throw incerto(); }
@@ -330,6 +332,20 @@ export async function eliminaUtente(id: string): Promise<void> {
   // Un rifiuto certo libera l'account. Con un errore o un silenzio potrebbe essere stato eliminato o esserlo fra poco: l'impedimento resta, e si può ripetere.
   if (r && [400, 401, 403, 422, 429].includes(r.status)) await rpc('rinuncia_eliminazione', { p_tentativo: tentativo }).catch(() => null);
   throw new ErroreApi(502, 'eliminazione', 'Non è stato possibile eliminare l’account. Riprova.');
+}
+
+/**
+ * A che cosa è legata l'approvazione di una proposta: repo (ID e proprietario), commit di partenza e ramo, scritti la prima volta e mai più cambiati.
+ * `messaggio` è quello salvato in cronologia. Senza `dati` legge soltanto; con `dati` lega, ma se era già legata vale ciò che c'era. Null = non ancora legata.
+ */
+export async function legaApprovazione(utente: string, messaggio: number, impronta: string, repo: string, dati: object | null): Promise<Record<string, unknown> | null> {
+  const v = await rpc<unknown>('approvazione_di', { p_utente: utente, p_messaggio: messaggio, p_impronta: impronta, p_repo: repo, p_dati: dati });
+  if (!oggetto(v)) throw incerto();
+  if (v.esito === 'assente' && soltanto(v, 'esito')) throw new ErroreApi(409, 'proposta', 'Questa proposta non è più nella tua cronologia: rifai la domanda.');
+  if (v.esito === 'diversa' && soltanto(v, 'esito')) throw new ErroreApi(409, 'proposta', 'Questa proposta non è quella che avevo controllato: rifai la domanda.');
+  if (v.esito === 'nuova' && soltanto(v, 'esito') && !dati) return null;
+  if (v.esito === 'legata' && oggetto(v.dati)) return v.dati;
+  throw incerto();
 }
 
 const erroreInviti = () => new ErroreApi(502, 'inviti', 'Elenco degli inviti non raggiungibile. Riprova.');

@@ -1,5 +1,6 @@
 // @vitest-environment node
 /** Rilievi API40C-1…3 e API40D-1…5, API40E-1…4 (terza, quarta e quinta revisione di ChatGPT). Il contatore conta ogni richiesta esterna della rotta, database compreso. */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mondo, orologi, osservaUscite } from './aiuti/mondo-api';
 import { PERMESSI } from '@/lib/consenso';
@@ -21,23 +22,35 @@ const BUONA = 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamen
 const conto = () => Response.json({ data: { is_free_tier: true } }), pagine = () => Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/pagina', content: 'Testo della pagina trovata sul web.' }] });
 const normale = (x: Uscita) => x.url.endsWith('/key') ? conto() : x.chi === 'tavily' ? pagine() : x.chi === 'archivio' ? stato(500) : dice(BUONA);
 const esterne = () => ordine.length;
+/**
+ * Ogni domanda al server ha il suo conto, il suo ordine e il suo mondo. Una fine può partire quando chi ha chiesto ha già letto l'errore e la prova è passata
+ * alla domanda dopo: va messa sul conto di chi l'ha aperta, riconosciuta dal turno. Prima finiva su quello della domanda nuova (seme 863291, decima revisione).
+ */
+type Domanda = { ordine: string[]; m: Mondo }; const inCorso = new AsyncLocalStorage<Domanda>(), diTurno = new Map<string, Domanda>(); let tutte: Domanda[] = [];
+/** Una domanda è fatta quando nessuna sua richiesta può più partire: tutte le sue fini sono arrivate. */
+const sua = (a: any): Domanda | undefined => { const d = inCorso.getStore() ?? diTurno.get(a?.p_turno); if (d && a?.p_turno && !diTurno.has(a.p_turno)) diTurno.set(a.p_turno, d); return a?.p_turno ? diTurno.get(a.p_turno) ?? d : d; };
 
 beforeEach(async () => {
   azzeraFerme(); vi.spyOn(console, 'info').mockImplementation(() => {}); azzeraFreno(); azzeraControlli(); chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); conWeb = true; permessi = [...PERMESSI]; ricordi = null; ordine = []; db = []; fuori = []; fa = normale; vi.restoreAllMocks(); orologi(() => m);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.99);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'm', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: 'o', SAMBANOVA_KEY: 'n', TAVILY_KEY: 't', DESTINATARI_RISERVATI: '', RILETTURA_RISERVATA: '', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'openrouter', 'gemini', 'sambanova', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
-  uscite = []; vi.unstubAllGlobals(); osservaUscite((testo) => uscite.push({ testo, fuori: m.confermata, dopo: m.chiesta }));
+  tutte = []; diTurno.clear(); uscite = []; vi.unstubAllGlobals(); osservaUscite((testo) => uscite.push({ testo, fuori: m.confermata, dopo: m.chiesta }));
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const a = typeof init.body === 'string' ? JSON.parse(init.body) : {};
     if (url.startsWith('http://db')) {
-      const nome = url.split('/').at(-1)!; ordine.push(nome); db.push({ nome, corpo: a });
+      const nome = url.split('/').at(-1)!, d = sua(a); if (d && d.m !== m) { d.ordine.push(nome); return d.m.rpc(nome, a); } (d?.ordine ?? ordine).push(nome); db.push({ nome, corpo: a });
       m.web = conWeb; m.ricordi = ricordi; m.permessi = permessi; return m.rpc(nome, a);
     }
-    ordine.push(chiE(url)); const x = { url, chi: chiE(url), corpo: a, dopo: m.chiesta, fuori: m.confermata }; fuori.push(x); return fa(x, init);
+    (inCorso.getStore()?.ordine ?? ordine).push(chiE(url)); const x = { url, chi: chiE(url), corpo: a, dopo: m.chiesta, fuori: m.confermata }; fuori.push(x); return fa(x, init);
   }); FETCH = globalThis.fetch;
 });
-const chiedi = (testo: string, stream = false) => CHIEDI(new Request('http://app/api/v1/chat/completions', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: testo }], stream }), headers: { authorization: `Bearer ${chiave}`, 'x-real-ip': '203.0.113.7' } }));
+const chiedi = (testo: string, stream = false) => { const d: Domanda = { ordine, m }; tutte.push(d); return inCorso.run(d, () => CHIEDI(new Request('http://app/api/v1/chat/completions', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: testo }], stream }), headers: { authorization: `Bearer ${chiave}`, 'x-real-ip': '203.0.113.7' } }))); };
 const ricerche = () => db.filter((x) => x.nome.startsWith('prenota_ricerca')).length + fuori.filter((x) => x.chi === 'tavily' || x.chi === 'archivio' || x.corpo.tools).length;
+it('una fine che parte quando è già cominciata la domanda dopo resta sul conto di chi l’ha aperta', async () => {
+  const primo = m; let no = 1; m.prima = (n) => (n === 'fine_turno' && no-- > 0 ? stato(500) : null); const uno = ordine, r = await chiedi(D); m.passa(11_000); const letta = r.text().catch(() => ''); await letta;
+  const fini = () => uno.filter((x) => x === 'fine_turno').length, gia = fini(); m = new Mondo(m.impronta); ordine = []; azzeraFreno(); await (await chiedi(D)).text(); await new Promise((si) => setTimeout(si, 20));
+  expect(gia).toBe(1); expect(fini()).toBe(2); expect(ordine.filter((x) => x === 'fine_turno')).toHaveLength(1); expect(ordine[0]).toBe('apri_chiave'); expect([...primo.db.turni.values()].every((t: any) => t.finito)).toBe(true); expect(Math.max(uno.length, ordine.length)).toBeLessThanOrEqual(10);
+});
 const annulla = () => m.annulla(), ora = () => m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi())?.secondi ?? 0;
 
 describe('API40C-1: una ricerca non parte mai per sbaglio', () => {
@@ -228,6 +241,8 @@ it('tremila storie a caso: ritardi, risposte perse, orologi che saltano, mezzano
     vi.unstubAllGlobals(); vi.stubGlobal('fetch', FETCH); osservaUscite((testo) => { esce('consegna'); uscite.push({ testo, fuori: m.confermata, dopo: m.chiesta }); });
     fa = (x) => { if (!x.url.endsWith('/key')) esce('invio'); guarda('fuori'); lento(); if (x.url.endsWith('/key')) return uno([conto, conto, () => stato(500), () => Response.json({ data: { is_free_tier: false } })])(); return uno([() => normale(x), () => normale(x), () => dice(MONCA), () => dice(''), () => dice('<<<WEB x'), () => stato(500), () => stato(429), () => stato(401), () => stato(402), () => stato(404), () => Response.json({ choices: [{ message: { content: BUONA } }], usage: { cost: 1 } }), () => { throw new Error('rete'); }])(); };
     const r = await chiedi(uno(DOMANDE), Boolean(dado(2))); if (!dado(4)) m.passa(dado(15_000)); if (!dado(5)) guarda('lettura'); if (dado(6)) await r.text().catch(() => ''); else await r.body?.cancel();
+    // Chi chiede ha già il suo errore, ma il server può star ripetendo la fine: si aspetta che non ci sia più nulla in corso, così il conto è completo.
+    await new Promise((si) => setImmediate(si));
     m.prima = () => null; m.dopo = () => null; if (tarda) { const e = m.db.chiama('apri_chiave', tarda).corpo; if (e?.utente && !uscitaPersa) nuovi.push('apertura arrivata tardi e accettata'); } const t: any = [...m.db.turni.values()][0], testo = uscite.length > 0;
     massimo = Math.max(massimo, esterne()); if (m.chiesta) revocate++; if (confermato.includes('confermata')) confermate++; if (testo) buone++; if (m.db.oggi() !== nasce) giorni++;
     // Ogni secondo associato a questa domanda: 30 se la risposta era pronta per chi l'ha chiesta, o se nessuna fine è mai arrivata al database. Nessun altro giorno cambia.
@@ -236,5 +251,7 @@ it('tremila storie a caso: ritardi, risposte perse, orologi che saltano, mezzano
     if (male.length) guai.push(`${i} ${male} stato ${r.status} ${ordine.join(' ')}`);
   }
   if (process.env.SEME) process.stderr.write(`\nseme ${process.env.SEME}: massimo ${massimo}, revocate ${revocate}, dopo il sì ${dopoIlSi}, confermate durante la domanda ${confermate}, consegnate ${buone}, salti d’orologio ${salti}, giorno cambiato ${giorni}, annullamenti in viaggio ${inViaggio}, aperture arrivate tardi ${ritardate}\n`);
+  // Rifatto alla fine, domanda per domanda: comprende anche ciò che fosse partito dopo.
+  expect(tutte).toHaveLength(3_000); expect(Math.max(...tutte.map((d) => d.ordine.length))).toBeLessThanOrEqual(10); expect(tutte.every((d) => d.ordine.filter((x) => x === 'apri_chiave').length === 1)).toBe(true);
   expect(guai.slice(0, 5), `${guai.length} su 3000, massimo ${massimo}`).toEqual([]); expect(revocate).toBeGreaterThan(300); expect(buone).toBeGreaterThan(300); expect(dopoIlSi).toBeGreaterThan(100); expect(confermate).toBeGreaterThan(100); expect(giorni).toBeGreaterThan(50); expect(ritardate).toBeGreaterThan(50); expect(inViaggio).toBeGreaterThan(200);
 }, 90_000);

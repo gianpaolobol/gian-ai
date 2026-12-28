@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { server, stato } from './finto.mjs';
 
 const pubbliche = { EXPO_PUBLIC_SUPABASE_URL: 'http://localhost:9999', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_prova' };
-const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf-prova', HF_SPAZIO_3D: 'prova/officina-3d', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', CLOUDFLARE_TOKEN: 'chiave-cloudflare-prova', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily", "cloudflare"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
+const segreti = { SUPABASE_SECRET_KEY: 'sb_secret_prova', GROQ_API_KEY: 'chiave-groq-prova',  OPENROUTER_APIKEY: "chiave-or-prova", GITHUB_TOKEN_REPO: 'chiave-github-prova', GITHUB_REPO_AMMESSI: '900000007,900000008,900000099', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf-prova', HF_SPAZIO_3D: 'prova/officina-3d', PROPRIETARIO_EMAIL: 'prova@esempio.it', TAVILY_KEY: 'chiave-tavily-prova', CLOUDFLARE_TOKEN: 'chiave-cloudflare-prova', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', FORNITORI_GRATUITI_VERIFICATI: ["groq", "openrouter", "tavily", "cloudflare"].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join(',') };
 const env = { ...process.env, ...pubbliche, ...segreti, EXPO_OFFLINE: '1', CI: '1' };
 if (!process.argv.includes('--senza-build')) execFileSync('npx', ['expo', 'export', '--platform', 'web'], { env, stdio: 'ignore' });
 
@@ -191,6 +191,18 @@ try {
   await p.getByRole('button', { name: 'Scollega GitHub da questa chat' }).click(); await p.getByRole('button', { name: 'Leggi da GitHub' }).waitFor();
   assert.equal(stato.conversazioni.length, quante + 1);
   passo('repo riconosciuta dal nome, letta e passata all’AI');
+  { // Decima revisione, J2 e J3: la risposta alla scrittura si perde, la chat si riapre, anche in un'altra scheda. Una pull request sola, sempre per quella repo.
+    const APPROVA = 'Approva e apri la pull request', proposta = async () => { await p.getByLabel('Messaggio').fill('Modifica STATO.md nella repo Penna Viva: la fase ora è pubblicata, di nuovo'); await p.getByRole('button', { name: 'Invia' }).click(); await p.getByRole('button', { name: APPROVA }).waitFor(); for (let i = 0; i < 40 && stato.messaggi.at(-1).ruolo !== 'assistant'; i++) await p.waitForTimeout(50); await p.waitForTimeout(500); };
+    const riapri = async (dove) => { await dove.goto(`${URL_APP}/chat`); await dove.getByRole('button', { name: 'Apri cronologia' }).click(); await dove.getByText(stato.conversazioni.at(-1).titolo).first().click(); await dove.getByRole('button', { name: APPROVA }).waitFor(); };
+    const primaErrori = errori.length; let perse = 0; await proposta(); await p.route('**/api/modifica', async (r) => { if (!r.request().postData().includes('continua')) return r.continue(); await r.fetch(); perse++; return r.abort('connectionreset'); });
+    await p.getByRole('button', { name: APPROVA }).click(); for (let i = 0; i < 100 && !perse; i++) await p.waitForTimeout(50); assert.equal(stato.pr.length, 2, 'la scrittura è arrivata, la risposta no'); await p.waitForTimeout(300); await p.unroute('**/api/modifica');
+    const altra = await p.context().newPage(); await riapri(p); await riapri(altra); await Promise.all([p, altra].map((x) => x.getByRole('button', { name: APPROVA }).click())); for (const x of [p, altra]) await x.getByText('pull request #13').waitFor(); await altra.close();
+    assert.equal(stato.pr.length, 2, 'una seconda pull request'); assert.equal(stato.rami.length, 2);
+    await proposta(); const scritte = stato.github.length; stato.idRepo = 900000099; await riapri(p); await p.getByRole('button', { name: APPROVA }).click(); await p.getByText('altra repo con lo stesso nome').waitFor(); assert.equal(stato.github.length, scritte); assert.equal(stato.pr.length, 2); stato.idRepo = 900000007; await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Leggi da GitHub' }).waitFor();
+    // Il rifiuto e la connessione persa sono voluti: solo quegli errori non contano.
+    errori.splice(primaErrori, errori.length, ...errori.slice(primaErrori).filter((e) => !/ERR_CONNECTION_RESET|409|Failed to fetch/.test(e)));
+    passo('risposta persa e chat riaperta in due schede: una pull request sola; un’altra repo con lo stesso nome non riceve nulla');
+  }
 
   const aiPrima = stato.richiesteAi.length; stato.github.length = 0;
   await p.getByLabel('Messaggio').fill('Ok, crea una nuova repo pubblica e chiamala Orto Felice.'); await p.getByRole('button', { name: 'Invia' }).click();

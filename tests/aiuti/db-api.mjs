@@ -3,13 +3,14 @@
  * Non è una prova del database vero: `tests/conformita.test.ts` esegue le stesse operazioni a caso qui e su PostgreSQL e confronta risposte e tabelle.
  * Ogni funzione è una transazione intera: qui non c'è concorrenza dentro una funzione. Quella si prova su PostgreSQL con più sessioni.
  */
+import { createHash } from 'node:crypto';
 const S = 1_000;
 export class DbApi {
   constructor(adesso = () => Date.now()) {
     this.ora = adesso; this.n = 0;
     this.persone = new Map(); /* id → { proprietario: true | false | null } ; null = senza invito */
     this.permessi = new Map(); this.ricordi = new Map();
-    this.chiavi = []; this.turni = new Map(); this.usoApi = new Map(); this.eliminazioni = new Map(); /* tentativo → persona */ this.rinunciati = new Set(); this.uso = new Map(); this.modelli = new Map();
+    this.chiavi = []; this.turni = new Map(); this.usoApi = new Map(); this.eliminazioni = new Map(); /* tentativo → persona */ this.rinunciati = new Set(); this.approvazioni = new Map(); /* messaggi salvati: id → persona; null = ci sono tutti */ this.messaggi = null; this.uso = new Map(); this.modelli = new Map();
     this.imp = { attivo: true, giornoMax: 300, minutoMax: 12, giorno: '', richieste: 0 }; this.piano = 7_200;
   }
   uuid() { return `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`; }
@@ -27,6 +28,11 @@ export class DbApi {
   stato_turni(a) { return this.stato(a.p_utente, a.p_chiave); }
   pause(p) { for (const [k, v] of Object.entries(p ?? {})) { const m = this.modello(k); m.pausa = Math.max(m.pausa, this.ora() + v * S); } }
 
+  approvazione_di(a) {
+    if (this.messaggi && this.messaggi.get(a.p_messaggio) !== a.p_utente) return { esito: 'assente' };
+    if (a.p_dati !== null && !this.approvazioni.has(a.p_messaggio)) this.approvazioni.set(a.p_messaggio, { utente: a.p_utente, impronta: a.p_impronta, repo: a.p_repo, dati: structuredClone(a.p_dati) });
+    const v = this.approvazioni.get(a.p_messaggio); return !v ? { esito: 'nuova' } : v.impronta !== a.p_impronta ? { esito: 'diversa' } : { esito: 'legata', dati: v.dati };
+  }
   crea_chiave(a) {
     if (!this.padrone(a.p_utente)) return 'riservato'; if (this.elimina(a.p_utente)) return 'eliminazione';
     for (const k of this.chiavi.filter((x) => x.utente === a.p_utente && x.annullata !== null && this.stato(x.utente, x.id) === 'confermata')) this.toglie(k);
@@ -60,7 +66,7 @@ export class DbApi {
     for (const [id, t] of this.turni) if (t.utente === k.utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
     if (this.turni.has(a.p_turno)) throw new Error('turno già aperto');
     this.turni.set(a.p_turno, { utente: k.utente, chiave: k.id, giorno: oggi, secondi: a.p_secondi, chiuso: false, finito: false, visto: this.ora() });
-    return { esito, classifica: [], consenso: this.permessi.get(k.utente) ?? {}, utente: k.utente, chiave: k.id, web: k.web, ricordi: k.ricordi ? this.ricordi.get(k.utente) ?? [] : null };
+    return { esito, prova: createHash('sha256').update([a.p_turno, a.p_impronta, k.utente, k.id, k.web, k.ricordi].join('|')).digest('hex'), classifica: [], consenso: this.permessi.get(k.utente) ?? {}, utente: k.utente, chiave: k.id, web: k.web, ricordi: k.ricordi ? this.ricordi.get(k.utente) ?? [] : null };
   }
   /** Con `p_turno`: la prenotazione dell'app, che apre anche il turno. */
   prenota_uso(a) {
@@ -130,11 +136,12 @@ export class DbApi {
   /** Come PostgREST: funzione sconosciuta o argomenti con nomi diversi = 404; errore della funzione = 400, senza cambiare nulla. */
   chiama(nome, a) {
     const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
-    const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati]);
-    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati] = prima; return { stato: 400, corpo: { message: e.message } }; }
+    const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni]);
+    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni] = prima; return { stato: 400, corpo: { message: e.message } }; }
   }
 }
 export const FIRME = {
+  approvazione_di: ['p_utente', 'p_messaggio', 'p_impronta', 'p_repo', 'p_dati'],
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
   prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
   prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],

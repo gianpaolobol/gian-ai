@@ -59,6 +59,22 @@ create table public.eliminazioni_account (
   dal timestamptz not null default clock_timestamp()
 );
 create index on public.eliminazioni_account (utente);
+-- A che cosa è legata l'approvazione di una proposta di modifica: repo (ID e proprietario), commit di partenza e ramo. Una riga per messaggio, scritta dal
+-- primo controllo riuscito e mai cambiata: dopo una risposta persa, riaprendo la chat o da un'altra scheda l'approvazione è ancora quella, per quella repo.
+create table public.approvazioni (
+  messaggio bigint primary key references public.messaggi on delete cascade,
+  utente uuid not null references auth.users on delete cascade,
+  impronta text not null,
+  repo text not null check (char_length(repo) between 3 and 200),
+  dati jsonb not null check (jsonb_typeof(dati) = 'object'),
+  creata_il timestamptz not null default now()
+);
+create index on public.approvazioni (utente);
+alter table public.approvazioni enable row level security;
+revoke all on public.approvazioni from anon, authenticated;
+-- L'app legge solo di quale repo era una sua proposta riaperta. Scrive solo il server.
+grant select (messaggio, utente, repo) on public.approvazioni to authenticated;
+create policy "le proprie" on public.approvazioni for select to authenticated using (utente = (select auth.uid()));
 alter table public.chiavi_api enable row level security;
 alter table public.uso_api enable row level security;
 alter table public.turni_api enable row level security;
@@ -153,6 +169,19 @@ begin
   end if;
 end $$;
 
+-- Senza `p_dati` legge. Con `p_dati` lega la prima volta; dopo vale sempre ciò che c'era, chiunque arrivi.
+create function public.approvazione_di(p_utente uuid, p_messaggio bigint, p_impronta text, p_repo text, p_dati jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v public.approvazioni%rowtype;
+begin
+  if not exists (select 1 from public.messaggi m where m.id = p_messaggio and m.utente = p_utente and m.ruolo = 'assistant') then return '{"esito": "assente"}'::jsonb; end if;
+  if p_dati is not null then insert into public.approvazioni (messaggio, utente, impronta, repo, dati) values (p_messaggio, p_utente, p_impronta, p_repo, p_dati) on conflict (messaggio) do nothing; end if;
+  select * into v from public.approvazioni where messaggio = p_messaggio;
+  if not found then return '{"esito": "nuova"}'::jsonb; end if;
+  if v.impronta <> p_impronta then return '{"esito": "diversa"}'::jsonb; end if;
+  return jsonb_build_object('esito', 'legata', 'dati', v.dati);
+end $$;
+
 create function public.crea_chiave(p_utente uuid, p_nome text, p_impronta text, p_coda text, p_ricordi boolean, p_web boolean) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -241,7 +270,8 @@ begin
   delete from public.turni_api where utente = chi and finito and visto_il < now() - interval '1 day';
   -- `now()` è lo stesso per tutta la transazione: è proprio il giorno usato da `prenota_uso`.
   insert into public.turni_api (id, utente, chiave, giorno, secondi) values (p_turno, chi, c.id, (now() at time zone 'Europe/Rome')::date, p_secondi);
-  return v || jsonb_build_object('utente', c.utente, 'chiave', c.id, 'web', c.web, 'ricordi', case when c.ricordi then
+  -- `prova` lega persona, chiave e permessi a questo turno e all'impronta presentata: il server la rifà e, se non torna, non è un sì (`provaDi` in contesto.ts).
+  return v || jsonb_build_object('prova', encode(sha256(convert_to(concat_ws('|', p_turno, p_impronta, c.utente, c.id, c.web::text, c.ricordi::text), 'UTF8')), 'hex'), 'utente', c.utente, 'chiave', c.id, 'web', c.web, 'ricordi', case when c.ricordi then
     (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'tipo', r.tipo, 'testo', r.testo) order by r.aggiornato_il desc, r.id desc), '[]'::jsonb) from public.ricordi r where r.utente = c.utente) end);
 end $$;
 
@@ -370,7 +400,7 @@ begin
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['riprendi_scultura(uuid, text, uuid)', 'segna_scultura(uuid, text, text, integer, uuid)', 'crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'apri_lavoro(uuid, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
+  foreach f in array array['approvazione_di(uuid, bigint, text, text, jsonb)', 'riprendi_scultura(uuid, text, uuid)', 'segna_scultura(uuid, text, text, integer, uuid)', 'crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'apri_lavoro(uuid, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

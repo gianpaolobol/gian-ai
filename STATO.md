@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-28 [Claude] PR 44, decima revisione di ChatGPT (J1–J4): risposta del database legata a turno e chiave, approvazione legata al messaggio salvato e a una repo sola, corpi di errore letti prima della fine, conto delle dieci richieste separato per domanda nelle prove. La `0011` è cambiata, mai eseguita su Supabase. Provato solo con servizi finti. Da rivedere da ChatGPT.
 - 2026-12-28 [Claude] PR 44: la seconda tappa di un modello 3D spedisce la foto una volta sola (rilievo di Dot). Cambia la `0011`, mai eseguita sul database vero. Provata solo con servizi simulati; attende la decima revisione.
 - 2026-12-28 [Claude] API per altri programmi, settima revisione di ChatGPT (API40G-1…3): l'annullamento si registra prima di ogni recupero, una risposta vuota o strana del database non vale come un no. Confine alla registrazione accettato da Gian. Attende l'ottava revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-28 [Claude] API per altri programmi, sesta revisione di ChatGPT (API40F-1…6): «annullata» solo a cose finite, account eliminato solo quando nessuna risposta può più uscire (chat, voce e immagini comprese), aperture tardive rifiutate, controllo OpenRouter ripetuto un passo prima dell'invio. Attende la settima revisione; 0011 non eseguita, nulla pubblicato.

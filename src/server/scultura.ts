@@ -107,7 +107,7 @@ export async function improntaLavoro(segreto: string, foto: string, o: Scelte): 
 const muto = () => new ErroreApi(502, 'motore', 'Il motore 3D non risponde. Riprova fra poco.');
 // Di un errore si legge subito anche il corpo: nessuno lo farebbe dopo, e resterebbe in viaggio.
 // `manual`: la chiave non segue mai un rinvio verso un altro indirizzo.
-const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { const r = await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal: AbortSignal.timeout(attesa) }); return r.ok ? r : await intera(r); } catch { throw muto(); } };
+const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { const signal = AbortSignal.timeout(attesa), r = await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal }); return r.ok ? r : await intera(r, signal); } catch { throw muto(); } };
 
 /** La foto va solo a casa di Gian: uno Space pubblico, di altri o con un indirizzo mancante, scritto male o diverso non è il nostro. */
 function casaNostra(s: any, n: string, conto: string): void {

@@ -124,7 +124,7 @@ export type Repo = { nome: string; privato: boolean; descrizione: string; aggior
 /** Valore che indica l'elenco di tutti i repository. */
 export const TUTTI = '*';
 export const elencaRepo = async (): Promise<Repo[]> => (await (await chiama('github', { method: 'GET' })).json()).repo;
-export type Lettura = { fonti: string; file: string[] };
+export type Lettura = { fonti: string; file: string[]; /** L'ID della repo letta. */ id?: number };
 export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> => {
   const parte = async <T>(corpo: object): Promise<T> => leggiSubito<T>(await chiama('github', { body: JSON.stringify({ repo, domanda, ...corpo }), signal }));
   if (repo === TUTTI) return parte({});
@@ -161,20 +161,21 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
 }
 
-const chiaveModifica = (repo: string, modifiche: Modifica[], approvazione: string) => JSON.stringify([repo, modifiche, approvazione]);
+const chiaveModifica = (repo: string, modifiche: Modifica[], approvazione: number) => JSON.stringify([repo, modifiche, approvazione]);
 const inviate = new Map<string, Promise<{ numero: number; url: string }>>();
 /**
- * Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. `approvazione` è la proposta che si vede: due invii della stessa
- * sono uno solo. Se non si sa com'è finita si rifà il controllo, che per la stessa approvazione dà lo stesso ramo e ritrova la pull request già aperta.
+ * Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. `approvazione` è il messaggio salvato che contiene la proposta:
+ * resta lo stesso dopo una risposta persa, riaprendo la chat e da un'altra scheda, e due invii sono uno solo. Se non si sa com'è finita si rifà il controllo,
+ * che per la stessa approvazione dà lo stesso ramo della stessa repo e ritrova la pull request già aperta. `letta` = l'ID della repo da cui è nata.
  */
-export function inviaModifica(repo: string, titolo: string, modifiche: Modifica[], approvazione = ''): Promise<{ numero: number; url: string }> {
+export function inviaModifica(repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
   const k = chiaveModifica(repo, modifiche, approvazione), c = inviate.get(k); if (c) return c;
-  const p = scriviModifica(k, repo, titolo, modifiche, approvazione).finally(() => { inviate.delete(k); controllate.delete(k); });
+  const p = scriviModifica(k, repo, titolo, modifiche, approvazione, letta).finally(() => { inviate.delete(k); controllate.delete(k); });
   inviate.set(k, p); return p;
 }
-async function scriviModifica(k: string, repo: string, titolo: string, modifiche: Modifica[], approvazione: string): Promise<{ numero: number; url: string }> {
+async function scriviModifica(k: string, repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
   for (let i = 0, rifatta = false; ; i++) {
-    const continua = await preparaModifica(repo, modifiche, approvazione);
+    const continua = await preparaModifica(repo, modifiche, approvazione, letta);
     try { return await leggiSubito(await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche, approvazione, continua }) })); }
     catch (e) {
       const { codice } = e as ErroreRete;
@@ -187,11 +188,11 @@ async function scriviModifica(k: string, repo: string, titolo: string, modifiche
 }
 const controllate = new Map<string, { continua: Promise<string>; quando: number }>();
 /** Il controllo di una modifica, che non scrive nulla. Parte quando la proposta compare: al tasto Approva resta solo da scrivere. */
-export function preparaModifica(repo: string, modifiche: Modifica[], approvazione = ''): Promise<string> {
+export function preparaModifica(repo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<string> {
   const k = chiaveModifica(repo, modifiche, approvazione), c = controllate.get(k);
   // Il server lo tiene valido dieci minuti.
   if (c && Date.now() - c.quando < 540_000) return c.continua;
-  const continua = chiama('modifica', { body: JSON.stringify({ repo, modifiche, approvazione }) }).then((r) => leggiSubito<{ continua: string }>(r)).then((v) => v.continua);
+  const continua = chiama('modifica', { body: JSON.stringify({ repo, modifiche, approvazione, letta }) }).then((r) => leggiSubito<{ continua: string }>(r)).then((v) => v.continua);
   controllate.set(k, { continua, quando: Date.now() }); continua.catch(() => controllate.delete(k));
   return continua;
 }

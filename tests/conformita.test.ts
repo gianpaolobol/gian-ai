@@ -4,6 +4,7 @@
  * su PostgreSQL: ogni risposta e, dopo OGNI operazione, tutte le tabelle devono essere uguali, senza tolleranze. Gira dentro `npm run test:sql`.
  * Il tempo si sposta in entrambi: nel finto con l'orologio, nel vero portando indietro date e istanti.
  */
+import { createHash } from 'node:crypto';
 import { afterAll, expect, it } from 'vitest';
 import { VERSIONE } from '@/lib/consenso';
 import { DbApi } from './aiuti/db-api.mjs';
@@ -62,7 +63,9 @@ it.skipIf(!PG)('quattrocentottanta storie a caso: stesse risposte e stesse tabel
       if ((op === 'apri_chiave' && finto.corpo?.utente || /^(prenota_uso|inizia_chat|apri_lavoro)$/.test(op) && (finto.corpo === 'ok' || finto.corpo?.esito === 'ok')) && a.p_turno && !turni.includes(a.p_turno)) turni.push(a.p_turno); if (op === 'prepara_eliminazione') tentativi.push(a.p_tentativo);
       if (/^(annulla|stato|prepara)/.test(op)) { const k = finto.stato === 200 ? finto.corpo : 'errore'; stati[k] = (stati[k] ?? 0) + 1; }
       const pulita = (v: any) => { const c = structuredClone(v); if (c.stato !== 200) c.corpo = null; if (op === 'elenca_chiavi') for (const k of c.corpo.chiavi) delete k.usata; if (c.corpo?.classifica) delete c.corpo.classifica; return c; };
-      expect(pulita(vero), `giro ${giro}\n${storia.join('\n')}`).toEqual(la(pulita(finto))); await uguali();
+      // La prova comprende l'identificativo della chiave, che di là è un altro: si rifà con quello vero, come fa il server.
+      const atteso = la(pulita(finto)); if (atteso.corpo?.prova) { const k = db.chiavi.find((y: any) => y.impronta === a.p_impronta); atteso.corpo.prova = createHash('sha256').update([a.p_turno, a.p_impronta, atteso.corpo.utente, atteso.corpo.chiave, k.web, k.ricordi].join('|')).digest('hex'); }
+      expect(pulita(vero), `giro ${giro}\n${storia.join('\n')}`).toEqual(atteso); await uguali();
     }
   }
   process.stderr.write(`\nconfronto con PostgreSQL: ${Object.values(visti).reduce((a, b) => a + b, 0)} operazioni. ${Object.entries(visti).map(([k, v]) => `${k} ${v}`).join(', ')}. Stati: ${Object.entries(stati).map(([k, v]) => `${k} ${v}`).join(', ')}\n`);

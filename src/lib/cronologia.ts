@@ -32,12 +32,18 @@ export async function eliminaConversazione(id: string): Promise<void> {
   errore((await supabase().from('conversazioni').delete().eq('id', id)).error);
 }
 
-export async function leggiMessaggi(conversazione: string): Promise<(Messaggio & { id: number })[]> {
+/** La repo di una proposta riaperta, solo se il server l'aveva già controllata e legata. Senza la migrazione 0011, o se non si legge, la proposta si vede ma non si approva. */
+async function conRepo<T extends Messaggio & { id: number }>(letti: T[]): Promise<(T & { repo?: string })[]> {
+  const con = letti.filter((m) => m.ruolo === 'assistant' && m.testo.includes('<<<MODIFICA')).map((m) => m.id); if (!con.length) return letti;
+  const { data } = await supabase().from('approvazioni').select('messaggio,repo').in('messaggio', con).then((r) => r, () => ({ data: null }));
+  const repo = new Map((data as { messaggio: number; repo: string }[] | null)?.map((x) => [x.messaggio, x.repo])); return letti.map((m) => (repo.has(m.id) ? { ...m, repo: repo.get(m.id) } : m));
+}
+export async function leggiMessaggi(conversazione: string): Promise<(Messaggio & { id: number; repo?: string })[]> {
   const chiedi = (colonne: string) => supabase().from('messaggi').select(colonne).eq('conversazione', conversazione).order('id');
   let { data, error } = await chiedi('id,ruolo,testo,modello,prova');
   if (error && senzaProva(error)) ({ data, error } = await chiedi('id,ruolo,testo,modello'));
   errore(error);
-  return data as unknown as (Messaggio & { id: number })[];
+  return conRepo(data as unknown as (Messaggio & { id: number })[]);
 }
 export async function salvaMessaggio(conversazione: string, m: Messaggio): Promise<number> {
   const salva = (prova: object) => supabase().from('messaggi').insert({ conversazione, ruolo: m.ruolo, testo: m.testo, ...(m.modello ? { modello: m.modello } : {}), ...prova }).select('id').single();

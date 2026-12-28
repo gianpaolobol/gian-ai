@@ -10,7 +10,7 @@ let contatore = 0;
 /** Il database delle chiavi, uno per ogni giro di prove. */
 function apiDi(stato, id) { if (!stato.api) { stato.api = new DbApi(); stato.api.persone.set(id, { proprietario: true }); stato.api.piano = 1e9; Object.assign(stato.api.imp, { giornoMax: 1e9, minutoMax: 1e9 }); } return stato.api; }
 
-export const stato = { consenso: { permessi: ['gemini'], versione: 2 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+export const stato = { consenso: { permessi: ['gemini'], versione: 2 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, rami: [], pr: [], idRepo: 900000007, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -65,7 +65,8 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
     // Le chiavi per altri programmi: lo stesso modello che `test:sql` confronta con PostgreSQL.
     const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
-    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione', 'apri_lavoro'].includes(nome)) {
+    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione', 'apri_lavoro', 'approvazione_di'].includes(nome)) {
+      if (nome === 'approvazione_di') api.messaggi = new Map(stato.messaggi.filter((m) => m.ruolo === 'assistant').map((m) => [m.id, utente.id]));
       if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
       if (nome === 'fine_turno' && a.p_delta && !api.turni.get(a.p_turno)?.finito) stato.uso += a.p_delta;
       if (nome === 'fine_turno') Object.assign(stato.pause, a.p_pause);
@@ -101,6 +102,7 @@ export const server = createServer(async (req, res) => {
     if (req.method === 'DELETE') { const id = Number(u.searchParams.get('id').slice(3)); stato.messaggi = stato.messaggi.filter((m) => m.id !== id); return dai(null, 204); }
     return dai(stato.messaggi.filter((m) => m.conversazione === u.searchParams.get('conversazione').slice(3)));
   }
+  if (p === '/rest/v1/approvazioni') { const con = u.searchParams.get('messaggio').slice(4, -1).split(',').map(Number); return dai([...apiDi(stato, utente.id).approvazioni].filter(([k]) => con.includes(k)).map(([messaggio, v]) => ({ messaggio, repo: v.repo }))); }
   if (p === '/rest/v1/ricordi') {
     const id = Number(u.searchParams.get('id')?.replace(/^\w+\./, ''));
     if (req.method === 'POST') { for (const r of [j()].flat()) stato.ricordi.unshift({ id: ++contatore, ...r }); return dai(null, 201); }
@@ -135,8 +137,13 @@ export const server = createServer(async (req, res) => {
     if (p.startsWith('/gradio_api/file=/tmp/officina-x/')) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64')); }
   }
   if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'gianpaolobol/penna-viva', owner: { login: 'gianpaolobol' }, private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'gianpaolobol/girello', owner: { login: 'gianpaolobol' }, private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
+  // Come GitHub: un ramo nasce una volta sola, e le pull request si ritrovano dal ramo.
+  if (p.endsWith('/git/refs') && req.method === 'POST' && stato.rami.includes(j().ref)) return dai({ message: 'Reference already exists' }, 422);
+  if (p.endsWith('/pulls') && req.method === 'GET' && u.searchParams.has('head')) return dai(stato.pr.filter((x) => `gianpaolobol:${x.head}` === u.searchParams.get('head')));
+  if (p.endsWith('/git/refs') && req.method === 'POST') stato.rami.push(j().ref);
+  if (p.startsWith('/repos/') && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
   if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
-  if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: 900000007, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
+  if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: stato.idRepo, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
   if (p === '/repos/gianpaolobol/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
   if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });

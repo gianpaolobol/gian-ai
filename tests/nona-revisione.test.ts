@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** API40I-1…8 (nona revisione di ChatGPT): database fedele, servizi finti, codice vero del server e dell'app. */
+/** API40I-1…8 e API40J-1…4 (nona e decima revisione di ChatGPT): database fedele, servizi finti, codice vero del server e dell'app. */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as app from '@/lib/api';
@@ -40,7 +40,7 @@ beforeEach(async () => {
     const c = conto.getStore(); if (c) c.n++;
     if (u.endsWith('/auth/v1/user')) return Response.json({ id: A, email: 'io@x.it', email_confirmed_at: 'x' });
     if (u.includes('/admin/users/')) { ordine.push('AUTH'); m.db.cascata(A); return Response.json({}); }
-    if (u.includes('/rest/v1/ricordi') || u.includes('/rest/v1/inviti')) return Response.json([]);
+    if (u.includes('/rest/v1/ricordi')) { ordine.push('ricordi'); return archivio?.() ?? Response.json([]); } if (u.includes('/rest/v1/inviti')) return archivio?.() ?? Response.json([]);
     if (u.startsWith('http://db')) {
       const n = u.split('/').at(-1)!, a = JSON.parse(String(i.body)); await tieni(n); ordine.push(n); if (n === 'fine_turno' || (n === 'chiudi_api' && !a.p_consegna)) resti.push(inVolo); m.permessi = [...PERMESSI];
       if (n === 'leggi_consenso') return Response.json({ permessi: [...PERMESSI], versione: VERSIONE });
@@ -55,6 +55,8 @@ beforeEach(async () => {
     try { const x = await su(dove, i); if (x) return chiudi(x); const r = servizi(via, p, metodo, i); return chiudi((await dopo(dove, i)) || r); } catch (e) { inVolo--; throw e; }
   });
 });
+/** Che cosa rispondono ricordi e inviti, se la prova lo decide. */
+let archivio: (() => Response) | null = null; beforeEach(() => { archivio = null; });
 let corpoLento: (dove: string) => Promise<void> | void = () => {}; beforeEach(() => { corpoLento = () => {}; });
 function servizi(via: URL, p: string, metodo: string, i: RequestInit): Response {
   if (via.hostname === 'api.github.com') {
@@ -79,7 +81,8 @@ function servizi(via: URL, p: string, metodo: string, i: RequestInit): Response 
   if (p.includes('/audio/')) return Response.json({ text: 'Buongiorno a tutti quanti', duration: 40, segments: [] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
   return Response.json({ choices: [{ message: { content: 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamento sincero e un saluto.' }, finish_reason: 'stop' }] });
 }
-const manda = async (via: string, corpo: object, metodo = 'POST') => (await rotta(via))[metodo](new Request('http://app/', { method: metodo, headers: { authorization: 'Bearer t' }, body: metodo === 'GET' ? undefined : JSON.stringify(corpo) })) as Response;
+/** Una modifica porta il messaggio salvato da cui nasce: qui uno per giro. */
+const manda = async (via: string, corpo: object, metodo = 'POST') => (await rotta(via))[metodo](new Request('http://app/', { method: metodo, headers: { authorization: 'Bearer t' }, body: metodo === 'GET' ? undefined : JSON.stringify(via === 'modifica' ? { approvazione: 100 + giro, ...corpo } : corpo) })) as Response;
 const programma = async () => (await rotta('v1/chat/completions')).POST(new Request('http://app/', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: D }] }), headers: { authorization: `Bearer ${chiave}`, 'x-real-ip': 'h' } })) as Promise<Response>;
 const chat = () => manda('chat', { messaggi: [{ ruolo: 'user', testo: D }], memoria: false, web: false, riservata: false });
 const elimina = async () => { const r = await manda('account', {}, 'DELETE'); return [r.status, (await r.json()).codice ?? 'ok']; };
@@ -126,20 +129,20 @@ describe('I3: l’eliminazione parte solo per chi l’ha chiesta, e solo se la v
 
 describe('I4: un’approvazione, una pull request, qualunque cosa succeda', () => {
   const una = () => { expect(pr).toHaveLength(1); expect(rami.size).toBe(1); expect(Math.max(...turniDaApp)).toBeLessThanOrEqual(10); };
-  it('l’app chiama due volte insieme', async () => { const c = MODIFICA(2); await app.preparaModifica(R, c); const v = await Promise.all([app.inviaModifica(R, 'Prova', c), app.inviaModifica(R, 'Prova', c)]); expect(v[0]).toEqual(v[1]); una(); expect(daApp.filter((x) => x.via === 'modifica'), 'un controllo e un invio solo').toHaveLength(2); });
+  it('l’app chiama due volte insieme', async () => { const c = MODIFICA(2); await app.preparaModifica(R, c, 100 + giro); const v = await Promise.all([app.inviaModifica(R, 'Prova', c, 100 + giro), app.inviaModifica(R, 'Prova', c, 100 + giro)]); expect(v[0]).toEqual(v[1]); una(); expect(daApp.filter((x) => x.via === 'modifica'), 'un controllo e un invio solo').toHaveLength(2); });
   it('due schede dell’app, senza nulla in comune, insieme e poi ancora', async () => {
-    const c = MODIFICA(2); vi.resetModules(); const altra = await import('@/lib/api'); const v = await Promise.all([app.inviaModifica(R, 'Prova', c), altra.inviaModifica(R, 'Prova', c)]); expect(v[0]).toEqual(v[1]); vi.resetModules(); expect(await (await import('@/lib/api')).inviaModifica(R, 'Prova', c)).toEqual(v[0]); una();
+    const c = MODIFICA(2); vi.resetModules(); const altra = await import('@/lib/api'); const v = await Promise.all([app.inviaModifica(R, 'Prova', c, 100 + giro), altra.inviaModifica(R, 'Prova', c, 100 + giro)]); expect(v[0]).toEqual(v[1]); vi.resetModules(); expect(await (await import('@/lib/api')).inviaModifica(R, 'Prova', c, 100 + giro)).toEqual(v[0]); una();
   }, 15_000);
   it('risposta persa, poi l’app ha dimenticato tutto o il controllo è scaduto', async () => {
-    for (const come of ['dimenticato', 'scaduto', 'ancora valido']) { giro++; pr = []; rami = new Set(); const c = MODIFICA(1); let n = 0; perdi = () => daApp.at(-1)!.via === 'modifica' && ++n === 2; await expect(app.inviaModifica(R, 'Prova', c)).rejects.toThrow(); perdi = () => false; expect(pr).toHaveLength(1);
-      if (come === 'scaduto') m.passa(700_000); let chi: typeof app = app; if (come === 'dimenticato') { vi.resetModules(); chi = await import('@/lib/api'); } expect((await chi.inviaModifica(R, 'Prova', c)).numero, come).toBe(5); una(); }
+    for (const come of ['dimenticato', 'scaduto', 'ancora valido']) { giro++; pr = []; rami = new Set(); const c = MODIFICA(1); let n = 0; perdi = () => daApp.at(-1)!.via === 'modifica' && ++n === 2; await expect(app.inviaModifica(R, 'Prova', c, 100 + giro)).rejects.toThrow(); perdi = () => false; expect(pr).toHaveLength(1);
+      if (come === 'scaduto') m.passa(700_000); let chi: typeof app = app; if (come === 'dimenticato') { vi.resetModules(); chi = await import('@/lib/api'); } expect((await chi.inviaModifica(R, 'Prova', c, 100 + giro)).numero, come).toBe(5); una(); }
   });
   it('GitHub apre la pull request e tace: dopo la scadenza la si ritrova, anche se il ramo è già stato unito e cancellato', async () => {
-    for (const cancellato of [false, true]) { giro++; pr = []; rami = new Set(); const c = MODIFICA(1); dopo = (d) => { if (d.startsWith('→POST') && d.endsWith('/pulls')) throw new TypeError('rete'); }; await expect(app.inviaModifica(R, 'Prova', c)).rejects.toThrow(); dopo = () => null; m.passa(700_000); if (cancellato) rami.clear(); expect((await app.inviaModifica(R, 'Prova', c)).numero).toBe(5); expect(pr).toHaveLength(1); }
+    for (const cancellato of [false, true]) { giro++; pr = []; rami = new Set(); const c = MODIFICA(1); dopo = (d) => { if (d.startsWith('→POST') && d.endsWith('/pulls')) throw new TypeError('rete'); }; await expect(app.inviaModifica(R, 'Prova', c, 100 + giro)).rejects.toThrow(); dopo = () => null; m.passa(700_000); if (cancellato) rami.clear(); expect((await app.inviaModifica(R, 'Prova', c, 100 + giro)).numero).toBe(5); expect(pr).toHaveLength(1); }
   });
-  it('due approvazioni diverse della stessa modifica sono due richieste', async () => { const c = MODIFICA(1); await (app as any).inviaModifica(R, 'Prova', c, 'uno'); await (app as any).inviaModifica(R, 'Prova', c, 'due'); expect(pr).toHaveLength(2); });
-  it('un 422 per un altro motivo non passa per «già partita»', async () => { su = (d) => { if (d.endsWith('/git/refs')) return Response.json({ message: 'Altro' }, { status: 422 }); }; await expect(app.inviaModifica(R, 'Prova', MODIFICA(1))).rejects.toThrow('non ha creato il ramo'); expect(pr).toEqual([]); expect(Math.max(...turniDaApp)).toBeLessThanOrEqual(10); });
-  it('ramo già creato, qualunque sia il testo del 422', async () => { const c = MODIFICA(1); await app.inviaModifica(R, 'Prova', c); su = (d) => { if (d.endsWith('/git/refs')) return Response.json({ message: 'altre parole' }, { status: 422 }); }; const t = (await (await manda('modifica', { repo: R, modifiche: c })).json()).continua; expect((await (await manda('modifica', { repo: R, titolo: 'Prova', modifiche: c, continua: t })).json()).numero).toBe(5); expect(pr).toHaveLength(1); });
+  it('due approvazioni diverse della stessa modifica sono due richieste', async () => { const c = MODIFICA(1); await app.inviaModifica(R, 'Prova', c, 1); await app.inviaModifica(R, 'Prova', c, 2); expect(pr).toHaveLength(2); });
+  it('un 422 per un altro motivo non passa per «già partita»', async () => { su = (d) => { if (d.endsWith('/git/refs')) return Response.json({ message: 'Altro' }, { status: 422 }); }; await expect(app.inviaModifica(R, 'Prova', MODIFICA(1), 100 + giro)).rejects.toThrow('non ha creato il ramo'); expect(pr).toEqual([]); expect(Math.max(...turniDaApp)).toBeLessThanOrEqual(10); });
+  it('ramo già creato, qualunque sia il testo del 422', async () => { const c = MODIFICA(1); await app.inviaModifica(R, 'Prova', c, 100 + giro); su = (d) => { if (d.endsWith('/git/refs')) return Response.json({ message: 'altre parole' }, { status: 422 }); }; const t = (await (await manda('modifica', { repo: R, modifiche: c })).json()).continua; expect((await (await manda('modifica', { repo: R, titolo: 'Prova', modifiche: c, continua: t })).json()).numero).toBe(5); expect(pr).toHaveLength(1); });
 });
 
 describe('I5 e I8: prima si sa che la repo è di Gian ed è ammessa, poi si chiede altro', () => {
@@ -182,4 +185,71 @@ describe('I7: senza turno non si comincia', () => {
     m.prima = (n) => n === passo ? manca(n) : null; const f = globalThis.fetch; let fatto = false; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { const r = await f(u, i); if (u.endsWith('/auth/v1/user') && !fatto) { fatto = true; expect(await elimina()).toEqual([200, 'ok']); } return r; });
     const r = await via(), t = await r.text(); expect(r.status, t).toBe(503); expect(invii()).toEqual([]); expect(ordine.filter((x) => x === passo)).toHaveLength(1);
   });
+});
+
+const barriera = () => { let libera!: () => void, qui!: () => void; const b = new Promise<void>((r) => { libera = r; }), arrivata = new Promise<void>((r) => { qui = r; }); return { libera, arrivata, passa: () => { qui(); return b; } }; };
+
+describe('J1: una risposta scambiata non è un sì, anche se gli UUID sono veri', () => {
+  const ALTRO: Record<string, unknown> = { utente: B, chiave: '22222222-2222-4222-8222-222222222222', web: false, ricordi: [], prova: 'a'.repeat(64) };
+  for (const [quando, passo, via] of [['la chiave si sta annullando', 'annulla_chiave', () => manda('chiavi', { id: K }, 'DELETE')], ['l’account si sta eliminando', 'prepara_eliminazione', () => manda('account', {}, 'DELETE')]] as const) for (const campo of Object.keys(ALTRO)) it(`${quando}, e nella risposta cambia solo «${campo}»`, async () => {
+    const x = barriera(); tieni = (n) => { if (n === passo) return x.passa(); }; const d = via(); await x.arrivata; m.dopo = (n, v) => n === 'apri_chiave' ? Response.json({ ...v, [campo]: ALTRO[campo] }) : null; ordine = [];
+    const r = await programma(), t = await r.text(); expect(r.status, t).toBe(503); expect(invii()).toEqual([]); expect(t).not.toContain('cortesi'); expect(ordine).toEqual(['apri_chiave', 'fine_turno']); expect(speso()).toBe(0); expect(stato()).toBe('confermata'); m.dopo = () => null; x.libera(); expect((await d).status).toBe(200);
+  });
+  it('la risposta intera di un’altra domanda, valida per la stessa chiave: non vale per questa', async () => {
+    let vecchia: any = null; m.dopo = (n, v) => { if (n !== 'apri_chiave') return null; if (!vecchia) { vecchia = v; return null; } return Response.json(vecchia); }; expect((await programma()).status).toBe(200); azzeraFreno(); ordine = []; const r = await programma(); await r.text(); expect(r.status).toBe(503); expect(invii()).toEqual([]);
+  });
+  it('risposta giusta: con l’annullamento in viaggio si ferma, senza passa', async () => {
+    const x = barriera(); tieni = (n) => { if (n === 'annulla_chiave') return x.passa(); }; expect((await (await programma()).text())).toContain('cortesi'); azzeraFreno(); const d = manda('chiavi', { id: K }, 'DELETE'); await x.arrivata; ordine = []; expect((await programma()).status).toBe(401); expect(invii()).toEqual([]); x.libera(); await d;
+  });
+});
+
+describe('J2 e J3: l’approvazione è il messaggio salvato, legata per sempre a una repo sola', () => {
+  const N = 41, C = () => MODIFICA(2), nuova = async () => { vi.resetModules(); return (await import('@/lib/api')) as typeof app; }, GET = `→GET /repos/${R}`;
+  /** La seconda risposta di `modifica` è quella della scrittura. */
+  const perdiScrittura = () => { let n = 0; perdi = () => daApp.at(-1)!.via === 'modifica' && ++n === 2; };
+  it('risposta persa, app riaperta: stesso messaggio, stessa pull request; un messaggio nuovo è una proposta nuova', async () => {
+    const c = C(); perdiScrittura(); await expect(app.inviaModifica(R, 'Prova', c, N)).rejects.toThrow(); perdi = () => false; expect((await (await nuova()).inviaModifica(R, 'Prova', c, N)).numero).toBe(5); expect(pr).toHaveLength(1); expect(rami.size).toBe(1); expect((await app.inviaModifica(R, 'Prova', c, N + 1)).numero).toBe(6); expect(Math.max(...turniDaApp)).toBeLessThanOrEqual(10);
+  });
+  for (const come of ['subito', 'dopo la scadenza', 'app riaperta']) for (const persa of ['dopo la scrittura', 'prima della scrittura']) it(`${come}: un’altra repo di Gian con lo stesso nome non riceve nulla (risposta persa ${persa})`, async () => {
+    const c = C(); if (persa === 'dopo la scrittura') perdiScrittura(); else su = (d) => { if (d.endsWith('/git/refs')) throw new TypeError('rete'); }; await expect(app.inviaModifica(R, 'Prova', c, N)).rejects.toThrow(); perdi = () => false; su = () => null; const prima = pr.length;
+    scheda = { ...scheda, id: 8 }; if (come === 'dopo la scadenza') m.passa(700_000); const chi = come === 'app riaperta' ? await nuova() : app; ordine = []; await expect(chi.inviaModifica(R, 'Prova', c, N)).rejects.toThrow('altra repo con lo stesso nome'); expect(invii()).toEqual([GET]); expect(pr).toHaveLength(prima);
+    // Tornata quella di prima, l'approvazione vale ancora, sullo stesso ramo.
+    scheda = { ...scheda, id: 7 }; ordine = []; expect((await chi.inviaModifica(R, 'Prova', c, N)).numero).toBe(5); expect(pr).toHaveLength(1); expect(rami.size).toBe(1);
+  });
+  it('cambia l’elenco delle repo ammesse: né quella di prima né quella nuova', async () => {
+    const c = C(); await app.preparaModifica(R, c, N); vi.stubEnv('GITHUB_REPO_AMMESSI', '8'); ordine = []; await expect((await nuova()).inviaModifica(R, 'Prova', c, N)).rejects.toThrow('non è fra quelle'); scheda = { ...scheda, id: 8 }; await expect((await nuova()).inviaModifica(R, 'Prova', c, N)).rejects.toThrow('altra repo'); expect(new Set(invii())).toEqual(new Set([GET])); expect(pr).toEqual([]);
+  });
+  it('la repo cambia fra la lettura che ha fatto nascere la proposta e il primo controllo', async () => { const { id } = await app.leggiGithub(R, 'come funziona?'); expect(id).toBe(7); scheda = { ...scheda, id: 8 }; ordine = []; await expect(app.inviaModifica(R, 'Prova', C(), N, id)).rejects.toThrow('altra repo'); expect(invii()).toEqual([GET]); });
+  it('il commit di partenza resta quello del primo controllo, anche per due schede insieme', async () => {
+    let n = 0; const partenze: string[] = []; su = (d, i) => { if (d.endsWith('/commits')) return Response.json([{ sha: `c${++n}` }]); if (d.endsWith('/git/refs')) partenze.push(JSON.parse(String(i.body)).sha); }; const c = C(), altra = await nuova();
+    await Promise.all([app.preparaModifica(R, c, N), altra.preparaModifica(R, c, N)]); expect(n).toBe(2); await Promise.all([app.inviaModifica(R, 'Prova', c, N), altra.inviaModifica(R, 'Prova', c, N)]); expect(pr).toHaveLength(1); expect(new Set(partenze).size).toBe(1); await (await nuova()).preparaModifica(R, c, N); expect(n).toBe(2);
+  }, 15_000);
+  it('messaggio cancellato, di un’altra persona o con altre modifiche; numero mancante o strano: GitHub non sa nulla', async () => {
+    m.db.messaggi = new Map([[N, A], [N + 1, B]]); await app.preparaModifica(R, C(), N); ordine = []; for (const id of [N + 1, N + 2]) await expect(app.inviaModifica(R, 'Prova', C(), id)).rejects.toThrow('non è più nella tua cronologia'); await expect(app.inviaModifica(R, 'Prova', MODIFICA(1), N)).rejects.toThrow('non è quella'); await expect(app.inviaModifica('gianpaolobol/altra', 'Prova', C(), N)).rejects.toThrow('non è quella');
+    for (const approvazione of [undefined, null, 0, -1, 1.5, '41', 'x', 2 ** 60]) expect((await manda('modifica', { repo: R, modifiche: C(), approvazione })).status, String(approvazione)).toBe(400); expect(invii()).toEqual([]);
+  });
+  it('il database non risponde, o risponde in modo strano: non si scrive', async () => {
+    for (const x of [{}, null, 'legata', { esito: 'legata' }, { esito: 'legata', dati: {} }, { esito: 'legata', dati: { id: 7 } }, { esito: 'nuova', dati: {} }, 500, 404]) { app.dimenticaRepo(); azzeraFreno(); m.dopo = (n) => n === 'approvazione_di' ? typeof x === 'number' ? Response.json({}, { status: x }) : Response.json(x) : null; await expect((await nuova()).inviaModifica(R, 'Prova', C(), N), JSON.stringify(x)).rejects.toThrow(); }
+    expect(scritture()).toEqual([]); expect(invii().every((x) => x === GET)).toBe(true); expect(stato()).toBe('confermata');
+  });
+});
+
+describe('J4: il corpo di ogni risposta del database, anche di errore, arriva prima della fine', () => {
+  const lenta = (cod: number, x: ReturnType<typeof barriera>, testo = '{"message":"no"}') => new Response(new ReadableStream({ async pull(c) { await x.passa(); c.enqueue(new TextEncoder().encode(testo)); c.close(); } }, { highWaterMark: 0 }), { status: cod }), chiusure = () => ordine.filter((x) => x === 'chiudi_api' || x === 'fine_turno');
+  const VIE: [string, string, () => Promise<Response>][] = [['programma', 'prenota_modello_chiave', programma], ['programma', 'apri_chiave', programma], ['chat', 'prenota_modello', chat], ['chat', 'inizia_chat', chat], ['controllo di una modifica', 'approvazione_di', () => manda('modifica', { repo: R, modifiche: MODIFICA(1) })], ['abilità', 'prossima_abilita', () => manda('abilita', {})]];
+  for (const [nome, passo, via] of VIE) for (const cod of [400, 503]) it(`${nome}: ${passo} risponde ${cod} e il corpo tarda`, async () => {
+    const x = barriera(); let una = true; m.prima = (n) => n === passo && una ? (una = false, lenta(cod, x)) : null; if (passo === 'prossima_abilita') { const f = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { if (u.endsWith(passo)) { ordine.push(passo); return lenta(cod, x); } return f(u, i); }); }
+    const r = via(); await x.arrivata; await aspetta(30); expect(chiusure()).toEqual([]); x.libera(); await (await r).text(); expect(chiusure().length).toBeGreaterThan(0); expect(ordine.length).toBeLessThanOrEqual(10); expect(stato()).toBe('confermata');
+  });
+  for (const cod of [200, 500]) it(`ricordi e inviti: risposta ${cod} con il corpo che tarda`, async () => {
+    for (const via of [() => manda('chat', { messaggi: [{ ruolo: 'user', testo: D }], memoria: true, web: false, riservata: false }), () => manda('inviti', {}, 'GET')]) { const x = barriera(); archivio = () => lenta(cod, x, '[]'); ordine = []; const r = via(); await x.arrivata; await aspetta(30); expect(chiusure()).toEqual([]); x.libera(); await (await r).text(); expect(chiusure()).toEqual(['fine_turno']); expect(stato()).toBe('confermata'); }
+  });
+  it('un corpo che non arriva mai si annulla davvero allo scadere, poi si chiude; uno troppo grande si annulla subito', async () => {
+    const vero = AbortSignal.timeout; vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => vero.call(AbortSignal, ms === 8_000 ? 60 : ms)); let annullato = 0;
+    m.prima = (n) => n === 'prenota_modello_chiave' ? new Response(new ReadableStream({ cancel() { expect(chiusure()).toEqual([]); annullato++; } }), { status: 503 }) : null; const r = await programma(); await r.text(); expect(r.status).toBe(503); expect(annullato).toBe(1); expect(chiusure()).toEqual(['chiudi_api']); expect(stato()).toBe('confermata');
+    const { intera } = await import('@/server/insieme'); let letti = 0; await expect(intera(new Response(new ReadableStream({ pull(c) { letti++; c.enqueue(new Uint8Array(1_000)); }, cancel() { annullato++; } })), null, 5_000)).rejects.toThrow('troppo grande'); expect(annullato).toBe(2); expect(letti).toBeLessThan(10);
+    // Nemmeno un annullamento che non risponde tiene fermo tutto.
+    const t = performance.now(); await expect(intera(new Response(new ReadableStream({ cancel: () => new Promise(() => {}) })), AbortSignal.abort(new Error('basta')))).rejects.toThrow('basta'); expect(performance.now() - t).toBeLessThan(3_000);
+  });
+  it('anche di un errore di un’AI o del conto di OpenRouter si legge tutto', async () => { corpoLento = () => aspetta(20) as Promise<void>; vi.stubEnv('OPENROUTER_APIKEY', 'o'); const scelta = () => manda('chat', { messaggi: [{ ruolo: 'user', testo: D }], memoria: false, web: false, riservata: false, modello: MODELLI.find((x) => x.fornitore === 'openrouter')!.id }); for (const via of [programma, scelta]) { azzeraControlli(); azzeraFreno(); m = new Mondo(m.impronta); ordine = []; resti = []; su = () => new Response('{"e":1}', { status: 500 }); await (await via()).text(); expect(invii().some((x) => x.endsWith('/key'))).toBe(true); expect(new Set(resti)).toEqual(new Set([0])); } });
 });

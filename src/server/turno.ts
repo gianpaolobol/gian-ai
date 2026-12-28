@@ -1,4 +1,5 @@
 import { runTask } from 'expo-server';
+import { intera } from './insieme';
 
 /**
  * Il permesso di spedire o consegnare per una domanda di un programma.
@@ -75,7 +76,8 @@ export class Turno {
   /** La sola strada verso l'esterno per una domanda di un programma. */
   readonly fetch: typeof fetch = async (dove, init = {}) => {
     const fine = AbortSignal.timeout(Math.max(1, Math.floor(this.prendi()))), ferma = this.inCorso = new AbortController(); this.richieste++;
-    return fetch(dove, { ...init, signal: AbortSignal.any([fine, ferma.signal, ...(init.signal ? [init.signal] : [])]) });
+    const signal = AbortSignal.any([fine, ferma.signal, ...(init.signal ? [init.signal] : [])]);
+    return intera(await fetch(dove, { ...init, signal }), signal);
   };
 }
 

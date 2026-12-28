@@ -229,6 +229,18 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
+# L'approvazione di una proposta: legata al primo controllo, mai spostata, leggibile solo da chi l'ha ricevuta.
+MA=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','assistant','proposta') returning id"); MU=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','domanda') returning id")
+lega() { srv "select approvazione_di('$1',$2,'$3','io/a',$4)"; }
+uguale "proposta mai controllata" "$(lega $A $MA f1 null)" '{"esito": "nuova"}'
+uguale "messaggio di un altro, dell'utente o inesistente: assente" "$(lega $B $MA f1 "'{}'")$(lega $A $MU f1 "'{}'")$(lega $A 999999 f1 "'{}'")" '{"esito": "assente"}{"esito": "assente"}{"esito": "assente"}'
+for x in $(seq 12); do lega $A $MA f1 "'{\"id\": $x}'" > "$D/lega$x" & done; wait
+uguale "dodici controlli insieme: un legame solo, uguale per tutti" "$(cat "$D"/lega* | sort -u | wc -l) $("${P[@]}" -c "select count(*) from approvazioni")" "1 1"
+uguale "un'altra repo non prende il suo posto" "$(lega $A $MA f1 "'{\"id\": 99}'")" "$(cat "$D/lega1")"
+uguale "altre modifiche o un altro nome non sono la stessa proposta" "$(lega $A $MA f2 "'{}'")" '{"esito": "diversa"}'
+uguale "A sa di quale repo era, B no" "$(utente $A 'select repo from approvazioni')|$(utente $B 'select repo from approvazioni')" "io/a|"
+rifiutato "l'app non legge a che cosa è legata" $A "select dati from approvazioni"; rifiutato "l'app non scrive approvazioni" $A "insert into approvazioni (messaggio,utente,impronta,repo,dati) values ($MA,'$A','x','io/a','{}')"; rifiutato "l'app non le cambia" $A "update approvazioni set repo='io/b'"; rifiutato "l'app non chiama la funzione" $A "select approvazione_di('$A',$MA,'f1','io/a',null)"
+utente $A "delete from messaggi where id in ($MA,$MU)" >/dev/null; uguale "cancellato il messaggio l'approvazione sparisce" "$("${P[@]}" -c 'select count(*) from approvazioni')|$(lega $A $MA f1 null)" '0|{"esito": "assente"}'
 # La seconda tappa di una ripresa si usa una volta sola, e solo dal tentativo di adesso.
 rip() { srv "select riprendi_scultura('$A','$K','$1')"; }; suo() { echo "${1#*:}"; }; scade() { "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second' where utente='$A'"; }
 segnaT() { srv "select segna_scultura('$A','$K','$1',30,'$2')" >/dev/null; }; statoS() { "${P[@]}" -c "select stato from sculture where utente='$A'"; }
@@ -386,7 +398,7 @@ uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (sele
 "${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
 "${P[@]}" -f server/supabase/ritorno/0011.sql
 uguale "il ritorno rimette identiche le funzioni della 0001 e della 0008, con gli stessi permessi" "$(impronte)" "$PRIMA"
-uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api','turni_api','turni_rinunciati','eliminazioni_account')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'chiav|_api$|turn[oi]|pause_in|restituisci|eliminazione' or proargnames @> array['p_turno']") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
+uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api','turni_api','turni_rinunciati','eliminazioni_account','approvazioni')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'approvazione|chiav|_api$|turn[oi]|pause_in|restituisci|eliminazione' or proargnames @> array['p_turno']") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql; uguale "e si può rifare, senza chiavi" "$(srv "select elenca_chiavi('$A')->'chiavi'")" "[]"; "${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -c "delete from ricordi where testo='resta il ricordo'"
 "${P[@]}" -f server/supabase/ritorno/0010.sql
 "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null; "${P[@]}" -f server/supabase/ritorno/0007-0009.sql 2>/dev/null

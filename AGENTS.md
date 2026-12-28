@@ -575,3 +575,13 @@ Da un rilievo di Dot sulla PR 44 (`58e12ff8` e `391abaac` su GIA-112). Prevale s
 - Regola generale: una tappa che porta a spedire o scrivere si consuma nel database, oppure in un punto che accetta una volta sola come il nome del ramo.
 - La seconda tappa fa 9 richieste su 10: non c'è posto per altro.
 - Nelle prove con più sessioni chi viene prima lo dice il database, con un controllo dentro la transazione: l'ora in cui la risposta torna in Node dipende dal carico.
+
+## [Claude] Rettifica: identità provata, approvazione legata al messaggio, corpi letti sempre — 2026-12-28
+
+Dalla decima revisione di ChatGPT sulla PR 40 (`eb77aa39`, API40J-1…4), presa in carico su richiesta di Gian. Prevale sulle sezioni precedenti.
+
+- **Identità.** Un UUID scritto bene non basta. `apri_chiave` risponde con `prova`, la somma di turno, impronta presentata, persona, chiave e permessi; `provaDi` in `contesto.ts` la rifà e, se non torna, non è un sì. Chi aggiunge un permesso alla risposta lo aggiunge alla somma, nella `0011`, in `contesto.ts` e in `db-api.mjs`. Protegge da risposte scambiate o guaste, non da un database che mente apposta.
+- **Approvazione.** È l'id del messaggio salvato in cronologia, mai qualcosa inventato dalla schermata. Un messaggio non salvato non si approva. Il primo controllo riuscito scrive in `approvazioni` repo (ID e proprietario), commit di partenza e ramo: non cambiano più, e ogni controllo dopo riparte da lì. Un altro ID con lo stesso nome riceve solo la richiesta della scheda.
+- **Proposte riaperte.** Si approvano solo se il server le aveva già legate; le altre si leggono e basta.
+- **Corpi.** Ogni risposta esterna si legge fino in fondo, anche quando è un errore, con `intera` e lo stesso segnale della richiesta: allo scadere o oltre 12 MB si annulla davvero. Ci passano `comeServer`, `autentica`, `leggiRicordi`, `github` e `turno.fetch`. Mai `fetch` senza leggere o annullare il corpo.
+- **Prove a caso.** In `esterna-limiti.test.ts` ogni domanda ha il suo conto, riconosciuto dal turno: una fine che parte tardi resta di chi l'ha aperta.
