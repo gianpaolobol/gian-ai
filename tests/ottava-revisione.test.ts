@@ -67,7 +67,7 @@ beforeEach(async () => {
       if (via.pathname.endsWith('/contents/abilita')) return Response.json([{ type: 'file', name: 'orto.json', sha: 'a'.repeat(40) }]);
       if (via.pathname.endsWith('/abilita/orto.json')) return new Response(JSON.stringify({ nome: 'Orto', repo: 'io/orto', ramo: 'main', per: 'proprietario', quando: ['orto'], istruzioni: 'Usa le schede.', minimo: 1, fonti: ['uno', 'due', 'tre', 'quattro'].map((x) => ({ file: `${x}.md` })) }));
       if (via.pathname.endsWith('/commits/main')) return new Response('c'.repeat(40));
-      if (via.pathname.includes('/commits') || via.pathname.endsWith('/pulls')) return Response.json([]);
+      if (via.pathname.endsWith('/commits')) return Response.json([{ sha: 'abc' }]); if (via.pathname.includes('/commits') || via.pathname.endsWith('/pulls')) return Response.json([]);
       if (/\/contents\/\w+\.md$/.test(via.pathname)) return new Response('# Salvia\nFiori viola');
       return Response.json({ sha: 'f1', encoding: 'base64', content: b64('uno\nperché\ntre\n') });
     }
@@ -154,7 +154,7 @@ describe('nessuna rotta spedisce, scrive o consegna dopo l’eliminazione', () =
   const leggi = (c: object) => GITHUB(req(c)), cambia = (c: object) => MODIFICA(req(c)), abilita = (c: object) => ABILITA(req(c)), DOMANDA = { repo: R, domanda: 'modifica il programma principale' }, FILE = { repo: R, domanda: 'come funziona il programma principale?' }, CAMBIO = { repo: R, titolo: 'Prova', modifiche };
   /** Ogni voce prepara ciò che serve (la prima tappa, il contrassegno, il biglietto) e rende la richiesta da provare. */
   const ROTTE: Record<string, () => Promise<() => Promise<Response>>> = {
-    'elenco repo': async () => () => REPO(new Request(U, { headers: h })), 'riassunto repo': async () => () => leggi({ repo: '*', domanda: 'x' }), 'lettura repo': async () => () => leggi(DOMANDA), 'lettura repo, file': async () => { const c = await prima(leggi, FILE); return () => leggi(c); },
+    'elenco repo': async () => () => REPO(new Request(U, { headers: h })), 'riassunto repo': async () => () => leggi({ repo: '*', domanda: 'x' }), 'lettura repo': async () => () => leggi(DOMANDA), 'lettura repo, storia': async () => () => leggi({ ...FILE, parte: 'storia' }), 'lettura repo, quattro file': async () => () => leggi(FILE),
     'modifica, controllo': async () => () => cambia(CAMBIO), 'modifica, scrittura': async () => { const c = await prima(cambia, CAMBIO); return () => cambia(c); }, 'nuova repo': async () => () => CANTIERE(req({ azione: 'crea', nome: 'nuova' })), pubblicazione: async () => () => CANTIERE(req({ azione: 'pubblica', repo: R })), 'stato pubblicazione': async () => () => CANTIERE(req({ azione: 'stato', segno: 'abcdef01' })),
     abilità: async () => () => abilita({}), 'abilità, file': async () => { const c = await prima(abilita, {}); return () => abilita(c); }, 'elenco abilità': async () => () => ELENCO(new Request(U, { headers: h })),
     giudizio: async () => { const giudizio = await contrassegna('s', { utente: 'u', ia: 'Llama', argomento: 'scrittura', domanda: D, risposta: BUONA, chiuso: true, presso: 'groq' }); return () => GIUDICA(req({ domanda: D, risposta: BUONA, giudizio })); },
@@ -182,10 +182,10 @@ describe('nessuna rotta spedisce, scrive o consegna dopo l’eliminazione', () =
       for (const strana of [() => spezzata('"o'), () => Response.json({ esito: 'ok' }), () => Response.json(null), () => new Response('')]) { ordine = []; uscite = []; m.dopo = (n) => n === 'apri_lavoro' ? strana() : null; expect((await via()).status).toBe(503); expect(ordine).toEqual(['apri_lavoro', 'fine_turno']); expect(uscite).toEqual([]); expect(m.db.stato('u', null)).toBe('confermata'); }
     });
   }
-  it('la prima tappa non vale per un’altra persona, un’altra richiesta, dopo due minuti o ritoccata', async () => {
+  it('la prima tappa non vale per un’altra persona, un’altra richiesta, dopo dieci minuti o ritoccata', async () => {
     const c: any = await prima(cambia, CAMBIO), no = async (x: object) => { ordine = []; const r = await cambia(x); expect(r.status).toBe(409); expect(ordine).toEqual([]); };
-    await no({ ...c, titolo: 'Altro' }); await no({ ...c, repo: 'gianpaolobol/b' }); await no({ ...c, modifiche: [{ ...modifiche[0], sostituisci: 'altro' }] }); await no({ ...c, continua: c.continua.slice(0, -6) + 'AAAA==' }); await no({ ...c, continua: 7 }); await no({ ...c, continua: await chiudiTappa('s', 'altro', 'u', {}) });
-    const dati = { base: '/repos/x/y', principale: 'main', partenza: 'abc' }, scopo = `modifica|${await improntaDi([R, 'Prova', modifiche])}`; await no({ ...c, continua: await chiudiTappa('s', scopo, 'altra', dati) }); expect(c.continua).not.toContain('gianpaolobol'); expect(atob(c.continua)).not.toContain('gianpaolobol'); m.passa(121_000); await no(c);
+    await no({ ...c, repo: 'gianpaolobol/b' }); await no({ ...c, modifiche: [{ ...modifiche[0], sostituisci: 'altro' }] }); await no({ ...c, continua: c.continua.slice(0, -6) + 'AAAA==' }); await no({ ...c, continua: 7 }); await no({ ...c, continua: await chiudiTappa('s', 'altro', 'u', {}) });
+    const dati = { base: '/repos/x/y', principale: 'main', partenza: 'abc' }, scopo = `modifica|${await improntaDi([R, modifiche])}`; await no({ ...c, continua: await chiudiTappa('s', scopo, 'altra', dati) }); expect(c.continua).not.toContain('gianpaolobol'); expect(atob(c.continua)).not.toContain('gianpaolobol'); m.passa(601_000); await no(c);
   });
   it('senza la migrazione 0011 queste rotte funzionano come prima', async () => { const via = await ROTTE['elenco repo'](); m.prima = (n) => /apri_lavoro|fine_turno/.test(n) ? Response.json({}, { status: 404 }) : null; const r = await via(); expect(r.status).toBe(200); await r.text(); expect(uscite).toHaveLength(1); });
 });

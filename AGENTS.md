@@ -540,3 +540,15 @@ Dall'ottava revisione di ChatGPT sulla PR 40 (`4492ddad`, API40H-1…6), consegn
 - **Due tappe.** Lettura di una repo, modifica e aggiornamento delle abilità non stanno più in dieci richieste: la prima risponde `continua`, chiuso con `src/server/tappa.ts` (due minuti, quella persona, quella richiesta), e l'app lo riporta. La prima tappa di una modifica non scrive nulla. Le regole di prima (repo ammesse, file riservati, ramo nuovo, Approva) non cambiano.
 - **Eliminare l'account.** I tentativi stanno in `src/lib/eliminazione.ts`. «Annulla», un'altra pagina, l'uscita e un account diverso fermano ogni tentativo nuovo. Una richiesta già partita non si richiama: si aspetta l'esito e lo si dice. Expo tiene viva una pagina coperta da un'altra: per fermare qualcosa serve `useFocusEffect`, non la pulizia di `useEffect`.
 - **Le chiavi** si annullano al primo tentativo di eliminazione e restano annullate anche se ci si ferma: l'app lo dice.
+
+## [Claude] Rettifica: due tappe senza attese, una sola pull request — 2026-12-28
+
+Richiesta di Gian: GitHub e abilità più veloci di prima delle due tappe. Più due osservazioni di Dot su GIA-112 (`e4631097`). Prevale sulla voce «Due tappe» della sezione precedente.
+
+- **Lettura di una repo.** Nessuna tappa: l'app chiede insieme i file (10 richieste) e la storia, cioè commit e PR (6). Senza la storia si risponde lo stesso.
+- **Scheda.** Con `GITHUB_REPO_AMMESSI=tutte` il nome sotto l'account del proprietario basta ad ammettere, quindi la scheda si chiede insieme ad albero e ricerca (`conScheda`) e se non va bene si butta tutto. I file si aprono solo dopo. Con gli ID o il marchio si aspetta. Vale perché **nessuna richiesta a GitHub segue un rinvio** (`redirect: 'manual'`): non toglierlo.
+- **Modifica.** Il controllo, che non scrive, parte quando la proposta compare (`preparaModifica`) e vale dieci minuti. Approva manda solo la scrittura. Prima di leggere o scrivere si rilegge la scheda: stesso ID, stesso proprietario, ancora ammessa.
+- **Una pull request per approvazione.** Il nome del ramo lo decide il controllo. GitHub crea un ramo una volta sola: chi arriva secondo riceve la pull request già aperta e non scrive. L'app tiene il controllo quando non sa com'è finita. Chi aggiunge un'altra scrittura con una tappa deve trovare un punto unico così.
+- **Abilità.** Fino a due file si finisce in una richiesta; il manifesto viaggia nella tappa. Dopo la prima, l'app ne chiede quattro insieme: il database dà a ognuna un'abilità diversa.
+- **Risposte.** `leggiSubito` legge la risposta appena è completa e non la interrompe mai: il server la chiude solo dopo aver detto al database che è uscita.
+- Chi tocca questi percorsi esegue `VELOCITA=1 npx vitest run tests/velocita.test.ts`: la prova fallisce se si torna più lenti della versione di partenza. I tempi di rete lì sono ipotesi, non misure.

@@ -13,7 +13,10 @@ export type Lettura = { fonti: string; file: string[] };
 const API = 'https://api.github.com';
 /** Insieme a 5.000 caratteri di conversazione resta sotto gli 8.000 token/minuto di Groq. */
 export const MAX_FONTI = 9_000;
-/** In due richieste dell'app. Prima: accesso, turno, scheda, albero, commit, PR, ricerca, fine = 8. Poi: accesso, turno, al massimo 4 file, fine = 7. */
+/**
+ * Due letture insieme, ognuna con le sue dieci richieste. File: accesso, turno, scheda, albero, ricerca, al massimo 4 file, fine = 10.
+ * Storia: accesso, turno, scheda, commit, PR, fine = 6.
+ */
 const MAX_FILE = 4;
 const NOME = /^[\w.-]{1,100}$/;
 
@@ -39,13 +42,28 @@ const ammessa = (x: { id: number; description?: string | null; owner?: { login?:
   || (x.owner?.login?.toLowerCase() === CENTRALE.split('/')[0].toLowerCase() && (tutte() || Boolean(x.description?.endsWith(MARCHIO))));
 export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && (tutte(env) || ammessi(env).size > 0);
 
+/**
+ * Con «tutte» il nome basta ad ammettere: è sotto l'account del proprietario, e senza seguire rinvii GitHub risponde solo se la repo sta ancora lì.
+ * Allora la scheda si chiede insieme al resto, senza aspettarla: se non va bene si butta tutto. Con gli ID o con il marchio si aspetta.
+ */
+const ammessaDalNome = (base: string) => tutte() && base.split('/')[2].toLowerCase() === CENTRALE.split('/')[0].toLowerCase();
+export async function conScheda<T>(repo: string, resto: (base: string) => Promise<T>): Promise<[Awaited<ReturnType<typeof schedaAmmessa>>, T]> {
+  const base = baseRepo(repo);
+  if (ammessaDalNome(base)) {
+    // Si aspettano entrambi anche con un errore: quando il turno finisce non deve restare nulla in viaggio.
+    const [s, r] = await Promise.allSettled([schedaAmmessa(repo), resto(base)]);
+    if (s.status === 'rejected') throw s.reason; if (r.status === 'rejected') throw r.reason;
+    return [s.value, r.value];
+  }
+  const s = await schedaAmmessa(repo); return [s, await resto(base)];
+}
 /** Da chiamare prima di leggere o scrivere qualunque contenuto. */
-export async function schedaAmmessa(repo: string): Promise<{ base: string; principale: string; privata: boolean }> {
+export async function schedaAmmessa(repo: string): Promise<{ id: number; base: string; principale: string; privata: boolean }> {
   const base = baseRepo(repo);
   const r = await github(base);
   const x = r.ok ? ((await r.json()) as { id: number; default_branch: string; private?: boolean; description?: string | null; owner?: { login?: string } }) : null;
   if (!x || !ammessa(x)) throw new ErroreApi(403, 'github', 'Questa repo non è fra quelle collegate a Gian AI.');
-  return { base, principale: x.default_branch, privata: x.private !== false };
+  return { id: x.id, base, principale: x.default_branch, privata: x.private !== false };
 }
 
 export async function github(percorso: string, o: { grezzo?: boolean; method?: 'GET' | 'POST' | 'PUT'; corpo?: object } = {}): Promise<Response> {
@@ -57,7 +75,8 @@ export async function github(percorso: string, o: { grezzo?: boolean; method?: '
       method: o.method ?? 'GET',
       body: o.corpo && JSON.stringify(o.corpo),
       headers: { ...(o.corpo ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${chiave}`, accept: o.grezzo ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' },
-      signal: AbortSignal.timeout(10_000),
+      // Una repo rinominata o passata ad altri risponde con un rinvio: non si segue, non è più quella ammessa.
+      redirect: 'manual', signal: AbortSignal.timeout(10_000),
     });
   } catch { throw new ErroreApi(502, 'github', 'GitHub non risponde. Riprova.'); }
   if (r.status === 401) throw new ErroreApi(502, 'github', 'La chiave di GitHub è scaduta o non valida: va rinnovata.');
@@ -131,38 +150,35 @@ export function finestra(testo: string, spazio: number, chiavi: string[]): { tes
   return { testo: testo.slice(inizio, fine > inizio ? fine : inizio + spazio), intero: false, inizio };
 }
 
-/** Ciò che si è scoperto della repo, prima di aprire i file scelti. */
-export type Esplorata = { base: string; testa: string; leggibili: number; scelti: string[] };
-export async function esploraRepo(repo: string, domanda: string): Promise<Lettura | Esplorata> {
-  const { base } = await schedaAmmessa(repo);
-  const modifica = chiedeModifica(domanda);
-  const termini = parole(domanda).slice(0, 3);
-  const [albero, commit, pr, ricerca] = await Promise.all([
-    github(`${base}/git/trees/HEAD?recursive=1`),
-    facoltativo(`${base}/commits?per_page=6`),
-    facoltativo(`${base}/pulls?state=open&per_page=10`),
+/** Lo spazio riservato agli ultimi commit e alle PR, che arrivano da un'altra richiesta. */
+const MAX_STORIA = 1_400;
+const riga = (t: unknown) => String(t ?? '').split('\n')[0].slice(0, 120);
+export async function leggiStoria(repo: string): Promise<{ fonti: string }> {
+  const [, [commit, pr]] = await conScheda(repo, (base) => Promise.all([facoltativo(`${base}/commits?per_page=6`), facoltativo(`${base}/pulls?state=open&per_page=10`)]));
+  return { fonti: senzaSegreti([
+    `Ultimi commit:\n${(commit ?? []).map((c: any) => `- ${String(c.commit?.author?.date ?? '').slice(0, 10)} ${riga(c.commit?.message)}`).join('\n') || '- non disponibili'}`,
+    `Pull request aperte:\n${pr ? pr.map((p: any) => `- #${p.number} ${riga(p.title)}`).join('\n') || '- nessuna' : '- non disponibili'}`,
+  ].join('\n\n')).slice(0, MAX_STORIA) };
+}
+
+export async function leggiFile(repo: string, domanda: string): Promise<Lettura> {
+  const modifica = chiedeModifica(domanda), termini = parole(domanda).slice(0, 3);
+  const [{ base }, [albero, ricerca]] = await conScheda(repo, (b) => Promise.all([
+    github(`${b}/git/trees/HEAD?recursive=1`),
     termini.length ? facoltativo(`/search/code?per_page=10&q=${encodeURIComponent(`${termini.join(' OR ')} repo:${repo}`)}`) : null,
-  ]);
+  ]));
   if (albero.status === 409) return { fonti: `Repository ${repo}: è vuoto.`, file: [] };
   if (!albero.ok) throw new ErroreApi(404, 'github', 'Non trovo questo repository, o la chiave non può leggerlo.');
   const a = (await albero.json()) as { tree: { path: string; type: string; size?: number }[] };
   const validi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path));
-  const percorsi = validi.map((x) => x.path);
+  const percorsi = validi.map((x) => x.path), leggibili = percorsi.length;
   const massimo = modifica ? 2 : MAX_FILE;
   const scelti = completa(scegliFile(percorsi, domanda, (ricerca?.items ?? []).map((x: any) => x.path), massimo), validi, massimo);
-
-  const riga = (t: unknown) => String(t ?? '').split('\n')[0].slice(0, 120);
   const testa = [
-    `Repository ${repo}, ramo principale. File leggibili: ${percorsi.length}.`,
-    `Ultimi commit:\n${(commit ?? []).map((c: any) => `- ${String(c.commit?.author?.date ?? '').slice(0, 10)} ${riga(c.commit?.message)}`).join('\n') || '- non disponibili'}`,
-    `Pull request aperte:\n${pr ? pr.map((p: any) => `- #${p.number} ${riga(p.title)}`).join('\n') || '- nessuna' : '- non disponibili'}`,
+    `Repository ${repo}, ramo principale. File leggibili: ${leggibili}.`,
     `Elenco parziale dei file:\n${percorsi.slice().sort((x, y) => x.split('/').length - y.split('/').length).join('\n').slice(0, modifica ? 700 : 1_500)}`,
-  ].join('\n\n').slice(0, modifica ? 1_800 : 3_800);
+  ].join('\n\n');
 
-  return { base, testa, leggibili: percorsi.length, scelti };
-}
-
-export async function leggiFile({ base, testa, leggibili, scelti }: Esplorata, domanda: string): Promise<Lettura> {
   const letti = (await Promise.all(scelti.map(async (p) => {
     try {
       const r = await github(`${base}/contents/${p.split('/').map(encodeURIComponent).join('/')}`, { grezzo: true });
@@ -172,7 +188,8 @@ export async function leggiFile({ base, testa, leggibili, scelti }: Esplorata, d
 
   const chiusi = leggibili - letti.length;
   const avviso = `File aperti: ${letti.map((f) => f.p).join(', ') || 'nessuno'}. ${chiusi ? `Altri ${chiusi} file NON sono stati aperti: di quelli conosci solo il nome.` : 'Sono tutti i file leggibili.'}`;
-  let resto = MAX_FONTI - testa.length - avviso.length - 100;
+  const spazio = MAX_FONTI - MAX_STORIA - 2;
+  let resto = spazio - testa.length - avviso.length - 100;
   const pezzi: string[] = [];
   letti.forEach((f, i) => {
     const parte = Math.floor(resto / (letti.length - i)) - f.p.length - 60;
@@ -182,7 +199,7 @@ export async function leggiFile({ base, testa, leggibili, scelti }: Esplorata, d
     const t = `--- File ${f.p}${v.intero ? '' : v.inizio ? ' (solo una parte, dal mezzo)' : ' (solo l’inizio)'}\n${v.testo}`;
     pezzi.push(t); resto -= t.length + 2;
   });
-  return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, MAX_FONTI), file: letti.map((f) => f.p) };
+  return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, spazio), file: letti.map((f) => f.p) };
 }
 
 export async function riassumiRepo(): Promise<Lettura> {

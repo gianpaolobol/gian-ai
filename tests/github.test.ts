@@ -35,8 +35,11 @@ beforeEach(() => {
   }));
 });
 let contate: number[] = [];
-/** Come l'app: esplora e poi apre i file. */
-const leggi = (corpo: object) => aTappe((c) => LEGGI(req(c)), corpo, () => richieste.length, (n) => contate.push(n));
+/** Come l'app: file e storia. Qui uno dopo l'altra, per contare le richieste di ognuna. */
+const leggi = async (corpo: object) => {
+  const una = (c: object) => aTappe((x) => LEGGI(req(x)), c, () => richieste.length, (n) => contate.push(n)), f = await una(corpo); if (!f.ok) return f;
+  const s = await una({ ...corpo, parte: 'storia' }), v = await f.json(); return Response.json({ ...v, fonti: `${v.fonti}\n\n${(await s.json()).fonti}` });
+};
 const req = (body?: object) => new Request('http://app/api/x', { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { authorization: 'Bearer t' } });
 
 it('solo il proprietario legge GitHub o usa le fonti', async () => {

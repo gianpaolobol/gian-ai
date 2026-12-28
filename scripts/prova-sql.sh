@@ -324,6 +324,10 @@ rc $T9 >/tmp/r1 & srv "select prenota_modello_chiave('$T9','$UNO','{\"fornitore:
 chiudi $T9 true >/tmp/r3
 uguale "annullata mentre aspettano: nessuna ricerca, nessuna AI, nessuna consegna, secondi restituiti" "$(cat /tmp/r1 /tmp/r2 /tmp/r3 | tr '\n' ' ')$(sec) $("${P[@]}" -c "select count(*) from uso_modelli where modello='fornitore:altra'")" '{"annullata": true} annullata f 40 1'
 ferma; an $(idk $W) >/dev/null
+# Le abilità si chiedono insieme: ognuno ne riceve una diversa, e alla fine non ne resta nessuna.
+EL='[{"id":"ab-uno","manifesto":"m"},{"id":"ab-due","manifesto":"m"},{"id":"ab-tre","manifesto":"m"},{"id":"ab-quattro","manifesto":"m"},{"id":"ab-cinque","manifesto":"m"}]'
+pa() { srv "select v->>'id' from prossima_abilita('$A','$EL',null) v"; }; { pa; for x in 1 2 3 4; do pa & done; wait; } | sort >/tmp/ab; while X=$(pa); [ -n "$X" ]; do echo "$X" >>/tmp/ab; done
+uguale "abilità chieste insieme: tutte e cinque, ognuna una volta" "$(grep -c . /tmp/ab) $(grep . /tmp/ab | sort -u | wc -l)" "5 5"; rm -f /tmp/ab; "${P[@]}" -c "delete from abilita"
 # API40H: GitHub, 3D, giudizi, abilità e inviti aprono un turno che non consuma uso. Chi elimina lo aspetta.
 LAV=00000000-0000-0000-0000-0000000000f1; PR=$(sec); uguale "un lavoro aperto non consuma uso e tiene in attesa l'eliminazione; finito, no" "$(srv "select apri_lavoro('$A','$LAV')") $(srv "select stato_turni('$A',null)") $(fine $LAV)$(srv "select stato_turni('$A',null)") $(( $(sec) - PR ))" "ok attesa confermata 0"
 uguale "lo stesso lavoro non si apre due volte; uno rinunciato mai" "$( (srv "select apri_lavoro('$A','$LAV')" 2>&1 || true) | grep -c 'duplicate key') $(srv "select apri_lavoro('$A','$NESSUN')") $(srv "select apri_lavoro('$NESSUN',gen_random_uuid())")" "1 rinunciato non_invitato"

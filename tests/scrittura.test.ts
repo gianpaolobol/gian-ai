@@ -21,6 +21,7 @@ beforeEach(() => {
     if (metodo !== 'GET') return Response.json({}, { status: 201 });
     if (url.endsWith('/repos/io/a')) return Response.json({ id: 7, default_branch: 'main' });
     if (url.endsWith('/repos/io/altra')) return Response.json({ id: 8, default_branch: 'main' });
+    if (url.includes('/commits?')) return Response.json([{ sha: 'abc' }]);
     if (url.includes('/git/ref/')) return Response.json({ object: { sha: 'abc' } });
     if (url.includes('/contents/nuovo.md')) return Response.json({}, { status: 404 });
     if (url.includes('/contents/')) return Response.json({ sha: 'f1', encoding: 'base64', content: b64('uno\nperché\ntre\ntre\n') });
@@ -37,7 +38,7 @@ const m = (file: string, cerca = 'perché', sostituisci = 'però') => ({ file, c
 it('apre una PR da un ramo nuovo, mai su main, entro 10 richieste', async () => {
   const r = await invia([m('a.txt'), m('b.txt')]);
   expect(await r.json()).toEqual({ numero: 5, url: 'https://github.com/io/a/pull/5' });
-  expect(contate).toEqual([7, 9]);
+  expect(contate).toEqual([7, 10]);
   const put = scritture().filter((c) => c.metodo === 'PUT');
   expect(put).toHaveLength(2);
   expect(put.every((c) => c.corpo.branch.startsWith('gian-ai/'))).toBe(true);

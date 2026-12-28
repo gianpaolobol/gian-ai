@@ -1,12 +1,12 @@
 import type { Modifica } from '@/lib/modifiche';
 import { ErroreApi } from './contesto';
-import { github, leggibile, schedaAmmessa } from './github';
+import { conScheda, github, leggibile, schedaAmmessa } from './github';
 
 /**
  * Applica una modifica approvata dal proprietario: sempre su un ramo nuovo e con una pull request.
  * Non scrive mai sul ramo principale, non unisce e non cancella.
  */
-/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, un file per volta, fine = 7. Scrittura: accesso, turno, due letture, ramo, due file, PR, fine = 9. */
+/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, un file per volta, fine = 7. Scrittura: accesso, turno, scheda, due letture, ramo, due file, PR, fine = 10. */
 const MAX_FILE = 2;
 const MAX_MODIFICHE = 10;
 const MAX_TESTO = 20_000;
@@ -66,9 +66,9 @@ function codifica(t: string): string {
 }
 
 /** Ciò che il controllo ha stabilito: la scrittura riparte esattamente da lì. */
-export type Controllata = { base: string; principale: string; partenza: string };
+export type Controllata = { /** Il nome può passare a un'altra repo, l'ID no. */ id: number; base: string; principale: string; partenza: string; /** Deciso qui: due invii della stessa approvazione vogliono lo stesso ramo, e GitHub ne crea uno solo. */ ramo: string };
 /** Legge i file com'erano nel commit di partenza e prepara i testi nuovi. Non scrive nulla. */
-async function prepara({ base, partenza }: Controllata, modifiche: Modifica[]): Promise<{ f: string; sha?: string; testo: string }[]> {
+async function prepara({ base, partenza }: Pick<Controllata, 'base' | 'partenza'>, modifiche: Modifica[]): Promise<{ f: string; sha?: string; testo: string }[]> {
   return Promise.all([...new Set(modifiche.map((m) => m.file))].map(async (f) => {
     const r = await github(`${base}/contents/${percorsoApi(f)}?ref=${partenza}`);
     if (!r.ok && r.status !== 404) throw no(`Non riesco a leggere ${f}.`, 502);
@@ -79,25 +79,40 @@ async function prepara({ base, partenza }: Controllata, modifiche: Modifica[]): 
 }
 /** Repo ammessa, ramo di partenza e ogni punto da cambiare trovato. Nulla viene scritto. */
 export async function controlla(repo: string, modifiche: Modifica[]): Promise<Controllata> {
-  const { base, principale } = await schedaAmmessa(repo);
-  const rif = await github(`${base}/git/ref/heads/${percorsoApi(principale)}`);
-  if (!rif.ok) throw no('Questa repo è vuota: serve prima un ramo principale.');
-  const c = { base, principale, partenza: ((await rif.json()) as { object: { sha: string } }).object.sha };
+  // L'ultimo commit del ramo principale, senza doverne prima conoscere il nome.
+  const [{ id, base, principale }, rif] = await conScheda(repo, (b) => github(`${b}/commits?per_page=1`));
+  const partenza = rif.ok ? ((await rif.json()) as { sha?: unknown }[])[0]?.sha : null;
+  if (typeof partenza !== 'string') throw no('Questa repo è vuota: serve prima un ramo principale.');
+  const c = { id, base, principale, partenza, ramo: `gian-ai/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${crypto.randomUUID().slice(0, 8)}` };
   await prepara(c, modifiche);
   return c;
 }
 
-export async function apriPullRequest(c: Controllata, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
-  const { base, principale, partenza } = c, file = [...new Set(modifiche.map((m) => m.file))];
+export async function apriPullRequest(repo: string, c: Controllata, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
+  const { base, principale, partenza, ramo } = c, file = [...new Set(modifiche.map((m) => m.file))];
   const permesso = (r: Response) => { if (r.status === 403 || r.status === 404) throw no('La chiave di GitHub non ha il permesso di scrivere in questa repo.', 403); };
-  // Tutto viene controllato prima di scrivere qualsiasi cosa.
-  const nuovi = await prepara(c, modifiche);
+  // Il controllo può avere dieci minuti: la repo dev'essere ancora ammessa ed essere proprio quella, prima di leggere o scrivere altro.
+  const ora = await schedaAmmessa(repo);
+  if (ora.id !== c.id || ora.base !== base) throw no('Questa repo è cambiata dopo il controllo. Nulla è stato modificato.', 409);
 
-  const ramo = `gian-ai/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${crypto.randomUUID().slice(0, 4)}`;
-  const creato = await github(`${base}/git/refs`, { method: 'POST', corpo: { ref: `refs/heads/${ramo}`, sha: partenza } });
-  permesso(creato);
+  // I testi si rileggono dallo stesso commit già controllato, che non può cambiare: intanto si crea il ramo.
+  const [ref, esito] = await Promise.all([
+    github(`${base}/git/refs`, { method: 'POST', corpo: { ref: `refs/heads/${ramo}`, sha: partenza } }).then((r) => ({ r }), (errore: unknown) => ({ errore })),
+    prepara(c, modifiche).then((nuovi) => ({ nuovi }), (errore: unknown) => ({ errore })),
+  ]);
+  // Senza risposta non si sa se il ramo c'è: ripetendo con lo stesso controllo si scopre.
+  if ('errore' in ref) throw ref.errore;
+  const creato = ref.r; permesso(creato);
+  if (creato.status === 422 && /already exists/i.test(await creato.text().catch(() => ''))) {
+    // La stessa approvazione è già arrivata, qui o a un altro server: si riporta la sua pull request e non si scrive nulla.
+    const r = await github(`${base}/pulls?state=all&per_page=1&head=${encodeURIComponent(`${base.split('/')[2]}:${ramo}`)}`), p = r.ok ? ((await r.json()) as { number: number; html_url: string }[])[0] : null;
+    if (p) return { numero: p.number, url: p.html_url };
+    throw new ErroreApi(409, 'in_corso', `Questa approvazione è già partita ma la pull request non risulta ancora. Se non compare resta solo il ramo ${ramo}, che puoi cancellare.`);
+  }
   if (!creato.ok) throw no('GitHub non ha creato il ramo. Nulla è stato modificato.', 502);
-  const interrotto = () => no(`GitHub si è fermato a metà. Il ramo principale è intatto; resta il ramo ${ramo}, che puoi cancellare.`, 502);
+  const interrotto = () => new ErroreApi(502, 'interrotto', `GitHub si è fermato a metà. Il ramo principale è intatto; resta il ramo ${ramo}, che puoi cancellare.`);
+  if ('errore' in esito) throw interrotto();
+  const { nuovi } = esito;
   try {
     // Uno alla volta: ogni commit parte dal precedente.
     for (const n of nuovi) {
@@ -108,5 +123,5 @@ export async function apriPullRequest(c: Controllata, titolo: string, modifiche:
     if (!pr.ok) throw interrotto();
     const p = (await pr.json()) as { number: number; html_url: string };
     return { numero: p.number, url: p.html_url };
-  } catch (e) { throw e instanceof ErroreApi && e.codice === 'modifica' ? e : interrotto(); }
+  } catch { throw interrotto(); }
 }

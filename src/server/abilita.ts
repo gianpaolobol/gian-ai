@@ -90,7 +90,7 @@ export const abilitaAttiva = (env: Record<string, string | undefined> = process.
 export async function prendi(percorso: string, tipo: 'json' | 'raw' | 'sha'): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(`${API}/repos/${percorso}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN_ABILITA}`, accept: tipo === 'json' ? 'application/vnd.github+json' : `application/vnd.github.${tipo}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' }, signal: AbortSignal.timeout(10_000) });
+    r = await fetch(`${API}/repos/${percorso}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN_ABILITA}`, accept: tipo === 'json' ? 'application/vnd.github+json' : `application/vnd.github.${tipo}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' }, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
   } catch { throw male('GitHub non risponde'); }
   if (r.status === 401) throw male('la chiave delle abilità è scaduta o non valida');
   if (r.status === 403 || r.status === 429) throw male('GitHub rifiuta la lettura: permesso mancante o troppe richieste');
@@ -108,7 +108,9 @@ export async function elencoManifesti(): Promise<{ id: string; manifesto: string
 }
 export const prendiManifesto = async (id: string) => leggiManifesto(await (await prendi(`${REGISTRO}/contents/abilita/${id}.json`, 'raw')).text());
 export const ultimoCommit = async (m: Manifesto) => (await (await prendi(`${m.repo}/commits/${via(m.ramo)}`, 'sha')).text()).trim().slice(0, 40);
+export const fileDi = (m: Manifesto) => [...new Set(m.fonti.map((f) => f.file))];
 export const prendiVoci = async (m: Manifesto, commit: string): Promise<Voce[]> => {
-  const testi = await Promise.all(m.fonti.map(async (f) => (await prendi(`${m.repo}/contents/${via(f.file)}?ref=${commit}`, 'raw')).text()));
-  return m.fonti.flatMap((f, i) => voci(f, testi[i]));
+  // Lo stesso file può servire a più voci: si legge una volta.
+  const testi = new Map(await Promise.all(fileDi(m).map(async (f) => [f, await (await prendi(`${m.repo}/contents/${via(f)}?ref=${commit}`, 'raw')).text()] as const)));
+  return m.fonti.flatMap((f) => voci(f, testi.get(f.file)!));
 };

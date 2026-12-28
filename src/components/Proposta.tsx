@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { Modifica } from '@/lib/modifiche';
 import { colori } from '@/lib/tema';
@@ -7,10 +7,13 @@ import { Avviso, Bottone, Campo, Testo } from './Base';
 const righe = (t: string, segno: string) => (t ? t.split('\n').map((r) => `${segno} ${r}`).join('\n') : '');
 
 /** Mostra per intero ciò che cambierebbe. Senza `onApprova` è solo da leggere. */
-export function Proposta({ modifiche, repo, onApprova }: { modifiche: Modifica[]; repo?: string; onApprova?: (titolo: string) => Promise<void> }) {
+export function Proposta({ modifiche, repo, onApprova, onControlla }: { modifiche: Modifica[]; repo?: string; onApprova?: (titolo: string) => Promise<void>; /** Controlla in anticipo, senza scrivere. */ onControlla?: () => void }) {
   const [titolo, setTitolo] = useState(`Modifica a ${[...new Set(modifiche.map((m) => m.file.split('/').at(-1)))].join(' e ')}`);
   const [attesa, setAttesa] = useState(false);
   const [errore, setErrore] = useState('');
+  // Una volta sola, quando si può approvare: intanto la persona legge. Un errore si vedrà premendo il tasto.
+  const pronta = Boolean(onControlla), controlla = useRef(onControlla); controlla.current = onControlla;
+  useEffect(() => { if (pronta) controlla.current?.(); }, [pronta]);
   const approva = async () => {
     if (!onApprova || attesa) return;
     setAttesa(true); setErrore('');

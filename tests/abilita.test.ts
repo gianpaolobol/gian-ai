@@ -60,7 +60,7 @@ const req = (b?: object) => new Request('http://app/api/x', { method: b ? 'POST'
 
 describe('sincronia con le app', () => {
   it('l’app cambia: le voci nuove entrano, dal commit esatto', async () => {
-    expect(await giro()).toEqual({ restano: 1, id: 'orto', esito: 'aggiornata' }); /* con quattro file invece di uno */ expect(contate).toHaveLength(2); expect(Math.max(...contate) + 3).toBeLessThanOrEqual(10);
+    expect(await giro()).toEqual({ restano: 1, id: 'orto', esito: 'aggiornata' }); /* un file: basta una richiesta. Con due sono dieci, con quattro si divide: `ottava-revisione` */ expect(contate).toEqual([9]);
     expect(salvate()[0][1].p).toMatchObject({ id: 'orto', nome: 'Orto', per_tutti: false, quando: ['orto', 'botanic*'], firma: `${'a'.repeat(12)}:${'c'.repeat(40)}` }); expect(salvate()[0][1].p.voci).toHaveLength(2);
   });
   it('niente di nuovo: non si rilegge e non si riscrive', async () => { scelta.vista = `${'a'.repeat(12)}:${'c'.repeat(40)}`; expect((await giro()).esito).toBe('uguale'); expect(esterne).toBe(5); expect(salvate()).toHaveLength(0); });

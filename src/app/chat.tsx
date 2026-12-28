@@ -14,7 +14,7 @@ import { Onda } from '@/components/Onda';
 import { Proposta } from '@/components/Proposta';
 import { RicordiProposti } from '@/components/RicordiProposti';
 import { Sfera } from '@/components/Sfera';
-import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, ErroreRete, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
+import { SEGNO_GITHUB, SEGNO_MEMORIA, TUTTI, aggiornaAbilita, ErroreRete, chiedi, consultaGithub, creaRepo, etichetta, inviaModifica, nomeRepo, preparaModifica, pubblicaRepo, repoDisponibili, statoPubblicazione, type Messaggio, type Repo, leggiAccount } from '@/lib/api';
 import { allega, disponibile as allegatiDisponibili, perAI, scegliFile } from '@/lib/allegati';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { comandoCantiere, type Lavoro } from '@/lib/cantiere';
@@ -107,6 +107,8 @@ export default function Chat() {
   useEffect(() => () => interruttore.current?.abort(), []);
   // In disparte: ciò che è cambiato nelle altre app è già qui alla prima domanda.
   useEffect(() => { aggiornaAbilita(); }, []);
+  const conGithub = Boolean(account?.github);
+  useEffect(() => { if (conGithub) repoDisponibili().catch(() => {}); }, [conGithub]);
   // Al ritorno dalla voce l'elenco comprende la conversazione appena fatta.
   useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { zitto(); annulla(); }; }, [caricaElenco, annulla]));
 
@@ -574,7 +576,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
           {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}
         </View>
       ) : null}
-      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} /> : null}
+      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} onControlla={attiva && repo && !p.incompleta ? () => { preparaModifica(repo, p.modifiche).catch(() => {}); } : undefined} /> : null}
       {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? fare.esegui : undefined} /> : null}
       {attiva && v.testo === FOTO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Fai leggere la foto a un’AI" variante="linea" onPress={fare.mostraFoto} /></View> : null}
       {attiva && v.testo === CONSENSO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Va bene, continua" variante="linea" onPress={() => fare.consenti([...DATI])} /></View> : null}

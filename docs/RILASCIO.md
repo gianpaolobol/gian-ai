@@ -45,7 +45,7 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
 4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
 
-5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Ora sono due richieste ciascuna.
+5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Cronometrare: dovrebbero essere più rapide di prima. Premere Approva due volte da due schede: deve nascere una pull request sola.
 6. Una pagina aperta prima della pubblicazione usa ancora il codice vecchio: per GitHub, modifiche e abilità va ricaricata.
 
 ### Un turno rimasto aperto
