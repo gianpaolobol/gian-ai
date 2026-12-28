@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/v1/chat/completions+api';
 import { VERSIONE } from '@/lib/consenso';
-import { chiaveAperta, consegnaApp, eliminaUtente, fineTurno, iniziaChat } from '@/server/contesto';
+import { chiaveAperta, conTurno, consegnaApp, eliminaUtente, fineTurno, iniziaChat } from '@/server/contesto';
 import { Turno, azzeraFerme, ferma } from '@/server/turno';
 import { improntaChiave, nuovaChiave } from '@/server/esterna';
 import { MODELLI } from '@/server/modelli';
@@ -114,13 +114,13 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
 }, 180_000);
 
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {
-  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, inviate = 0, fermate = 0; attesaAi = () => caso(60);
+  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, inviate = 0, lavorate = 0, fermate = 0; attesaAi = () => caso(60);
   await Promise.all([...Array(12)].map(async (_, i) => {
     const u = await persona(), chiavi: Chiave[] = [await crea(u) as Chiave], mie: Domanda[] = []; let fine = Infinity, avviata = Infinity, vai = true;
     const nasci = async () => { while (vai) { const k = await crea(u, altre[i % 4]).catch(() => 'errore'); if (typeof k === 'object') { create++; chiavi.push(k); if (performance.now() > fine) guai.push('chiave nata dopo'); } else if (k === 'eliminazione') respinte++; await pausa(caso(25)); } };
     const usa = async () => { while (vai) { const { d, r } = await chiedi(chiavi[Math.floor(caso(chiavi.length))], Math.random() < 0.5); mie.push(d); await pausa(caso(80)); await r.text().catch(() => ''); } };
     // La chat dell'app, con le funzioni vere della rotta: apre il turno, risponde, consegna.
-    const chatta = async () => { while (vai) { const t = new Turno(); try { await iniziaChat(u, 30, 'cultura', [], null, t); await pausa(caso(60)); await (await consegnaApp(t, new Response(`persona ${u}`))).text(); inviate++; } catch { fermate++; } await pausa(caso(80)); } };
+    const chatta = async () => { while (vai) { const t = new Turno(); try { if (Math.random() < 0.5) { await (await conTurno(u, async () => { await pausa(caso(60)); return new Response(`persona ${u}`); })).text(); lavorate++; } else { await iniziaChat(u, 30, 'cultura', [], null, t); await pausa(caso(60)); await (await consegnaApp(t, new Response(`persona ${u}`))).text(); } inviate++; } catch { fermate++; } await pausa(caso(80)); } };
     const lavori = [nasci(), usa(), usa(), chatta()]; await pausa(caso(400));
     for (let t = 0; t < 200; t++) { const e = await eliminaDi(u, async () => { avviata = performance.now(); await pausa(caso(200)); await altre[3].sql(`delete from auth.users where id='${u}'`); return Response.json({}); }); if (!e) { fine = performance.now(); eliminati++; break; } rimandati++; await pausa(15); }
     await pausa(300); vai = false; await Promise.all(lavori); if (fine === Infinity) guai.push('mai eliminato');
@@ -128,8 +128,8 @@ it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno d
     for (const d of mie) { if (d.invii.some((x) => x > avviata)) guai.push('invio mentre Auth eliminava'); if (d.uscite.some((x) => x > avviata)) guai.push('consegna mentre Auth eliminava'); }
   }));
   const resti = await occhio.sql(`select (select count(*) from eliminazioni_account e where not exists (select 1 from auth.users u where u.id=e.utente))`);
-  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create}, respinte ${respinte}, risposte di chat ${inviate}, chat rifiutate ${fermate}, guai ${guai.length}\n`);
-  expect(guai).toEqual([]); expect(eliminati).toBe(12); expect(respinte).toBeGreaterThan(5); expect(inviate).toBeGreaterThan(10); expect(resti).toBe('0');
+  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create}, respinte ${respinte}, risposte dell’app ${inviate} di cui senza uso ${lavorate}, rifiutate ${fermate}, guai ${guai.length}\n`);
+  expect(guai).toEqual([]); expect(eliminati).toBe(12); expect(respinte).toBeGreaterThan(5); expect(inviate).toBeGreaterThan(10); expect(lavorate).toBeGreaterThan(5); expect(resti).toBe('0');
 }, 120_000);
 const cancella = new Map<string, () => Promise<Response>>();
 /** Vero = rimandata o non riuscita. */

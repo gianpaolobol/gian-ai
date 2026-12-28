@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ beforeEach(() => {
   lento = 0; registro = {}; prenotazioni = 0; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { id: 'id-1', name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const h = new Headers(init.headers), via = url.replace('https://gian-p-officina-3d.hf.space/gradio_api', 'S').replace('https://huggingface.co/api', 'H');
     chiamate.push({ url: via, metodo: init.method ?? 'GET', corpo: init.body && JSON.parse(String(init.body)), chiave: h.get('authorization'), rinvio: init.redirect });
     const guasto = Object.entries(codici).find(([k]) => via.includes(k)); if (guasto) return new Response('', { status: guasto[1] });
@@ -43,7 +44,7 @@ beforeEach(() => {
     if (m) return m[2] ? new Response(evento(eventi[m[1]])) : Response.json({ event_id: 'ev-12345678' });
     if (via === `S/file=/tmp/officina-a1/${CODICE}.maglia`) return maglia();
     throw new Error(`rete vietata: ${url}`);
-  });
+  }));
 });
 /** Il conto finto, come lo riassume il server. */
 const CONTO = createHash('sha256').update('id-1|Gian_P').digest('base64url').slice(0, 22);
@@ -119,7 +120,7 @@ describe('seguire e ritirare', () => {
 });
 it('un file che non finisce mai si ferma a 25 MB, anche senza dichiarare quanto è grande', async () => {
   let dati = 0; maglia = () => new Response(new ReadableStream({ pull(c) { dati += 1e6; c.enqueue(new Uint8Array(1e6)); } }));
-  const r = await manda({ azione: 'ritira', codice: CODICE, biglietto: await B() }); await expect(r.arrayBuffer()).rejects.toThrow(); expect(dati).toBeLessThan(30e6);
+  /* prima arrivava un file a metà, ora un errore */ const r = await manda({ azione: 'ritira', codice: CODICE, biglietto: await B() }); expect(r.status).toBe(502); expect((await r.arrayBuffer()).byteLength).toBeLessThan(500); expect(dati).toBeLessThan(30e6);
 });
 describe('maglia scritta da Officina 3D', () => {
   it('si legge uguale e si esporta', () => {

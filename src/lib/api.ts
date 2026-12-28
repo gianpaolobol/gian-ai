@@ -79,12 +79,18 @@ export const leggiAccount = async (): Promise<Account> =>
 export const leggiPermessi = async (): Promise<string[]> => (await (await chiama('consenso', { method: 'GET' })).json()).permessi;
 export const cambiaPermessi = async (c: { concedi?: Permesso[]; togli?: Permesso[] }): Promise<string[]> => (await (await chiama('consenso', { body: JSON.stringify({ ...c, versione: VERSIONE }) })).json()).permessi;
 
+/** Ciò che non sta in dieci richieste del server si fa in due: la prima risponde `continua`, da riportare tale e quale. */
+async function aTappe<T>(percorso: string, corpo: object, signal?: AbortSignal): Promise<T> {
+  const manda = async (c: object) => (await chiama(percorso, { body: JSON.stringify(c), signal })).json(), r = await manda(corpo);
+  return typeof r?.continua === 'string' ? manda({ ...corpo, continua: r.continua }) : r;
+}
+
 export type AbilitaApp = { id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number };
 let giro: Promise<string> | null = null;
 /** Rilegge dalle altre app ciò che è cambiato, un'abilità per volta. Una volta sola per apertura, salvo richiesta. Non disturba mai chi scrive. */
 export const aggiornaAbilita = (forza?: string | true): Promise<string> => (giro = !forza && giro ? giro : (async () => {
   for (let i = 0; i < 40; i++) {
-    const r: { restano: number; errore?: string } = await (await chiama('abilita', { body: JSON.stringify(typeof forza === 'string' ? { forza } : {}) })).json();
+    const r: { restano: number; errore?: string } = await aTappe('abilita', typeof forza === 'string' ? { forza } : {});
     if (r.errore) return r.errore; if (!r.restano || typeof forza === 'string') break;
   }
   return '';
@@ -95,8 +101,7 @@ export type Repo = { nome: string; privato: boolean; descrizione: string; aggior
 export const TUTTI = '*';
 export const elencaRepo = async (): Promise<Repo[]> => (await (await chiama('github', { method: 'GET' })).json()).repo;
 export type Lettura = { fonti: string; file: string[] };
-export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> =>
-  (await chiama('github', { body: JSON.stringify({ repo, domanda }), signal })).json();
+export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> => aTappe('github', { repo, domanda }, signal);
 
 /** Se la domanda parla di repo o GitHub sceglie quale leggere: quella nominata, altrimenti l'elenco. */
 export function riconosciRepo(testo: string, repo: Repo[]): string | null {
@@ -126,8 +131,8 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
 }
 
 /** Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. */
-export const inviaModifica = async (repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> =>
-  (await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche }) })).json();
+export const inviaModifica = async (repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> => aTappe('modifica', { repo, titolo, modifiche });
+
 
 /** Solo dopo l'approvazione dell'utente. */
 export const creaRepo = async (nome: string, privata: boolean): Promise<{ nome: string; url: string }> => {

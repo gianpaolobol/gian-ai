@@ -341,7 +341,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
       if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
       esterne--;
-      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata) throw e; return null; });
+      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
       pause = {}; prima = false;
       if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';

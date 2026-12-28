@@ -67,9 +67,9 @@ async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise
   const r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify(argomenti) }).catch(() => null);
   // Se i contatori non rispondono ci si ferma: senza contatori non c'è garanzia sui costi.
   if (!r?.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
-  // Un corpo vuoto non è un `null` detto dal database: resta `undefined`, e chi aspetta una decisione lo tratta come un errore. Lo stesso se non si legge.
-  const t = await r.text().catch(() => null);
-  try { return (t === '' ? undefined : JSON.parse(t!)) as T; } catch { throw incerto(); }
+  // Un corpo vuoto non è un `null` detto dal database: resta `undefined`, e chi aspetta una decisione lo tratta come un errore.
+  // Un corpo interrotto o che non si legge è un errore subito: il passo può essere stato eseguito.
+  try { const t = await r.text(); return (t === '' ? undefined : JSON.parse(t)) as T; } catch { throw incerto(); }
 }
 /** Non si sa che cosa abbia fatto il database. Chi aveva un turno lo finisce comunque. */
 const incerto = () => new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
@@ -86,9 +86,9 @@ const RIFIUTI: Record<string, [number, string]> = {
 /**
  * Apre il turno insieme alla prenotazione. Chi elimina l'account aspetta che finisca, e il database sa in quale giorno restituire i secondi.
  * Senza la migrazione 0011 si prenota come prima, con una richiesta in più. Se la risposta si perde il turno può essere nato, o nascere fra poco:
- * si dice subito che è finito, e un'apertura in ritardo non apre più.
+ * si dice subito che è finito, e un'apertura in ritardo non apre più. `esito` conosce la forma di quella funzione e solo quella.
  */
-async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Record<string, unknown>, secondi: number): Promise<{ v: T | null; stato: number }> {
+async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Record<string, unknown>, secondi: number, esito: (v: unknown) => string | null): Promise<{ v: T | null; stato: number }> {
   // Nell'app le richieste non passano tutte dal turno: qui non si sa quante ne restano, quindi alla fine non si ripete.
   turno.richieste = 10; turno.utente = a.p_utente;
   let r: Response | null = null;
@@ -97,7 +97,7 @@ async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Rec
   try {
     r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify({ ...a, p_turno: turno.id }) });
     // Solo un sì o un rifiuto che conosciamo dicono se il turno è nato. Tutto il resto è come una risposta persa.
-    if (r.ok) { const v = await r.json(); if (esitoNoto(typeof v === 'string' ? v : v?.esito)) return { v: v as T, stato: 200 }; }
+    if (r.ok) { const v = await r.json(); if (esito(v) !== null) return { v: v as T, stato: 200 }; }
   } catch { r = null; }
   if (r?.status === 404) { turno.senza = true; return { v: null, stato: 404 }; }
   // Siamo all'inizio: al massimo quattro richieste fatte.
@@ -107,12 +107,15 @@ async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Rec
 }
 /** Restituisce le richieste esterne fatte. Un rifiuto non apre nessun turno. */
 export async function prenotaUso(utente: string, secondi: number, turno: Turno): Promise<number> {
-  const a = { p_utente: utente, p_secondi: secondi }; let { v, stato } = await apri<string>(turno, 'prenota_uso', a, secondi);
+  const a = { p_utente: utente, p_secondi: secondi }; let { v, stato } = await apri<string>(turno, 'prenota_uso', a, secondi, daStringa);
   if (stato === 404) v = await rpc<string>('prenota_uso', a);
   if (v !== 'ok') turno.concludi();
   accetta(v ?? '');
   return stato === 404 ? 2 : 1;
 }
+/** `prenota_uso` e `apri_lavoro` rispondono con una parola; `inizia_chat` con un oggetto. Una forma scambiata non è una risposta di quella funzione. */
+const daStringa = (v: unknown) => (esitoNoto(v) ? v : null), daOggetto = (v: unknown) => (oggetto(v) && esitoNoto(v.esito) ? v.esito : null);
+const oggetto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const esitoNoto = (e: unknown): e is string => typeof e === 'string' && (e === 'ok' || e === 'rinunciato' || Object.hasOwn(RIFIUTI, e));
 function accetta(esito: string): void {
   if (esito === 'ok') return;
@@ -127,7 +130,7 @@ function accetta(esito: string): void {
 export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null, turno: Turno): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[]; consenso: Consenso }> {
   type Inizio = { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[]; consenso?: unknown };
   const base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti };
-  let { v, stato } = await apri<Inizio>(turno, 'inizia_chat', { ...base, p_testo: testo }, secondi), richieste = 1;
+  let { v, stato } = await apri<Inizio>(turno, 'inizia_chat', { ...base, p_testo: testo }, secondi, daOggetto), richieste = 1;
   if (stato === 404) {
     const chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
     let r = await chiedi(testo ? { ...base, p_testo: testo } : base); richieste++;
@@ -139,6 +142,19 @@ export async function iniziaChat(utente: string, secondi: number, argomento: Arg
   if (v?.esito !== 'ok') turno.concludi();
   accetta(v?.esito ?? '');
   return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
+}
+/**
+ * Il turno di una rotta che non prenota l'uso ma spedisce, scrive o consegna: GitHub, modelli 3D, giudizi, abilità, inviti. Senza, un account eliminato
+ * nel frattempo non fermerebbe nulla. Costa due delle dieci richieste, apertura e fine. Prima dell'apertura non si fa altro che `autentica`.
+ */
+export async function conTurno(utente: string, lavoro: () => Promise<Response>): Promise<Response> {
+  const turno = new Turno();
+  try {
+    // Senza la 0011 il turno non c'è: la rotta funziona come prima e l'account non si può eliminare.
+    const { v } = await apri<string>(turno, 'apri_lavoro', { p_utente: utente }, 0, daStringa);
+    if (!turno.senza) accetta(v ?? '');
+  } catch (e) { turno.concludi(); throw e; }
+  try { return await consegnaApp(turno, await lavoro()); } catch (e) { await fineTurno(turno); throw e; }
 }
 /** La risposta di una rotta dell'app, consegnata dentro il suo turno: `delta` e `pause` partono con la fine, dopo che è uscita. */
 export async function consegnaApp(turno: Turno, r: Response, delta = 0, pause: Pause = {}): Promise<Response> {
@@ -175,21 +191,28 @@ export const salvaAbilita = (p: { id: string; nome: string; per_tutti: boolean; 
 export const trattieniAbilita = (id: string, nome: string, vista: string, motivo: string) => rpc<null>('trattieni_abilita', { p_id: id, p_nome: nome, p_vista: vista, p_motivo: motivo });
 export const elencaAbilita = () => rpc<{ id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number }[]>('elenca_abilita', {});
 /** Null = contrassegno già usato o giudice occupato. */
-export const prenotaGiudizio = (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
-  rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
+export const prenotaGiudizio = async (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
+  unoDi(await rpc<unknown>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati }), candidati);
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export async function chiaveAperta(turno: Turno, impronta: string, massimo: number, secondi: number, argomento: Argomento): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean; classifica: Classifica; consenso: Consenso } | 'limite' | null> {
   console.info(`[turno] ${turno.id}`);
-  const v = await turno.chiedi(() => rpc<{ utente?: string; chiave?: string; ricordi?: Ricordo[] | null; web?: boolean; limite?: boolean; esito?: string; classifica?: Classifica; consenso?: unknown } | null>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => x?.esito === 'ok');
-  // Tre risposte dicono che nessun turno è nato: null (chiave sconosciuta o annullata), il tetto, un rifiuto che conosciamo. Una che non si capisce no: chi chiama lo finisce.
-  if (v === null || v?.limite === true) { turno.concludi(); return v && 'limite'; }
-  if (!esitoNoto(v?.esito) || (v.esito === 'ok' && (typeof v.utente !== 'string' || !v.utente))) throw incerto();
-  if (v.esito !== 'ok' || !v.utente) { turno.concludi(); accetta(v.esito); return null; }
-  turno.utente = v.utente; turno.di = [v.utente, ...(v.chiave ? [v.chiave] : [])];
+  const v = await turno.chiedi(() => rpc<unknown>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => daOggetto(x) === 'ok');
+  // Tre risposte dicono che nessun turno è nato: null (chiave sconosciuta o annullata), il tetto da solo, un rifiuto che conosciamo. Una che non si capisce no: chi chiama lo finisce.
+  if (v === null) { turno.concludi(); return null; }
+  if (!oggetto(v)) throw incerto();
+  if (soltanto(v, 'limite') && v.limite === true) { turno.concludi(); return 'limite'; }
+  const e = daOggetto(v); if (e === null || 'limite' in v) throw incerto();
+  if (e !== 'ok') { turno.concludi(); accetta(e); }
+  // Senza sapere di chi è e con quale chiave, un annullamento già arrivato a questo server non la fermerebbe: non è un sì.
+  if (typeof v.utente !== 'string' || !v.utente || typeof v.chiave !== 'string' || !ID.test(v.chiave)) throw incerto();
+  turno.utente = v.utente; turno.di = [v.utente, v.chiave];
   // L'annullamento è già arrivato a questo server: la domanda nuova non comincia, anche se il database ha detto sì prima di saperlo.
   if (turno.fermato) { await fineTurno(turno, -secondi); return null; }
   return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
 }
+const ID = /^[0-9a-f-]{36}$/, soltanto = (v: object, k: string) => Object.keys(v).length === 1 && Object.hasOwn(v, k);
+/** Null = nessuno libero. Altrimenti uno di quelli chiesti: qualunque altra cosa non è una prenotazione. */
+function unoDi(v: unknown, candidati: { id: string }[]): string | null { if (v === null || candidati.some((c) => c.id === v)) return v as string | null; throw incerto(); }
 const solo = (x: { id: string; fornitore: string; minuto: number; giorno: number }[]) => x.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno }));
 /**
  * I contatori visti da un programma. Prima di ogni AI e di ogni motore di ricerca si rilegge la chiave, nello stesso passo
@@ -199,18 +222,20 @@ export const quotePer = (turno: Turno, daScrivere: Pause): Quote => ({
   prenota: async (candidati, pause) => {
     const id = await turno.chiedi(() => rpc<string | null>('prenota_modello_chiave', { p_turno: turno.id, p_candidati: solo(candidati), p_pause: pause }), (x) => candidati.some((c) => c.id === x));
     if (id === 'annullata' || turno.fermato) throw new Revocata();
-    if (id !== null && !candidati.some((c) => c.id === id)) throw incerto();
-    return id;
+    return unoDi(id, candidati);
   },
   pausa: async (pause) => { Object.assign(daScrivere, pause); },
 });
 export const ricercaConChiave = (turno: Turno, utente: string): Ricerca => ({
-  ...ricercaPer(utente, false),
+  ...ricercaPer(utente, false), severa: true,
   prenota: async (motori, pause, _, prima) => {
-    const r = await turno.chiedi(() => rpc<EsitoPrenotazione & { annullata?: boolean }>('prenota_ricerca_chiave', { p_turno: turno.id, p_prima: prima, p_candidati: solo(motori), p_pause: pause }), (x) => typeof x?.id === 'string' && !x.annullata);
-    if (r?.annullata || turno.fermato) throw new Revocata();
-    if (!r || typeof r !== 'object') throw incerto();
-    return r;
+    const motore = (x: unknown): x is { id: string } => oggetto(x) && soltanto(x, 'id') && motori.some((m) => m.id === x.id);
+    const r = await turno.chiedi(() => rpc<unknown>('prenota_ricerca_chiave', { p_turno: turno.id, p_prima: prima, p_candidati: solo(motori), p_pause: pause }), motore);
+    if (turno.fermato) throw new Revocata();
+    // Quattro risposte e nessun'altra. Una ricerca conservata qui non è prevista: per un programma non si riusa nulla.
+    if (motore(r)) return r;
+    if (oggetto(r)) { if (soltanto(r, 'annullata') && r.annullata === true) throw new Revocata(); if (soltanto(r, 'limite') && r.limite === true) return { limite: true }; if (!Object.keys(r).length) return {}; }
+    throw incerto();
   },
 });
 /**
@@ -249,8 +274,13 @@ export async function ripetiFini(utente: string): Promise<boolean> {
   for (const [id, x] of [...nonDetti].filter(([, x]) => !x.utente || x.utente === utente).slice(-2)) await di(id, x.delta, x.pause).then(() => { dette = true; }, () => null);
   return dette;
 }
-export const chiaveEsiste = (impronta: string) => rpc<boolean>('chiave_esiste', { p_impronta: impronta });
-export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean, web: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi, p_web: web });
+/** Solo un vero e un falso rispondono: il resto non dice nulla della chiave. */
+export async function chiaveEsiste(impronta: string): Promise<boolean> { const v = await rpc<unknown>('chiave_esiste', { p_impronta: impronta }); if (typeof v !== 'boolean') throw incerto(); return v; }
+export async function creaChiave(utente: string, nome: string, impronta: string, coda: string, ricordi: boolean, web: boolean): Promise<'ok' | 'riservato' | 'eliminazione' | 'troppe'> {
+  const v = await rpc<unknown>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi, p_web: web });
+  if (v !== 'ok' && v !== 'riservato' && v !== 'eliminazione' && v !== 'troppe') throw incerto();
+  return v;
+}
 export async function elencaChiavi(utente: string): Promise<{ chiavi: object[]; oggi: number }> {
   const v = await rpc<{ chiavi: object[]; oggi: number } | null>('elenca_chiavi', { p_utente: utente });
   // Un elenco che non si legge non è un elenco vuoto: sembrerebbe che le chiavi non ci siano più.
@@ -275,9 +305,7 @@ export const leggiClassifica = () => rpc<(Classifica[number] & { volte: number }
 export const segretoServer = () => config().segreta;
 
 export const quote: Quote = {
-  prenota: (candidati, pause) => rpc<string | null>('prenota_modello', {
-    p_candidati: candidati.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
-  }),
+  prenota: async (candidati, pause) => unoDi(await rpc<unknown>('prenota_modello', { p_candidati: solo(candidati), p_pause: pause }), candidati),
   pausa: async (pause) => { await rpc('metti_in_pausa', { p_pause: pause }); },
 };
 

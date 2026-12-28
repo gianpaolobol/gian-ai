@@ -23,7 +23,7 @@ create table public.uso_api (
   usate integer not null check (usate >= 0)
 );
 /*
- * Un turno per ogni domanda di un programma, e uno per ogni richiesta dell'app che finisce con una consegna (chat, dettatura, immagini, voce). Il controllo della chiave finisce con la transazione, l'invio viene dopo: rileggerla di nuovo
+ * Un turno per ogni domanda di un programma, e uno per ogni richiesta dell'app che finisce con una consegna o scrive fuori (chat, dettatura, immagini, voce, GitHub, 3D, giudizi, abilità, inviti). Il controllo della chiave finisce con la transazione, l'invio viene dopo: rileggerla di nuovo
  * sposterebbe solo la finestra. Perciò un turno resta aperto finché il server non dice di aver finito (`finito`): dopo la consegna, dopo averci
  * rinunciato o dopo un errore. L'annullamento ha due momenti:
  *   chiesto    = nessun nuovo sì, da subito e per ogni copia del server;
@@ -36,9 +36,9 @@ create table public.turni_api (
   id uuid primary key,
   utente uuid not null references auth.users on delete cascade,
   chiave uuid references public.chiavi_api on delete set null,
-  -- Giorno e secondi della prenotazione: si restituiscono lì, in qualunque giorno si chiuda, e una volta sola.
+  -- Giorno e secondi della prenotazione: si restituiscono lì, in qualunque giorno si chiuda, e una volta sola. Zero = un lavoro che non consuma uso.
   giorno date not null,
-  secondi integer not null check (secondi > 0),
+  secondi integer not null check (secondi >= 0),
   -- Chiuso: non riceve altri sì. Finito: il server non sta più spedendo né consegnando.
   chiuso boolean not null default false,
   finito boolean not null default false,
@@ -233,6 +233,19 @@ begin
   return r;
 end $$;
 
+-- Il turno di ciò che non prenota l'uso ma spedisce, scrive o consegna: GitHub, modelli 3D, giudizi, abilità, inviti. Chi elimina l'account lo aspetta.
+create function public.apri_lavoro(p_utente uuid, p_turno uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.turno_rinunciato(p_turno) then return 'rinunciato'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text, 11));
+  if exists (select 1 from public.eliminazioni_account where utente = p_utente) then return 'eliminazione'; end if;
+  if not exists (select 1 from auth.users u join public.inviti i on i.email = lower(u.email) where u.id = p_utente) then return 'non_invitato'; end if;
+  delete from public.turni_api where utente = p_utente and finito and visto_il < now() - interval '1 day';
+  insert into public.turni_api (id, utente, giorno, secondi) values (p_turno, p_utente, (now() at time zone 'Europe/Rome')::date, 0);
+  return 'ok';
+end $$;
+
 create function public.chiave_esiste(p_impronta text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.chiavi_api k join auth.users u on u.id = k.utente join public.inviti i on i.email = lower(u.email) and i.proprietario where k.impronta = p_impronta and k.annullata_il is null);
@@ -315,7 +328,7 @@ begin
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
+  foreach f in array array['crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'apri_lavoro(uuid, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

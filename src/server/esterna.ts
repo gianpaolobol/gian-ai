@@ -58,7 +58,7 @@ export async function entra(turno: Turno, impronta: string, secondi: number, arg
 }
 
 /** Solo per provare il collegamento: non conta come richiesta. */
-export async function soloChiave(req: Request): Promise<void> { const i = await presenta(req), si = await chiaveEsiste(i); esito(i, si === true); if (!si) throw NEGATA(); }
+export async function soloChiave(req: Request): Promise<void> { const i = await presenta(req), si = await chiaveEsiste(i); esito(i, si); if (!si) throw NEGATA(); }
 /** Senza una risposta nostra Expo direbbe di sì a qualunque sito. L'API si usa dai programmi, non dalle pagine di altri siti. */
 export const nienteAltriSiti = () => new Response(null, { status: 405, headers: { allow: 'GET, POST, DELETE', 'cache-control': 'no-store' } });
 

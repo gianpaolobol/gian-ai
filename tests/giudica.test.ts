@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
@@ -14,7 +15,7 @@ beforeEach(() => {
   giudice = () => Response.json({ choices: [{ message: { content: '{"voto": 9, "argomento": "tecnica"}' } }] });
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.05);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: `groq:${new Date().toISOString().slice(0, 10)}` })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++;
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: chi, email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
@@ -29,7 +30,7 @@ beforeEach(() => {
     const h = { headers: { 'x-ratelimit-limit-requests': '100' } };
     if (a.messages[0].content.startsWith('Valuti')) { giudizi.push(a); const r = giudice(); return new Response(r.body, { status: r.status, ...h }); }
     chiamate.push(a.model); return Response.json({ choices: [{ message: { content: risposte.shift() ?? R } }] }, h);
-  });
+  }));
 });
 const req = (b?: unknown) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b ? JSON.stringify(b) : undefined, headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
 const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, riservata: false, modello: 'groq-20b', ...o }))).json();

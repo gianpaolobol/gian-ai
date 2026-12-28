@@ -1,3 +1,4 @@
+import { aTappe, conTurni, turni } from './aiuti/turni';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/modifica+api';
 import { leggiProposta } from '@/lib/modifiche';
@@ -9,9 +10,9 @@ let email = 'io@x.it';
 let guasto = '';
 const b64 = (t: string) => Buffer.from(t).toString('base64');
 beforeEach(() => {
-  chiamate = []; email = 'io@x.it'; guasto = '';
+  chiamate = []; email = 'io@x.it'; guasto = ''; turni.n = 0; contate = [];
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET';
     chiamate.push({ url, metodo, corpo: init.body && JSON.parse(String(init.body)) });
     if (guasto && metodo !== 'GET' && url.includes(guasto)) return Response.json({}, { status: 500 });
@@ -24,16 +25,19 @@ beforeEach(() => {
     if (url.includes('/contents/nuovo.md')) return Response.json({}, { status: 404 });
     if (url.includes('/contents/')) return Response.json({ sha: 'f1', encoding: 'base64', content: b64('uno\nperché\ntre\ntre\n') });
     return Response.json({}, { status: 404 });
-  });
+  }));
 });
-const invia = (modifiche: unknown, repo = 'io/a') => POST(new Request('http://app/api/modifica', { method: 'POST', body: JSON.stringify({ repo, titolo: 'Prova', modifiche }), headers: { authorization: 'Bearer t' } }));
+let contate: number[] = [];
+const manda = (corpo: object) => POST(new Request('http://app/api/modifica', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } }));
+/** Come l'app: controlla e poi scrive. */
+const invia = (modifiche: unknown, repo = 'io/a') => aTappe(manda, { repo, titolo: 'Prova', modifiche }, () => chiamate.length, (n) => contate.push(n));
 const scritture = () => chiamate.filter((c) => c.metodo !== 'GET');
 const m = (file: string, cerca = 'perché', sostituisci = 'però') => ({ file, cerca, sostituisci });
 
 it('apre una PR da un ramo nuovo, mai su main, entro 10 richieste', async () => {
   const r = await invia([m('a.txt'), m('b.txt')]);
   expect(await r.json()).toEqual({ numero: 5, url: 'https://github.com/io/a/pull/5' });
-  expect(chiamate.length).toBeLessThanOrEqual(10);
+  expect(contate).toEqual([7, 9]);
   const put = scritture().filter((c) => c.metodo === 'PUT');
   expect(put).toHaveLength(2);
   expect(put.every((c) => c.corpo.branch.startsWith('gian-ai/'))).toBe(true);

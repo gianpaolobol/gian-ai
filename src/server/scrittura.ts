@@ -6,7 +6,7 @@ import { github, leggibile, schedaAmmessa } from './github';
  * Applica una modifica approvata dal proprietario: sempre su un ramo nuovo e con una pull request.
  * Non scrive mai sul ramo principale, non unisce e non cancella.
  */
-/** 10 richieste per rotta: accesso, scheda, ramo di partenza, ramo nuovo, PR e due per ogni file. */
+/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, un file per volta, fine = 7. Scrittura: accesso, turno, due letture, ramo, due file, PR, fine = 9. */
 const MAX_FILE = 2;
 const MAX_MODIFICHE = 10;
 const MAX_TESTO = 20_000;
@@ -65,23 +65,33 @@ function codifica(t: string): string {
   return btoa(s);
 }
 
-export async function apriPullRequest(repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
-  const file = [...new Set(modifiche.map((m) => m.file))];
-  const permesso = (r: Response) => { if (r.status === 403 || r.status === 404) throw no('La chiave di GitHub non ha il permesso di scrivere in questa repo.', 403); };
-
-  const { base, principale } = await schedaAmmessa(repo);
-  const rif = await github(`${base}/git/ref/heads/${percorsoApi(principale)}`);
-  if (!rif.ok) throw no('Questa repo è vuota: serve prima un ramo principale.');
-  const partenza = ((await rif.json()) as { object: { sha: string } }).object.sha;
-
-  // Tutto viene controllato prima di scrivere qualsiasi cosa.
-  const nuovi = await Promise.all(file.map(async (f) => {
+/** Ciò che il controllo ha stabilito: la scrittura riparte esattamente da lì. */
+export type Controllata = { base: string; principale: string; partenza: string };
+/** Legge i file com'erano nel commit di partenza e prepara i testi nuovi. Non scrive nulla. */
+async function prepara({ base, partenza }: Controllata, modifiche: Modifica[]): Promise<{ f: string; sha?: string; testo: string }[]> {
+  return Promise.all([...new Set(modifiche.map((m) => m.file))].map(async (f) => {
     const r = await github(`${base}/contents/${percorsoApi(f)}?ref=${partenza}`);
     if (!r.ok && r.status !== 404) throw no(`Non riesco a leggere ${f}.`, 502);
     const c = r.ok ? ((await r.json()) as { sha?: string; content?: string; encoding?: string }) : null;
     if (c && (c.encoding !== 'base64' || typeof c.content !== 'string')) throw no(`${f} non è un file modificabile.`);
     return { f, sha: c?.sha, testo: applica(c ? decodifica(c.content!) : null, modifiche.filter((m) => m.file === f)) };
   }));
+}
+/** Repo ammessa, ramo di partenza e ogni punto da cambiare trovato. Nulla viene scritto. */
+export async function controlla(repo: string, modifiche: Modifica[]): Promise<Controllata> {
+  const { base, principale } = await schedaAmmessa(repo);
+  const rif = await github(`${base}/git/ref/heads/${percorsoApi(principale)}`);
+  if (!rif.ok) throw no('Questa repo è vuota: serve prima un ramo principale.');
+  const c = { base, principale, partenza: ((await rif.json()) as { object: { sha: string } }).object.sha };
+  await prepara(c, modifiche);
+  return c;
+}
+
+export async function apriPullRequest(c: Controllata, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
+  const { base, principale, partenza } = c, file = [...new Set(modifiche.map((m) => m.file))];
+  const permesso = (r: Response) => { if (r.status === 403 || r.status === 404) throw no('La chiave di GitHub non ha il permesso di scrivere in questa repo.', 403); };
+  // Tutto viene controllato prima di scrivere qualsiasi cosa.
+  const nuovi = await prepara(c, modifiche);
 
   const ramo = `gian-ai/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${crypto.randomUUID().slice(0, 4)}`;
   const creato = await github(`${base}/git/refs`, { method: 'POST', corpo: { ref: `refs/heads/${ramo}`, sha: partenza } });

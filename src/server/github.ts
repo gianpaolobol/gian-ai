@@ -13,7 +13,7 @@ export type Lettura = { fonti: string; file: string[] };
 const API = 'https://api.github.com';
 /** Insieme a 5.000 caratteri di conversazione resta sotto gli 8.000 token/minuto di Groq. */
 export const MAX_FONTI = 9_000;
-/** 10 richieste per rotta: accesso, scheda, albero, commit, PR, ricerca e al massimo 4 file. */
+/** In due richieste dell'app. Prima: accesso, turno, scheda, albero, commit, PR, ricerca, fine = 8. Poi: accesso, turno, al massimo 4 file, fine = 7. */
 const MAX_FILE = 4;
 const NOME = /^[\w.-]{1,100}$/;
 
@@ -131,7 +131,9 @@ export function finestra(testo: string, spazio: number, chiavi: string[]): { tes
   return { testo: testo.slice(inizio, fine > inizio ? fine : inizio + spazio), intero: false, inizio };
 }
 
-export async function leggiRepo(repo: string, domanda: string): Promise<Lettura> {
+/** Ciò che si è scoperto della repo, prima di aprire i file scelti. */
+export type Esplorata = { base: string; testa: string; leggibili: number; scelti: string[] };
+export async function esploraRepo(repo: string, domanda: string): Promise<Lettura | Esplorata> {
   const { base } = await schedaAmmessa(repo);
   const modifica = chiedeModifica(domanda);
   const termini = parole(domanda).slice(0, 3);
@@ -157,6 +159,10 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
     `Elenco parziale dei file:\n${percorsi.slice().sort((x, y) => x.split('/').length - y.split('/').length).join('\n').slice(0, modifica ? 700 : 1_500)}`,
   ].join('\n\n').slice(0, modifica ? 1_800 : 3_800);
 
+  return { base, testa, leggibili: percorsi.length, scelti };
+}
+
+export async function leggiFile({ base, testa, leggibili, scelti }: Esplorata, domanda: string): Promise<Lettura> {
   const letti = (await Promise.all(scelti.map(async (p) => {
     try {
       const r = await github(`${base}/contents/${p.split('/').map(encodeURIComponent).join('/')}`, { grezzo: true });
@@ -164,7 +170,7 @@ export async function leggiRepo(repo: string, domanda: string): Promise<Lettura>
     } catch { return null; }
   }))).filter((x) => x !== null);
 
-  const chiusi = percorsi.length - letti.length;
+  const chiusi = leggibili - letti.length;
   const avviso = `File aperti: ${letti.map((f) => f.p).join(', ') || 'nessuno'}. ${chiusi ? `Altri ${chiusi} file NON sono stati aperti: di quelli conosci solo il nome.` : 'Sono tutti i file leggibili.'}`;
   let resto = MAX_FONTI - testa.length - avviso.length - 100;
   const pezzi: string[] = [];

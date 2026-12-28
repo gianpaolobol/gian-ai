@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
 import { Amici } from '@/components/Amici';
 import { Chiavi } from '@/components/Chiavi';
@@ -7,6 +7,7 @@ import { Avviso, Bottone, Testo } from '@/components/Base';
 import { Pagina, Riga, Sezione } from '@/components/Pagina';
 import { chiama, leggiPermessi } from '@/lib/api';
 import type { Permesso } from '@/lib/consenso';
+import { IN_VOLO, eliminaFinche, fermatoTesto } from '@/lib/eliminazione';
 import { svuotaImmagini } from '@/lib/immagini';
 import { svuotaMappe } from '@/mappe/memoria';
 import { parla, sblocca, zitto } from '@/lib/audio';
@@ -89,17 +90,28 @@ export default function Impostazioni() {
 
   /** Accanto al tasto: in cima alla pagina, dal telefono, non si vedrebbe. */
   const [notaElimina, setNotaElimina] = useState('');
+  const fermata = useRef<AbortController | null>(null), inVolo = useRef(false), chi = sessione?.user.id;
+  // Uscire dalla pagina o cambiare account ferma tutto: il giro dopo eliminerebbe l'account di chi è entrato nel frattempo.
+  // Aprendo un'altra pagina questa resta viva sotto: conta quando smette di essere in primo piano, non quando sparisce.
+  useFocusEffect(useCallback(() => { void chi; return () => fermata.current?.abort(); }, [chi]));
   const elimina = async () => {
+    const mia = fermata.current = new AbortController();
     setAttesa('elimina'); setErrore(''); setNotaElimina('');
     try {
-      // Se una risposta sta ancora arrivando si aspetta: l'account si elimina solo quando non può più uscire nulla.
-      for (let i = 0; ; i++) {
-        try { await chiama('account', { method: 'DELETE' }); break; }
-        catch (e) { if (i >= 30 || (e as { codice?: string }).codice !== 'attesa') throw e; setNotaElimina('Una risposta sta ancora arrivando: aspetto che finisca, poi elimino.'); await new Promise((r) => setTimeout(r, 2_000)); }
+      const esito = await eliminaFinche(async () => { inVolo.current = true; try { await chiama('account', { method: 'DELETE' }); } finally { inVolo.current = false; } }, mia.signal, setNotaElimina);
+      if (esito === 'eliminato') {
+        // Se intanto è entrato un altro account, le sue cose su questo dispositivo non si toccano.
+        if ((await supabase().auth.getSession()).data.session?.user.id === chi) { svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' }); }
+        return;
       }
-      svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' });
+      setNotaElimina(fermatoTesto(Boolean(proprietario))); setConferma(false);
     }
-    catch (e) { setNotaElimina(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
+    catch (e) { setNotaElimina(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); }
+    setAttesa(null);
+  };
+  const lasciaStare = () => {
+    if (attesa !== 'elimina') { setConferma(false); setNotaElimina(''); return; }
+    fermata.current?.abort(); if (inVolo.current) setNotaElimina(IN_VOLO);
   };
   const collauda = async () => {
     setAttesa('collaudo'); setErrore('');
@@ -174,9 +186,9 @@ export default function Impostazioni() {
             <Testo>Account, chat, memoria e contatori verranno cancellati per sempre.</Testo>
             {notaElimina ? <Testo role="status" style={attesa === 'elimina' ? undefined : { color: colori.errore }}>{notaElimina}</Testo> : null}
             <Bottone testo="Elimina definitivamente" variante="pericolo" onPress={elimina} attesa={attesa === 'elimina'} />
-            <Bottone testo="Annulla" variante="testo" onPress={() => { setConferma(false); setNotaElimina(''); }} />
+            <Bottone testo="Annulla" variante="testo" onPress={lasciaStare} />
           </>
-        ) : <Riga testo="Elimina account" tinta={colori.errore} onPress={() => setConferma(true)} />}
+        ) : <>{notaElimina ? <Testo role="status">{notaElimina}</Testo> : null}<Riga testo="Elimina account" tinta={colori.errore} onPress={() => { setNotaElimina(''); setConferma(true); }} /></>}
       </Sezione>
     </Pagina>
   );

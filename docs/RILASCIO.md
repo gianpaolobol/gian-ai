@@ -45,7 +45,11 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
 4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
 
+5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Ora sono due richieste ciascuna.
+6. Una pagina aperta prima della pubblicazione usa ancora il codice vecchio: per GitHub, modifiche e abilità va ricaricata.
+
 ### Un turno rimasto aperto
+Vale anche per GitHub, modelli 3D, giudizi, abilità, cantiere, collaudo e inviti.
 Succede solo se un server muore a metà. L'app dice «Annullamento non confermato», oppure non elimina l'account: il silenzio non prova che abbia finito.
 1. Supabase, SQL: `select id, visto_il from turni_api where not finito and visto_il < now() - interval '10 minutes';`
 2. Expo, registri della pubblicazione: cercare quel codice (`[turno] <codice>`) e aprire la richiesta. Si prosegue **solo se risulta terminata** (conclusa, interrotta o in errore). Se non si trova o è in corso, si aspetta.

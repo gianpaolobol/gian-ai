@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ beforeEach(() => {
   inviati = []; email = 'io@x.it'; vi.spyOn(Math, 'random').mockReturnValue(0.01); vi.spyOn(console, 'warn').mockImplementation(() => {});
   const oggi = new Date().toISOString().slice(0, 10);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'g', OPENROUTER_APIKEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini', 'openrouter'].map((f) => `${f}:${oggi}`).join(','), MOTORE_3D: 'acceso', HF_TOKEN_3D: 'k', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
@@ -23,7 +24,7 @@ beforeEach(() => {
     if (url.endsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
     if (url.startsWith('http://db')) return Response.json([]);
     inviati.push({ url, a }); return Response.json({ choices: [{ message: { content: 'Per un oggetto da tenere in casa va bene il PLA: è facile da stampare e regge fino a circa 55 gradi.' } }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
-  });
+  }));
 });
 const chat = async (messaggi: any[], o = {}) => (await POST(new Request('http://a', { method: 'POST', body: JSON.stringify({ messaggi, web: true, riservata: false, memoria: false, immagine: FOTO, ...o }), headers: { authorization: 'Bearer t' } }))).json();
 const dopo = (m: any[]) => provenienza('s', 'u', m).then((s) => [...s.origini].sort().join(''));

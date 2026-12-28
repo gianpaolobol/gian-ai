@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/cantiere+api';
@@ -12,7 +13,7 @@ beforeEach(() => {
   chiamate = []; email = 'io@x.it'; stati = {}; corse = [];
   schede = { 'gianpaolobol/orto': MIA, 'gianpaolobol/segreta': { ...MIA, id: 51, private: true }, 'gianpaolobol/altra': { ...MIA, id: 52, description: 'Lavoro serio' }, 'estraneo/orto': { ...MIA, id: 53, owner: { login: 'estraneo' } }, 'gianpaolobol/gian-ai': { ...MIA, id: 54 } };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET', via = url.replace('https://api.github.com', '');
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
     chiamate.push({ url: via, metodo, corpo: init.body && JSON.parse(String(init.body)) });
@@ -25,7 +26,7 @@ beforeEach(() => {
     if (via.includes('/git/ref/')) return Response.json({ object: { sha: 'c'.repeat(40) } });
     const s = schede[via.replace('/repos/', '')];
     return s ? Response.json(s) : Response.json({}, { status: 404 });
-  });
+  }));
 });
 const chiedi = async (corpo: object) => { const r = await POST(new Request('http://app/api/cantiere', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } })); return { stato: r.status, ...(await r.json()) }; };
 const scritture = () => chiamate.filter((c) => c.metodo !== 'GET');

@@ -1,3 +1,4 @@
+import { aTappe, conTurni, turni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/abilita+api';
@@ -38,12 +39,12 @@ describe('dati delle altre app', () => {
 
 let chi: string, git: Record<string, () => Response>, db: [string, any][], scelta: any, viste: [string, any][], esterne: number, senza0006: boolean, abil: any[];
 beforeEach(() => {
-  chi = 'io@x.it'; db = []; viste = []; esterne = 0; senza0006 = false; scelta = { id: 'orto', vista: '', voci: 0, restano: 1 }; abil = [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }];
+  chi = 'io@x.it'; contate.length = 0; turni.n = 0; db = []; viste = []; esterne = 0; senza0006 = false; scelta = { id: 'orto', vista: '', voci: 0, restano: 1 }; abil = [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }];
   git = { 'registro-delle-idee/contents/abilita': () => Response.json([{ type: 'file', name: 'orto.json', sha: 'a'.repeat(40) }, { type: 'file', name: 'LEGGIMI.md', sha: 'b' }]), 'contents/abilita/orto.json': () => new Response(JSON.stringify(M)), 'orto/commits/main': () => new Response('c'.repeat(40)), 'contents/dati/piante.json': () => new Response(JSON.stringify(PIANTE)) };
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const oggi = new Date().toISOString().slice(0, 10);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_ABILITA: 'chiave-ab', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++; const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: chi, email_confirmed_at: '2026-01-01' });
     if (url.startsWith('https://api.github.com')) { expect((init!.headers as any).authorization).toBe('Bearer chiave-ab'); const k = Object.keys(git).find((x) => url.split('?')[0].endsWith(x)); return k ? git[k]() : Response.json({}, { status: 404 }); }
@@ -53,13 +54,13 @@ beforeEach(() => {
     if (/abilita$/.test(nome)) { db.push([nome, a]); return Response.json(nome === 'prossima_abilita' ? scelta : nome === 'elenca_abilita' ? [] : null); }
     if (url.startsWith('http://db')) return Response.json([]);
     viste.push([url, a]); return Response.json({ choices: [{ message: { content: 'La salvia ha fiori viola.' } }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
-  });
+  }));
 });
-const req = (b?: object) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b && JSON.stringify(b), headers: { authorization: 'Bearer t' } }), giro = async (b = {}) => (await POST(req(b))).json(), salvate = () => db.filter((x) => x[0] === 'salva_abilita'), ferme = () => db.filter((x) => x[0] === 'trattieni_abilita').map((x) => x[1]);
+const req = (b?: object) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b && JSON.stringify(b), headers: { authorization: 'Bearer t' } }), contate: number[] = [], giro = async (b = {}) => (await aTappe((c) => POST(req(c)), b, () => esterne, (n) => contate.push(n))).json(), salvate = () => db.filter((x) => x[0] === 'salva_abilita'), ferme = () => db.filter((x) => x[0] === 'trattieni_abilita').map((x) => x[1]);
 
 describe('sincronia con le app', () => {
   it('l’app cambia: le voci nuove entrano, dal commit esatto', async () => {
-    expect(await giro()).toEqual({ restano: 1, id: 'orto', esito: 'aggiornata' }); expect(esterne + 3).toBeLessThanOrEqual(10);
+    expect(await giro()).toEqual({ restano: 1, id: 'orto', esito: 'aggiornata' }); /* con quattro file invece di uno */ expect(contate).toHaveLength(2); expect(Math.max(...contate) + 3).toBeLessThanOrEqual(10);
     expect(salvate()[0][1].p).toMatchObject({ id: 'orto', nome: 'Orto', per_tutti: false, quando: ['orto', 'botanic*'], firma: `${'a'.repeat(12)}:${'c'.repeat(40)}` }); expect(salvate()[0][1].p.voci).toHaveLength(2);
   });
   it('niente di nuovo: non si rilegge e non si riscrive', async () => { scelta.vista = `${'a'.repeat(12)}:${'c'.repeat(40)}`; expect((await giro()).esito).toBe('uguale'); expect(esterne).toBe(5); expect(salvate()).toHaveLength(0); });

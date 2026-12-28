@@ -64,10 +64,11 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
     // Le chiavi per altri programmi: lo stesso modello che `test:sql` confronta con PostgreSQL.
     const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
-    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione'].includes(nome)) {
+    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione', 'apri_lavoro'].includes(nome)) {
       if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
       if (nome === 'fine_turno' && a.p_delta && !api.turni.get(a.p_turno)?.finito) stato.uso += a.p_delta;
       if (nome === 'fine_turno') Object.assign(stato.pause, a.p_pause);
+      if (nome === 'prepara_eliminazione') { stato.tentativi = (stato.tentativi ?? 0) + 1; if (stato.eliminaLenta) await new Promise((r) => setTimeout(r, stato.eliminaLenta)); }
       if (nome === 'annulla_chiave' && stato.annulloLento) await new Promise((r) => setTimeout(r, stato.annulloLento));
       if (nome === 'apri_chiave') api.permessi.set(utente.id, stato.consenso);
       const r = api.chiama(nome, a); return dai(r.corpo, r.stato);

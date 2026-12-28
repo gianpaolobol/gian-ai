@@ -23,6 +23,8 @@ export type EsitoPrenotazione = { id?: string; risposta?: Salvata; limite?: bool
 export type Ricerca = {
   prenota(motori: Candidato[], pause: Pause, impronta: string | null, prima: boolean): Promise<EsitoPrenotazione>;
   salva(impronta: string, r: Salvata): Promise<void>;
+  /** Una prenotazione che non si capisce ferma la domanda, invece di proseguire senza web: per i programmi non si sa più se il turno vale. */
+  severa?: boolean;
   /** Le ricerche uguali si riusano solo per la stessa persona. */
   ambito: string;
   /** Falso quando l'utente rifà la risposta: ne vuole una nuova. */

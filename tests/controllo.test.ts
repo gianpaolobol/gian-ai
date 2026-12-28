@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { SI, TUTTI } from './aiuti/consenso';
 import { NESSUNO } from '@/lib/consenso';
 import { readFileSync } from 'node:fs';
@@ -87,7 +88,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.05);
   const oggi = new Date().toISOString().slice(0, 10);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'ge', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},cloudflare:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++; traccia.push(url.split('/').slice(-2).join('/'));
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
@@ -102,7 +103,7 @@ beforeEach(() => {
     if (a.messages[0].content.startsWith('Controlli')) { pareri.push({ url, ...a }); const r = parere(); return new Response(r.body, { status: r.status, ...h }); }
     if (a.messages[0].content.startsWith('Valuti')) { giudizi.push(a); return Response.json({ choices: [{ message: { content: '{"voto": 9}' } }] }, h); }
     chiamate.push(a); const x = risposte.shift() ?? BUONA; return typeof x === 'string' ? Response.json({ choices: [{ message: { content: x } }] }, h) : x();
-  });
+  }));
 });
 const req = (b: unknown) => new Request('http://app/api/x', { method: 'POST', body: JSON.stringify(b), headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
 const chiedi = async (o: any = {}) => { esterne = 0; const r = await (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, riservata: false, ...o }))).json(); expect(esterne).toBeLessThanOrEqual(10); return r; };

@@ -174,7 +174,7 @@ export async function esitoScultura(codice: string): Promise<EsitoScultura> {
   return { stato: v.stato, messaggio: typeof v.messaggio === 'string' ? v.messaggio.slice(0, 200) : undefined,
     rapporto: r && Array.isArray(r.dimensioni) ? { dimensioni: r.dimensioni.slice(0, 3).map(num), volume: r.volume === null ? null : num(r.volume), triangoli: num(r.triangoli), pezzi: num(r.pezzi), chiuso: r.chiuso === true, guscio: r.guscio_sottile === true, secondi: num(r.tempi_s?.scheda_video) } : undefined };
 }
-/** Il file passa da qui senza fermarsi: l'app non conosce né la chiave né l'indirizzo dello Space. */
+/** Il file passa da qui: l'app non conosce né la chiave né l'indirizzo dello Space. */
 export async function ritiraScultura(codice: string): Promise<Response> {
   const v = await chiedi('file', [codice]);
   if (typeof v.path !== 'string' || !FILE.test(v.path) || !v.path.endsWith(`/${codice}.maglia`)) throw muto();
@@ -183,5 +183,7 @@ export async function ritiraScultura(codice: string): Promise<Response> {
   // `content-length` può mancare o mentire: si conta ciò che passa davvero.
   let passati = 0;
   const conta = new TransformStream<Uint8Array, Uint8Array>({ transform(p, c) { passati += p.byteLength; if (passati > MASSIMO) c.error(new Error('troppo grande')); else c.enqueue(p); } });
-  return new Response(r.body.pipeThrough(conta), { headers: { 'content-type': 'application/octet-stream' } });
+  // Si raccoglie tutto (al massimo 25 MB) e poi si consegna dentro il turno: un file spezzato diventa un errore chiaro, non un file a metà.
+  const file = await new Response(r.body.pipeThrough(conta)).arrayBuffer().catch(() => { throw muto(); });
+  return new Response(file, { headers: { 'content-type': 'application/octet-stream' } });
 }

@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
@@ -18,7 +19,7 @@ beforeEach(() => {
   vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it');
   vi.stubEnv('GROQ_API_KEY', 'g');
   vi.stubEnv('FORNITORI_GRATUITI_VERIFICATI', `groq:${new Date().toISOString().slice(0, 10)}`);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/rpc/')) {
       const a = JSON.parse(String(init?.body)); if (url.endsWith('leggi_consenso')) return Response.json(SI);
@@ -34,7 +35,7 @@ beforeEach(() => {
     ai++;
     const h = { headers: { 'x-ratelimit-limit-requests': limiteGroq } };
     return url.endsWith('/transcriptions') ? Response.json({ text: 'ciao', duration: 2 }, h) : Response.json({ choices: [{ message: { content: 'ciao' } }] }, h);
-  });
+  }));
 });
 
 const req = (tipo: string, body?: BodyInit) => new Request('http://app/api/x', { method: body ? 'POST' : 'GET', body, headers: { authorization: 'Bearer t', 'content-type': tipo } });
