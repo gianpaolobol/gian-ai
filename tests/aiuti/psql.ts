@@ -22,7 +22,7 @@ export class Sessione {
   /** Come PostgREST: nomi degli argomenti, ruolo del server, risposta JSON. */
   async rpc(nome: string, a: Record<string, unknown>): Promise<{ stato: number; corpo: any }> {
     if (!/^[a-z_]+$/.test(nome)) throw new Error('nome'); const v = (x: unknown) => x === null ? 'null' : typeof x === 'object' ? `'${JSON.stringify(x).replace(/'/g, "''")}'` : `'${String(x).replace(/'/g, "''")}'`;
-    try { const r = await this.sql(`select coalesce(to_jsonb(${nome}(${Object.entries(a).map(([k, x]) => `${k} => ${v(x)}`).join(', ')}))::text, 'null')`); return { stato: 200, corpo: nome === 'restituisci_uso' || nome === 'registra_esiti' ? null : JSON.parse(r) }; } catch (e) { return { stato: /^42883/.test((e as Error).message) ? 404 : 400, corpo: { message: (e as Error).message } }; }
+    try { const r = await this.sql(`select coalesce(to_jsonb(${nome}(${Object.entries(a).map(([k, x]) => `${k} => ${v(x)}`).join(', ')}))::text, 'null')`); return { stato: 200, corpo: r === '""' ? null /* una funzione senza risultato */ : JSON.parse(r) }; } catch (e) { return { stato: /^42883/.test((e as Error).message) ? 404 : 400, corpo: { message: (e as Error).message } }; }
   }
   chiudi() { this.p.stdin!.end(); }
 }

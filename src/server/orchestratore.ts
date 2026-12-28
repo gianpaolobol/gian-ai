@@ -439,7 +439,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     } else if (m.fornitore === 'openrouter') {
       if (esterne < 2) break;
       esterne--;
-      if (!(await contoGratuito(m.fornitore, env, chiama))) {
+      if (!(await contoGratuito(m.fornitore, env, chiama, 0, (p) => { pause = { ...pause, ...p }; }))) {
         segnala('conto gratuito non confermato');
         escludi();
         continue;

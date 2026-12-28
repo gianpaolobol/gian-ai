@@ -28,10 +28,12 @@ export class Mondo {
   set ricordi(v: any) { if (this.k) this.k.ricordi = Boolean(v); this.db.ricordi.set('u', v ?? []); }
   set permessi(v: readonly string[]) { this.db.permessi.set('u', { permessi: [...v], versione: VERSIONE }); }
   passa(ms: number) { this.spostato += ms; }
-  /** Il tasto «Annulla». Zero = confermato. */
-  annulla(): number { return this.db.annulla_chiave({ p_utente: 'u', p_id: null }); }
-  get chiesta() { return !this.k || this.k.annullata; }
-  get confermata() { return this.chiesta && this.annulla() === 0; }
+  /** Il tasto «Annulla», come l'app: la chiave c'è ancora oppure è già sparita. */
+  private idDi = ''; private chiesto = false;
+  annulla(): 'confermata' | 'attesa' | 'muta' { if (this.k) this.idDi = this.k.id; this.chiesto = true; return this.idDi ? this.db.annulla_chiave({ p_utente: 'u', p_id: this.idDi }) : 'confermata'; }
+  get chiesta() { return this.chiesto; }
+  /** Osservatore: guarda soltanto. Annullamento chiesto e nessun turno aperto, cioè ciò che l'app mostrerebbe come «annullata». */
+  get confermata() { return this.chiesto && this.db.stato('u', this.idDi) === 'confermata'; }
   rpc(nome: string, a: any): Response {
     const subito = this.prima(nome, a); if (subito) return subito;
     if (nome === 'apri_chiave' && !this.tetti) { this.db.usoApi.clear(); this.db.modelli.clear(); }
@@ -42,4 +44,13 @@ export class Mondo {
 /** Gli orologi del server seguono quelli del mondo. */
 export function orologi(m: () => Mondo) {
   vi.spyOn(Date, 'now').mockImplementation(() => DATA() + m().spostato); vi.spyOn(performance, 'now').mockImplementation(() => MONO() + m().spostato);
+}
+/**
+ * Osservatore passivo delle consegne: registra il momento in cui il testo lascia il nostro codice, non quello in cui la prova lo legge.
+ * `guarda` si chiama proprio lì, prima che il server possa dire di aver finito.
+ */
+export function osservaUscite(guarda: (testo: string) => void) {
+  const Vera: any = globalThis.ReadableStream;
+  // Solo il corpo delle nostre risposte (senza scorta): Node usa la stessa classe per conto suo.
+  vi.stubGlobal('ReadableStream', new Proxy(Vera, { construct: (V, [f, q]) => new V(f?.type === 'bytes' || q?.highWaterMark !== 0 || !f?.cancel ? f : { ...f, pull: (c: any) => f.pull({ enqueue: (x: any) => { guarda(new TextDecoder().decode(x)); c.enqueue(x); }, close: () => c.close(), error: (e: any) => c.error(e) }) }, q) }));
 }

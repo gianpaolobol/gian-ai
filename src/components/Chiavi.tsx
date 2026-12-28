@@ -5,7 +5,7 @@ import { chiama } from '@/lib/api';
 import { colori } from '@/lib/tema';
 import { Avviso, Bottone, Campo, Testo } from './Base';
 
-type Chiave = { id: string; nome: string; coda: string; ricordi: boolean; web: boolean; oggi: number; /** Annullamento chiesto e non ancora confermato: secondi che mancano al massimo. */ attesa?: number | null };
+type Chiave = { id: string; nome: string; coda: string; ricordi: boolean; web: boolean; oggi: number; /** Annullata ma non confermata: un server sta finendo, oppure non risponde più. */ stato?: 'attesa' | 'muta' | null };
 const INDIRIZZO = () => `${Platform.OS === 'web' ? window.location.origin : (process.env.EXPO_PUBLIC_API_URL ?? '')}/api/v1`;
 
 /** Solo per il proprietario: una chiave per ogni programma che usa Gian AI. */
@@ -18,9 +18,9 @@ export function Chiavi({ interruttore }: { interruttore: (p: { titolo: string; n
     try {
       const r = await (await chiama('chiavi', { method, ...(corpo ? { body: JSON.stringify(corpo) } : {}) })).json();
       setD({ chiavi: r.chiavi, oggi: r.oggi, massimo: r.massimo }); setVia('');
-      if (r.chiave) { setNata(r.chiave); setNome(''); setRicordi(false); setWeb(false); } else if (method === 'DELETE') { setNata(''); if (!(r.chiavi as Chiave[]).some((c) => c.id === (corpo as { id: string }).id)) setEsito('Chiave annullata: non esce più nulla.'); }
+      if (r.chiave) { setNata(r.chiave); setNome(''); setRicordi(false); setWeb(false); } else if (method === 'DELETE') { setNata(''); if (r.stato === 'confermata') setEsito('Chiave annullata: non esce più nulla.'); }
       // Già ferma, ma un server può stare finendo una risposta: «annullata» si dice solo quando il database lo conferma.
-      const aperta = (r.chiavi as Chiave[]).find((c) => c.attesa); clearTimeout(fine.current); if (aperta) fine.current = setTimeout(() => chiedi('DELETE', { id: aperta.id }), Math.min(aperta.attesa!, 5) * 1_000);
+      const aperta = (r.chiavi as Chiave[]).find((c) => c.stato === 'attesa'); clearTimeout(fine.current); if (aperta) fine.current = setTimeout(() => chiedi('DELETE', { id: aperta.id }), 2_000);
     } catch (e) { setErrore(e instanceof Error ? e.message : 'Non riuscito. Riprova.'); }
     setAttesa(false);
   };
@@ -47,10 +47,10 @@ export function Chiavi({ interruttore }: { interruttore: (p: { titolo: string; n
       {d?.chiavi.map((c) => (
         <View key={c.id} style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ flex: 1 }}><Testo numberOfLines={1}>{c.nome}</Testo><Testo tipo="nota">{c.attesa ? `Annullamento in corso: non accetta più domande. Conferma entro ${c.attesa} secondi.` : `…${c.coda} · ${c.oggi} oggi · ${c.ricordi ? 'con i ricordi' : 'senza ricordi'} · ${c.web ? 'con il web' : 'senza web'}`}</Testo></View>
-            {c.attesa ? null : <Bottone testo={via === c.id ? 'No' : 'Annulla'} etichetta={via === c.id ? `Tieni ${c.nome}` : `Annulla la chiave ${c.nome}`} variante="testo" onPress={() => setVia(via === c.id ? '' : c.id)} />}
+            <View style={{ flex: 1 }}><Testo numberOfLines={1}>{c.nome}</Testo><Testo tipo="nota">{c.stato === 'attesa' ? 'Annullamento in corso: non accetta più domande. Un server sta finendo l’ultima risposta.' : c.stato ? 'Annullata: non accetta più domande. Un server non ha confermato di aver finito, quindi non posso escludere che l’ultima risposta sia uscita.' : `…${c.coda} · ${c.oggi} oggi · ${c.ricordi ? 'con i ricordi' : 'senza ricordi'} · ${c.web ? 'con il web' : 'senza web'}`}</Testo></View>
+            {c.stato ? null : <Bottone testo={via === c.id ? 'No' : 'Annulla'} etichetta={via === c.id ? `Tieni ${c.nome}` : `Annulla la chiave ${c.nome}`} variante="testo" onPress={() => setVia(via === c.id ? '' : c.id)} />}
           </View>
-          {via === c.id && !c.attesa ? <Bottone testo={`Annulla per sempre ${c.nome}`} variante="pericolo" attesa={attesa} onPress={() => chiedi('DELETE', { id: c.id })} /> : null}
+          {via === c.id && !c.stato ? <Bottone testo={`Annulla per sempre ${c.nome}`} variante="pericolo" attesa={attesa} onPress={() => chiedi('DELETE', { id: c.id })} /> : null}
         </View>
       ))}
     </View>

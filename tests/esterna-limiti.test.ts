@@ -1,18 +1,19 @@
 // @vitest-environment node
-/** Rilievi API40C-1…3 e API40D-1…5 (terza e quarta revisione di ChatGPT). Il contatore conta ogni richiesta esterna della rotta, database compreso. */
+/** Rilievi API40C-1…3 e API40D-1…5, API40E-1…4 (terza, quarta e quinta revisione di ChatGPT). Il contatore conta ogni richiesta esterna della rotta, database compreso. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Mondo, orologi } from './aiuti/mondo-api';
+import { Mondo, orologi, osservaUscite } from './aiuti/mondo-api';
 import { PERMESSI } from '@/lib/consenso';
 import { POST as CHIEDI } from '@/app/api/v1/chat/completions+api';
 import { DELETE as ELIMINA } from '@/app/api/account+api';
 import { DELETE as ANNULLA } from '@/app/api/chiavi+api';
-import { correggiUso, giornoRoma, prenotaUso } from '@/server/contesto';
-import { azzeraControlli } from '@/server/costi';
-import { CONSEGNA, DURATA, MARGINE, Turno, TurnoScaduto } from '@/server/turno';
+import { correggiUso, eliminaUtente, giornoRoma, prenotaUso } from '@/server/contesto';
+import { azzeraControlli, contoGratuito, contoRecente } from '@/server/costi';
+import { Turno, TurnoScaduto } from '@/server/turno';
 import { azzeraFreno, improntaChiave, nuovaChiave, vuoleWeb } from '@/server/esterna';
 
 const V = new Date().toISOString().slice(0, 10), D = 'Scrivimi una frase gentile per un collega', CERCA = 'Cerca sul web il prezzo del burro';
 type Uscita = { url: string; chi: string; corpo: any; /** Annullamento chiesto prima di questo invio. */ dopo: boolean; /** E già confermato: non deve succedere mai. */ fuori: boolean };
+let uscite: { testo: string; fuori: boolean }[] = [];
 let m: Mondo, chiave: string, conWeb: boolean, permessi: string[], ricordi: any, ordine: string[], db: { nome: string; corpo: any }[], fuori: Uscita[], fa: (x: Uscita, init: RequestInit) => Response | Promise<Response>;
 const chiE = (u: string) => ['groq', 'cloudflare', 'openrouter', 'googleapis', 'sambanova', 'tavily'].find((x) => u.includes(x)) ?? 'archivio';
 const dice = (t: string) => Response.json({ choices: [{ message: { content: t }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } }), stato = (n: number) => Response.json({}, { status: n });
@@ -25,6 +26,7 @@ beforeEach(async () => {
   azzeraFreno(); azzeraControlli(); chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); conWeb = true; permessi = [...PERMESSI]; ricordi = null; ordine = []; db = []; fuori = []; fa = normale; vi.restoreAllMocks(); orologi(() => m);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.99);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'm', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: 'o', SAMBANOVA_KEY: 'n', TAVILY_KEY: 't', DESTINATARI_RISERVATI: '', RILETTURA_RISERVATA: '', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'openrouter', 'gemini', 'sambanova', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
+  uscite = []; vi.unstubAllGlobals(); osservaUscite((testo) => uscite.push({ testo, fuori: m.confermata }));
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const a = typeof init.body === 'string' ? JSON.parse(init.body) : {};
     if (url.startsWith('http://db')) {
@@ -75,133 +77,167 @@ describe('API40C-3: dopo una revoca non parte più nulla', () => {
   it('annullata mentre si controlla il conto di OpenRouter: la domanda non parte', async () => { permessi = ['openrouter']; fa = (x) => { if (x.url.endsWith('/key')) { annulla(); return conto(); } return dice(BUONA); }; expect((await chiedi(D)).status).toBe(401); expect(fuori.filter((x) => x.corpo.messages)).toEqual([]); });
 });
 
-/** Aspetta come fa l'app: richiama finché il database non conferma. Restituisce quanto è durata. */
-const finoAllaConferma = () => { let t = 0; for (;;) { const a = annulla(); if (!a) return t; t += a; m.passa(a * 1_000); if (t > 60) throw new Error('mai confermata'); } };
+const SI = ['prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api'] as const, chiediPer = (passo: string) => passo === 'prenota_ricerca_chiave' ? CERCA : D;
+const finiti = () => [...m.db.turni.values()].every((t: any) => t.finito);
 
-describe('API40D-1: fra il sì del database e l’invio', () => {
-  for (const stream of [false, true]) for (const [passo, q, p] of [['prenota_modello_chiave', D, ['groq']], ['prenota_ricerca_chiave', CERCA, ['groq', 'web']], ['prenota_ricerca_chiave', CERCA, ['cloudflare', 'web']]] as const) {
-    it(`${passo} (${p[0]}), sse=${stream}: annullata prima che arrivi la risposta, non si conferma finché l’invio può partire`, async () => {
-      permessi = [...p]; const attese: number[] = []; let una = true; m.dopo = (n) => { if (n === passo && una) { una = false; attese.push(annulla()); } };
-      const r = await chiedi(q, stream); expect(attese[0]).toBeGreaterThan(0); expect(r.status).toBe(401); expect(await r.text()).not.toContain('cortesi');
-      // Un solo invio, quello già autorizzato, prima della conferma. Chiusa la domanda, la conferma è immediata.
-      expect(fuori).toHaveLength(1); expect(fuori[0].fuori).toBe(false); expect(annulla()).toBe(0);
+describe('API40D-1 e 2, API40E-3: la conferma arriva solo quando il server ha finito', () => {
+  for (const stream of [false, true]) for (const passo of SI) {
+    it(`${passo}, sse=${stream}: annullata fra il sì e la risposta. In attesa finché può uscire qualcosa, qualunque ora segnino gli orologi`, async () => {
+      permessi = passo === 'prenota_ricerca_chiave' ? ['groq', 'web'] : ['groq']; const visti: string[] = [];
+      // Il database corre avanti di minuti e di giorni, torna indietro; il server resta fermo; poi il contrario.
+      m.dopo = (n) => { if (n !== passo || visti.length) return; visti.push(annulla()); for (const s of [40, 33 * 60, 86_400 * 3, -86_400 * 9]) { m.sfasato += s * 1_000; visti.push(annulla()); } m.passa(3_600_000); visti.push(annulla()); m.passa(-3_600_000); };
+      const r = await chiedi(chiediPer(passo), stream), t = await r.text(); expect(visti).not.toContain('confermata'); expect(visti).toHaveLength(6);
+      expect(fuori.filter((x) => x.dopo)).toHaveLength(passo === 'chiudi_api' ? 0 : 1); expect([...fuori, ...uscite].some((x) => x.fuori)).toBe(false); expect(t.includes('cortesi')).toBe(passo === 'chiudi_api');
+      // Finita davvero, la conferma è immediata.
+      expect(annulla()).toBe('confermata');
     });
-    it(`${passo} (${p[0]}), sse=${stream}: il sì arriva in ritardo, dopo la conferma: non parte nulla`, async () => {
-      permessi = [...p]; m.dopo = (n) => { if (n === passo && !m.chiesta) finoAllaConferma(); };
-      const r = await chiedi(q, stream); expect(m.confermata).toBe(true); expect(r.status).toBe(401); expect(fuori).toEqual([]); expect(esterne()).toBeLessThanOrEqual(10);
+    it(`${passo}, sse=${stream}: server sospeso fra il controllo e l'uscita`, async () => {
+      permessi = passo === 'prenota_ricerca_chiave' ? ['groq', 'web'] : ['groq']; const visti: string[] = [], sospeso = () => { m.sfasato += 3_600_000; visti.push(annulla()); };
+      // Il processo si ferma dopo il controllo e prima di spedire o consegnare: per il database passa un'ora.
+      if (passo === 'chiudi_api') { const vera = TextEncoder.prototype.encode; let una = true; vi.spyOn(TextEncoder.prototype, 'encode').mockImplementation(function (this: TextEncoder, x?: string) { if (una && x?.includes('cortesi') && ordine.at(-1) === 'chiudi_api') { una = false; sospeso(); } return vera.call(this, x); }); }
+      else { const vera = AbortSignal.timeout; vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { if (ordine.at(-1) === passo && !visti.length) sospeso(); return vera.call(AbortSignal, ms); }); }
+      await (await chiedi(chiediPer(passo), stream)).text(); expect(visti).toEqual(['muta']); expect([...fuori, ...uscite].some((x) => x.fuori)).toBe(false); expect(annulla()).toBe('confermata');
     });
   }
-  it('la conferma arriva al massimo dopo la durata del turno, anche se il server muore a metà', async () => {
-    m.dopo = (n) => { if (n === 'prenota_modello_chiave') throw new Error('server caduto'); }; const vera = m.rpc.bind(m); m.rpc = (n, a) => n === 'chiudi_api' ? stato(500) : vera(n, a);
-    await chiedi(D); expect(annulla()).toBeGreaterThan(25); expect(finoAllaConferma()).toBeLessThanOrEqual(DURATA + MARGINE);
+  it('un server che muore a metà non conferma mai: prima in attesa, poi muta, dopo giorni ancora muta', async () => {
+    const vera = m.rpc.bind(m); m.rpc = (n, a) => /chiudi_api|fine_turno/.test(n) ? stato(500) : vera(n, a); await (await chiedi(D)).text(); expect(annulla()).toBe('attesa');
+    m.sfasato += 599_000; expect(annulla()).toBe('attesa'); m.sfasato += 5_000; expect(annulla()).toBe('muta'); m.sfasato += 86_400_000 * 5; expect(annulla()).toBe('muta'); expect(m.db.elenca_chiavi({ p_utente: 'u' }).chiavi).toEqual([]);
+    // Se torna, può solo dire di aver finito.
+    m.rpc = vera; const [id] = [...m.db.turni.keys()]; expect(m.db.prenota_modello_chiave({ p_turno: id, p_candidati: [], p_pause: {} })).toBe('annullata'); m.db.fine_turno({ p_turno: id }); expect(annulla()).toBe('confermata');
   });
-  it('un’AI lenta: il turno scade, l’invio si interrompe e solo dopo arriva la conferma', async () => {
-    // Turni di un decimo di secondo, con il tempo vero: `fetch` riceve un segnale che scatta davvero.
-    const { v, turno } = await Turno.chiedi(async () => 'x', (x) => x, 0.1); expect(v).toBe('x'); let interrotto = false;
-    vi.stubGlobal('fetch', (_: string, i: RequestInit) => new Promise((_, no) => i.signal!.addEventListener('abort', () => { interrotto = true; no(new Error('fermo')); })));
-    await expect(turno!.fetch('http://x', { signal: AbortSignal.timeout(5_000) })).rejects.toThrow('fermo'); expect(interrotto).toBe(true);
-    await expect(turno!.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto);
+  it('ogni risposta persa del database: il turno si chiude lo stesso', async () => {
+    for (const perso of ['apri_chiave', 'prenota_modello_chiave', 'chiudi_api']) for (const quando of ['prima', 'dopo'] as const) {
+      azzeraFreno(); m = new Mondo(m.impronta); m[quando] = (n: string) => n === perso ? stato(500) : null; ordine = []; uscite = []; const r = await chiedi(D), t = JSON.stringify([perso, quando, ordine]); await r.text().catch(() => ''); expect(r.status, t).toBe(503); expect(finiti(), t).toBe(true); expect(ora(), t).toBe(perso === 'chiudi_api' && quando === 'dopo' ? 30 : 0); expect(uscite, t).toEqual([]); expect(esterne(), t).toBeLessThanOrEqual(10); expect(annulla(), t).toBe('confermata');
+    }
   });
-  it('un sì vale per un solo invio', async () => {
-    let n = 0; vi.stubGlobal('fetch', async () => { n++; return new Response('ok'); }); const { turno } = await Turno.chiedi(async () => 'x', (x) => x);
-    await turno!.fetch('http://x'); await expect(turno!.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); expect(n).toBe(1);
-    // Un no, un errore o una risposta persa tolgono anche il sì di prima.
-    await turno!.rinnova(async () => true, Boolean); await turno!.rinnova(async () => false, Boolean); await expect(turno!.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto);
-    await turno!.rinnova(async () => true, Boolean); await turno!.rinnova(async () => { throw new Error('rete'); }, Boolean).catch(() => {}); await expect(turno!.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); expect(n).toBe(1);
+  it('un sì vale per un solo invio, e il sì dopo ferma l’invio di prima', async () => {
+    let n = 0; const segnali: AbortSignal[] = []; vi.stubGlobal('fetch', async (_: string, i: RequestInit) => { n++; segnali.push(i.signal!); return new Response('ok'); }); const t = new Turno();
+    await expect(t.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); await t.chiedi(async () => true, Boolean); await t.fetch('http://x'); await expect(t.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); expect(n).toBe(1);
+    expect(segnali[0].aborted).toBe(false); await t.chiedi(async () => false, Boolean); expect(segnali[0].aborted).toBe(true); await expect(t.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto);
+    await t.chiedi(async () => true, Boolean); await t.chiedi(async () => { throw new Error('rete'); }, Boolean).catch(() => {}); await expect(t.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); await t.chiedi(async () => true, Boolean); t.butta(); await expect(t.fetch('http://x')).rejects.toBeInstanceOf(TurnoScaduto); expect(n).toBe(1);
   });
-  it('gli orologi di server e database possono essere sfasati di ore', async () => {
-    for (const h of [-13, -1, 1, 13]) { azzeraFreno(); m = new Mondo(m.impronta); m.sfasato = h * 3_600_000; m.dopo = (n) => { if (n === 'prenota_modello_chiave' && !m.chiesta) finoAllaConferma(); }; fuori = []; expect((await chiedi(D)).status).toBe(401); expect(fuori.filter((x) => x.corpo.messages)).toEqual([]); }
+  it('un’AI lenta si interrompe con il tempo vero', async () => {
+    let interrotto = false; vi.stubGlobal('fetch', (_: string, i: RequestInit) => new Promise((_, no) => i.signal!.addEventListener('abort', () => { interrotto = true; no(new Error('fermo')); }))); const t = new Turno(); await t.chiedi(async () => true, Boolean, 0.1); await expect(t.fetch('http://x', { signal: AbortSignal.timeout(5_000) })).rejects.toThrow('fermo'); expect(interrotto).toBe(true);
+  });
+  for (const stream of [false, true]) {
+    it(`sse=${stream}: nessuno preleva la risposta: finché può uscire si aspetta; chi se ne va la fa buttare`, async () => {
+      const r = await chiedi(D, stream); expect(r.status).toBe(200); expect(annulla()).toBe('attesa'); expect(uscite).toEqual([]); await r.body!.cancel(); expect(annulla()).toBe('confermata'); expect(uscite).toEqual([]);
+    });
+    it(`sse=${stream}: prelevata troppo tardi: non esce e il turno finisce`, async () => { const r = await chiedi(D, stream); m.passa(11_000); await expect(r.text()).rejects.toThrow(); expect(uscite).toEqual([]); expect(finiti()).toBe(true); });
+    it(`sse=${stream}: il testo esce prima che il server dica di aver finito`, async () => { let alla = -1; m.prima = (n) => { if (n === 'fine_turno') alla = uscite.length; }; expect(await (await chiedi(D, stream)).text()).toContain('cortesi'); expect(alla).toBe(1); expect(ordine.at(-1)).toBe('fine_turno'); });
+  }
+  it('nessuno preleva mai: dopo dieci secondi veri si butta da sola', async () => { await chiedi(D); expect(finiti()).toBe(false); await new Promise((r) => setTimeout(r, 10_300)); expect(finiti()).toBe(true); expect(uscite).toEqual([]); }, 15_000);
+  it('chiudere o finire due volte non consegna e non restituisce due volte', async () => {
+    await (await chiedi(D)).text(); const [id] = [...m.db.turni.keys()]; m.db.rigaUso('u', m.db.oggi()).secondi = 100; for (const si of [true, false]) { expect(m.db.chiudi_api({ p_turno: id, p_pause: {}, p_consegna: si })).toBe(false); m.db.fine_turno({ p_turno: id }); } expect(ora()).toBe(100);
   });
 });
 
-describe('API40D-2: fra il sì del database e la consegna', () => {
-  for (const stream of [false, true]) {
-    it(`sse=${stream}: annullata dopo la chiusura, la conferma aspetta che la consegna non possa più avvenire`, async () => {
-      let attesa = -1; m.dopo = (n) => { if (n === 'chiudi_api') attesa = annulla(); }; const r = await chiedi(D, stream); expect(attesa).toBeGreaterThan(0);
-      // Consegnata prima della conferma: è già trasmessa. Dopo la conferma non si può più leggere.
-      expect(m.confermata).toBe(false); expect(await r.text()).toContain('cortesi');
-    });
-    it(`sse=${stream}: il sì arriva dopo la conferma: niente risposta`, async () => {
-      m.dopo = (n) => { if (n === 'chiudi_api') finoAllaConferma(); }; const r = await chiedi(D, stream); expect(m.confermata).toBe(true); expect(r.status).toBe(503); expect(await r.text()).not.toContain('cortesi');
-    });
-    it(`sse=${stream}: la risposta è pronta ma nessuno la preleva: dopo la conferma il testo non esce`, async () => {
-      const r = await chiedi(D, stream); expect(r.status).toBe(200); expect(finoAllaConferma()).toBeLessThanOrEqual(CONSEGNA + MARGINE); const t = await r.text().catch((e) => `errore ${e.constructor.name}`); expect(t).not.toContain('cortesi'); expect(t).toContain('errore');
-    });
-  }
-  it('chiudere due volte non consegna e non restituisce due volte', async () => {
-    await chiedi(D); const [id] = [...m.db.turni.keys()]; m.db.rigaUso('u', m.db.oggi()).secondi = 100; const c = { p_turno: id, p_dura: 10, p_pause: {} };
-    expect(m.db.chiudi_api({ ...c, p_consegna: true })).toBe(false); expect(m.db.chiudi_api({ ...c, p_consegna: false })).toBe(false); expect(ora()).toBe(100);
+const conAuth = (auth: () => Response | Promise<Response>) => { vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it'); const finto = globalThis.fetch; let via = 0; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => u.endsWith('/auth/v1/user') ? Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' }) : u.includes('/admin/users/') ? (via++, auth()) : finto(u, i)); return () => via; };
+const bearer = { headers: { authorization: 'Bearer t' }, method: 'DELETE' }, elimina = () => ELIMINA(new Request('http://app/api/account', bearer)), via = async (id: string) => (await ANNULLA(new Request('http://app/api/chiavi', { ...bearer, body: JSON.stringify({ id }) })));
+const crea = () => m.db.crea_chiave({ p_utente: 'u', p_nome: 'n', p_impronta: 'f'.repeat(64), p_coda: 'abcd', p_ricordi: false, p_web: true });
+
+describe('API40E-1: eliminazione dell’account', () => {
+  for (const stream of [false, true]) it(`sse=${stream}: durante DELETE non nascono chiavi e non partono domande`, async () => {
+    let creata = '', r!: Response; const volte = conAuth(async () => { creata = crea(); r = await chiedi(D, stream); m.db.cascata('u'); return Response.json({}); });
+    expect((await elimina()).status).toBe(200); expect(volte()).toBe(1); expect(creata).toBe('eliminazione'); expect(r.status).toBe(401); expect(fuori).toEqual([]); expect(uscite).toEqual([]);
   });
-  it('le API dell’app dicono quanto manca e confermano solo a zero', async () => {
-    vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it'); const finto = globalThis.fetch; vi.stubGlobal('fetch', (u: string, i: RequestInit) => u.endsWith('/auth/v1/user') ? Promise.resolve(Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' })) : finto(u, i));
-    const id = 'a'.repeat(36), via = async () => (await ANNULLA(new Request('http://app/api/chiavi', { method: 'DELETE', body: JSON.stringify({ id }), headers: { authorization: 'Bearer t' } }))).json(); m.k.id = id;
-    await chiedi(D); const uno = await via(); expect(uno.attesa).toBeGreaterThan(0); expect(uno.chiavi).toMatchObject([{ id, attesa: uno.attesa }]); expect((await chiedi(D)).status).toBe(401);
-    m.passa(uno.attesa * 1_000); expect(await via()).toMatchObject({ attesa: 0, chiavi: [] }); expect(await via()).toMatchObject({ attesa: 0 });
+  it('una domanda in corso la ferma, e intanto non resta nessun impedimento', async () => {
+    const volte = conAuth(() => { m.db.cascata('u'); return Response.json({}); }), r = await chiedi(D); expect((await elimina()).status).toBe(409); expect(volte()).toBe(0); expect(m.db.eliminazioni.size).toBe(0); expect((await chiedi(D)).status).toBe(401);
+    await r.text(); expect((await elimina()).status).toBe(200); expect(volte()).toBe(1);
   });
-  it('una risposta vuota o strana del database non vale come conferma', async () => {
-    vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it'); let detto: any = null, via = 0; vi.stubGlobal('fetch', async (u: string) => u.endsWith('/auth/v1/user') ? Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' }) : u.includes('/admin/users/') ? (via++, Response.json({})) : u.endsWith('annulla_chiave') ? (detto === 'vuota' ? new Response(null, { status: 204 }) : Response.json(detto)) : Response.json({ chiavi: [], oggi: 0 }));
-    for (const x of [null, 'vuota', '0', false, {}, -1]) { detto = x; const h = { headers: { authorization: 'Bearer t' }, method: 'DELETE' }; expect((await ANNULLA(new Request('http://app/', { ...h, body: JSON.stringify({ id: 'a'.repeat(36) }) }))).status, String(x)).toBe(503); expect((await ELIMINA(new Request('http://app/', h))).status, String(x)).not.toBe(200); }
-    expect(via).toBe(0);
+  it('rifiuto certo di Auth: si libera. Errore, silenzio o 404: l’impedimento resta e si può ripetere', async () => {
+    for (const [n, libera] of [[401, true], [403, true], [422, true], [429, true], [404, false], [408, false], [500, false], [504, false], [0, false]] as const) { m = new Mondo(m.impronta); conAuth(() => { if (!n) throw new Error('rete'); return stato(n); }); expect((await elimina()).status, String(n)).toBe(502); expect(crea(), String(n)).toBe(libera ? 'ok' : 'eliminazione'); expect(m.db.chiavi.filter((k: any) => k.impronta === m.impronta && k.annullata === null)).toEqual([]); }
   });
-  it('eliminare l’account aspetta la stessa conferma', async () => {
-    vi.stubEnv('PROPRIETARIO_EMAIL', 'io@x.it'); const finto = globalThis.fetch; let via = 0, manca = false; vi.stubGlobal('fetch', (u: string, i: RequestInit) => u.endsWith('/auth/v1/user') ? Promise.resolve(Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' })) : u.includes('/admin/users/') ? (via++, Promise.resolve(Response.json({}))) : manca ? Promise.resolve(stato(404)) : finto(u, i));
-    const elimina = () => ELIMINA(new Request('http://app/api/account', { method: 'DELETE', headers: { authorization: 'Bearer t' } }));
-    await chiedi(D); const r = await elimina(); expect(r.status).toBe(409); expect((await r.json()).errore).toContain('secondi'); expect(via).toBe(0); expect((await chiedi(D)).status).toBe(401);
-    m.passa(15_000); expect((await elimina()).status).toBe(200); expect(via).toBe(1); manca = true; expect((await elimina()).status).toBe(200); expect(via).toBe(2);
+  it('due tentativi insieme: il rifiuto dell’uno non toglie l’impedimento dell’altro', async () => {
+    let n = 0, dentro = ''; conAuth(async () => { if (n++) return stato(403); expect((await elimina()).status).toBe(502); dentro = crea(); m.db.cascata('u'); return Response.json({}); }); expect((await elimina()).status).toBe(200); expect(dentro).toBe('eliminazione');
   });
+  it('risposta vuota, strana, 404 o funzione che manca: non è una conferma e Auth non si chiama', async () => {
+    for (const x of [null, 'vuota', 0, '0', false, {}, '', 'CONFERMATA', 404, 500]) { const volte = conAuth(() => Response.json({})), f = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => /prepara_eliminazione|annulla_chiave/.test(u) ? typeof x === 'number' && x > 0 ? Response.json({ code: 'PGRST202' }, { status: x }) : x === 'vuota' ? new Response(null, { status: 204 }) : Response.json(x) : f(u, i)); expect((await elimina()).status, String(x)).toBe(503); expect((await via('a'.repeat(36))).status, String(x)).toBe(503); expect(volte(), String(x)).toBe(0); }
+  });
+  it('le API dell’app dicono «confermata» solo quando lo è', async () => {
+    conAuth(() => stato(500)); const id = 'a'.repeat(36); m.k.id = id; const r = await chiedi(D), uno = await (await via(id)).json(); expect(uno).toMatchObject({ stato: 'attesa', chiavi: [{ id, stato: 'attesa' }] }); expect((await chiedi(D)).status).toBe(401); await r.text(); expect(await (await via(id)).json()).toMatchObject({ stato: 'confermata', chiavi: [] }); expect(await (await via(id)).json()).toMatchObject({ stato: 'confermata' });
+  });
+});
+
+describe('API40E-2: un sì superato non si riusa', () => {
+  const env = { OPENROUTER_APIKEY: 'o' }, SI1 = async () => conto(), NO1 = async () => Response.json({ data: { is_free_tier: false } });
+  const brutte: [string, () => Promise<Response>][] = [['no', NO1], ['500', async () => stato(500)], ['rete', async () => { throw new Error('x'); }], ['vuota', async () => Response.json(null)], ['non JSON', async () => new Response('<html>')], ['stringa', async () => Response.json({ data: { is_free_tier: 'true' } })], ['senza campo', async () => Response.json({ data: {} })]];
+  const chiama = (f: () => Promise<Response>, margine = 0) => contoGratuito('openrouter', env, f as any, margine);
+  for (const [nome, brutta] of brutte) it(`dopo «${nome}» il sì di prima non vale più, nemmeno per la chat`, async () => { expect(await chiama(SI1)).toBe(true); m.passa(500_000); expect(await chiama(brutta, 120_000)).toBe(false); expect(contoRecente(env)).toBe(false); let n = 0; expect(await chiama(async () => { n++; return NO1(); })).toBe(false); expect(n).toBe(1); });
+  it('esiti fuori ordine, in tutti gli ordini: un sì vale solo se nessun esito diverso è arrivato mentre era in viaggio', async () => {
+    for (const [, brutta] of brutte.slice(0, 3)) for (const primo of ['si', 'no']) for (const arriva of ['si', 'no']) {
+      azzeraControlli(); const code: Record<string, () => void> = {}, lancia = (k: string, f: () => Promise<Response>) => chiama(() => new Promise((si, no) => { code[k] = () => { f().then(si, no); }; }) as any);
+      const p: Record<string, Promise<boolean>> = {}; for (const k of [primo, primo === 'si' ? 'no' : 'si']) p[k] = lancia(k, k === 'si' ? SI1 : brutta); code[arriva](); await p[arriva]; const altro = arriva === 'si' ? 'no' : 'si'; code[altro](); await p[altro]; expect(contoRecente(env), `${primo} ${arriva}`).toBe(false); if (arriva === 'no') expect(await p.si).toBe(false);
+    }
+  });
+  it('la validità parte da quando si chiede, non da quando arriva la risposta; un’altra chiave non la eredita', async () => { await chiama(async () => { m.passa(4_000); return conto(); }); m.passa(596_001); expect(contoRecente(env)).toBe(false); azzeraControlli(); await chiama(SI1); expect(contoRecente({ OPENROUTER_APIKEY: 'altra' })).toBe(false); m.passa(-1_000); expect(contoRecente(env)).toBe(false); });
+  it('conto a pagamento: la pausa arriva nel database per le altre copie; un errore no. Un costo in una risposta toglie il sì', async () => {
+    for (const [brutta, ferma] of [[NO1, true], [async () => stato(500), false]] as const) { azzeraFreno(); azzeraControlli(); m = new Mondo(m.impronta); fa = (x) => x.url.endsWith('/key') ? brutta() : dice(BUONA); await (await chiedi(D)).text(); expect((m.db.modelli.get('fornitore:openrouter')?.pausa ?? 0) > m.db.ora()).toBe(ferma); expect(fuori.some((x) => x.chi === 'openrouter' && x.corpo.messages)).toBe(false); }
+    azzeraFreno(); azzeraControlli(); permessi = ['openrouter']; vi.stubEnv('OPENROUTER_APIKEY', 'o'); m = new Mondo(m.impronta); fa = (x) => x.url.endsWith('/key') ? conto() : Response.json({ choices: [{ message: { content: BUONA } }], usage: { cost: 1 } }); await (await chiedi(D)).text(); expect(contoRecente(env)).toBe(false);
+  });
+  it('un no arrivato fra la prenotazione e l’invio ferma l’invio', async () => { permessi = ['openrouter']; await chiama(SI1); m.dopo = (n) => { if (n === 'prenota_modello_chiave') return void 0; }; const f = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { const r = await f(u, i); if (u.endsWith('prenota_modello_chiave')) { m.passa(1); await chiama(NO1, 1e9); } return r; }); expect((await chiedi(D)).status).toBe(503); expect(fuori).toEqual([]); });
 });
 
 describe('API40D-3: il controllo del conto OpenRouter non cade mai fra prenotazione e invio', () => {
   it('il caso di ChatGPT: +599.500 ms, poi +1.000 ms al ritorno della prenotazione', async () => {
-    permessi = ['openrouter']; await chiedi(D); m.passa(599_500); azzeraFreno(); ordine = []; fuori = []; m.dopo = (n) => { if (n === 'prenota_modello_chiave') m.passa(1_000); }; let chiavi = 0; fa = (x) => { if (x.url.endsWith('/key')) { chiavi++; expect(ordine).not.toContain('prenota_modello_chiave'); return conto(); } return dice(BUONA); };
-    expect((await chiedi(D)).status).toBe(200); expect(chiavi).toBe(1); expect(ordine).toEqual(['apri_chiave', 'inizia_api', 'openrouter', 'prenota_modello_chiave', 'openrouter', 'chiudi_api']);
+    permessi = ['openrouter']; await (await chiedi(D)).text(); m.passa(599_500); azzeraFreno(); ordine = []; fuori = []; m.dopo = (n) => { if (n === 'prenota_modello_chiave') m.passa(1_000); }; let chiavi = 0; fa = (x) => { if (x.url.endsWith('/key')) { chiavi++; expect(ordine).not.toContain('prenota_modello_chiave'); return conto(); } return dice(BUONA); };
+    const r = await chiedi(D); expect(r.status).toBe(200); await r.text(); expect(chiavi).toBe(1); expect(ordine).toEqual(['apri_chiave', 'openrouter', 'prenota_modello_chiave', 'openrouter', 'chiudi_api', 'fine_turno']);
   });
   it('per ogni istante della validità: mai un /key dopo una prenotazione, mai un’inferenza senza controllo valido', async () => {
     permessi = ['openrouter'];
     for (const passati of [0, 1_000, 470_000, 479_999, 480_001, 599_000, 599_999, 600_000, 900_000]) for (const ritardo of [0, 1_000, 29_000]) for (const gratis of [true, false]) {
-      azzeraFreno(); azzeraControlli(); m = new Mondo(m.impronta); fa = normale; await chiedi(D); m.passa(passati); ordine = []; fuori = []; m.dopo = (n) => { if (n === 'prenota_modello_chiave') m.passa(ritardo); }; let visto = passati < 600_000 ? Date.now() - passati : -Infinity;
-      fa = (x) => { if (x.url.endsWith('/key')) { if (gratis) visto = Date.now(); return Response.json({ data: { is_free_tier: gratis } }); } expect(Date.now() - visto).toBeLessThan(600_000); return dice(BUONA); };
-      await chiedi(D); const t = JSON.stringify([passati, ritardo, gratis, ordine]), k = fuori.findIndex((x) => x.url.endsWith('/key')); expect(k, t).toBeLessThanOrEqual(0); if (k === 0) expect(ordine.indexOf('openrouter'), t).toBe(2); if (k === 0 && !gratis) expect(fuori, t).toHaveLength(1);
+      azzeraFreno(); azzeraControlli(); m = new Mondo(m.impronta); fa = normale; await (await chiedi(D)).text(); m.passa(passati); ordine = []; fuori = []; m.dopo = (n) => { if (n === 'prenota_modello_chiave') m.passa(ritardo); }; let visto = passati < 600_000 ? Date.now() - passati - 100 : -Infinity;
+      fa = (x) => { if (x.url.endsWith('/key')) { visto = gratis ? Date.now() : -Infinity; return Response.json({ data: { is_free_tier: gratis } }); } expect(Date.now() - visto).toBeLessThan(600_100); return dice(BUONA); };
+      await (await chiedi(D)).text().catch(() => ''); const t = JSON.stringify([passati, ritardo, gratis, ordine]), k = fuori.findIndex((x) => x.url.endsWith('/key')); expect(k, t).toBeLessThanOrEqual(0); if (k === 0) expect(ordine.indexOf('openrouter'), t).toBe(1); if (k === 0 && !gratis) expect(fuori, t).toHaveLength(1);
     }
   });
   it('se il controllo scade comunque a metà domanda non si spedisce e non si controlla lì', async () => {
-    permessi = ['openrouter']; await chiedi(D); m.passa(400_000); azzeraFreno(); ordine = []; fuori = []; const spia = Date.now; Date.now = () => spia() + (ordine.includes('prenota_modello_chiave') ? 300_000 : 0);
+    permessi = ['openrouter']; await (await chiedi(D)).text(); m.passa(400_000); azzeraFreno(); ordine = []; fuori = []; const spia = Date.now; Date.now = () => spia() + (ordine.includes('prenota_modello_chiave') ? 300_000 : 0);
     try { expect((await chiedi(D)).status).toBe(503); expect(fuori).toEqual([]); } finally { Date.now = spia; }
   });
 });
 
+const secondiDiRoma = (t: number) => { const o = new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome' }).split(':').map(Number); return o[0] * 3_600 + o[1] * 60 + o[2]; };
 describe('API40D-5: i secondi tornano alla prenotazione', () => {
-  const aMezzanotte = (prima: number) => { const o = new Date(m.db.ora()).toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome' }).split(':').map(Number); m.sfasato += 86_400_000 - (o[0] * 3_600 + o[1] * 60 + o[2] + prima) * 1_000; };
   for (const altri of [0, 100]) it(`chiusa dopo mezzanotte, ${altri ? 'con' : 'senza'} consumi nel giorno nuovo`, async () => {
-    aMezzanotte(5); const ieri = m.db.oggi(); let n = 0; permessi = ['groq']; fa = () => { if (!n++) { m.passa(10_000); expect(m.db.oggi()).not.toBe(ieri); if (altri) m.db.prenota_uso({ p_utente: 'u', p_secondi: altri }); } return stato(500); };
+    m.sfasato += 86_400_000 - (secondiDiRoma(m.db.ora()) + 5) * 1_000; const ieri = m.db.oggi(); let n = 0; permessi = ['groq']; fa = () => { if (!n++) { m.passa(10_000); expect(m.db.oggi()).not.toBe(ieri); if (altri) m.db.prenota_uso({ p_utente: 'u', p_secondi: altri }); } return stato(500); };
     expect((await chiedi(D)).status).toBe(503); expect(m.db.rigaUso('u', ieri).secondi).toBe(0); expect(m.db.rigaUso('u', m.db.oggi())?.secondi ?? 0).toBe(altri);
   });
-  it('nella chat e nella voce: di giorno la funzione di sempre, a cavallo quella con il giorno, nel dubbio nessun conto toccato', async () => {
-    const o = new Date(Date.now()).toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome' }).split(':').map(Number), manca = 86_400_000 - (o[0] * 3_600 + o[1] * 60 + o[2]) * 1_000; m.passa(manca + 12 * 3_600_000);
+  it('chat e voce: di giorno la funzione di sempre, a cavallo quella con il giorno, nel dubbio nessuna restituzione ma ogni consumo in più', async () => {
+    m.passa(86_400_000 - secondiDiRoma(Date.now()) * 1_000 + 12 * 3_600_000);
     vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { const nome = u.split('/').at(-1)!; db.push({ nome, corpo: JSON.parse(String(i.body)) }); return Response.json(nome === 'prenota_uso' ? 'ok' : null); });
     const g = await prenotaUso('u', 30); expect(g).toBe(giornoRoma()); await correggiUso('u', -30, {}, g); expect(db.at(-1)).toMatchObject({ nome: 'correggi_uso', corpo: { p_delta: -30 } });
-    m.passa(12 * 3_600_000 - 10_000); const sera = await prenotaUso('u', 30); expect(sera).toBe(g); m.passa(20_000); await correggiUso('u', -30, { x: 1 }, sera); expect(db.at(-1)).toEqual({ nome: 'restituisci_uso', corpo: { p_utente: 'u', p_delta: -30, p_pause: { x: 1 }, p_giorno: g } });
-    m.passa(86_400_000 - 10_500); const dubbio = await prenotaUso('u', 30); expect(dubbio).toBeNull(); await correggiUso('u', -30, { x: 1 }, dubbio); expect(db.at(-1)).toMatchObject({ nome: 'restituisci_uso', corpo: { p_delta: 0, p_pause: { x: 1 } } });
+    m.passa(12 * 3_600_000 - 10_000); const sera = await prenotaUso('u', 30); expect(sera).toBe(g); m.passa(20_000); for (const delta of [-15, 40]) { await correggiUso('u', delta, { x: 1 }, sera); expect(db.at(-1)).toEqual({ nome: 'restituisci_uso', corpo: { p_utente: 'u', p_delta: delta, p_pause: { x: 1 }, p_giorno: g } }); }
+    m.passa(86_400_000 - 10_500); const dubbio = await prenotaUso('u', 30); expect(dubbio).toBeNull(); await correggiUso('u', -30, { x: 1 }, dubbio); expect(db.at(-1)).toMatchObject({ nome: 'restituisci_uso', corpo: { p_delta: 0, p_pause: { x: 1 } } }); await correggiUso('u', 40, {}, dubbio); expect(db.at(-1)).toMatchObject({ nome: 'restituisci_uso', corpo: { p_delta: 40 } });
+  });
+  for (const durata of [3, 15, 200]) for (const dubbio of [false, true]) it(`voce di ${durata} secondi che finisce dopo mezzanotte${dubbio ? ', giorno incerto' : ''}`, async () => {
+    const { POST: TRASCRIVI } = await import('@/app/api/trascrivi+api'); m.passa(86_400_000 - (secondiDiRoma(Date.now()) + (dubbio ? 1 : 20)) * 1_000 + (dubbio ? 0 : 0)); const ieri = m.db.oggi(), domani = new Date(Date.parse(ieri) + 86_400_000).toISOString().slice(0, 10); m.db.uso.set(`u|${domani}`, { secondi: 70, richieste: 1, ricerche: 0, minuto: -1, delMinuto: 0 }); permessi = [...PERMESSI];
+    vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => { if (u.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' }); if (u.includes('/audio/')) { m.passa(60_000); return Response.json({ text: 'Buongiorno a tutti quanti', duration: durata, segments: [] }, { headers: { 'x-ratelimit-limit-requests': '100' } }); } const nome = u.split('/').at(-1)!, a = JSON.parse(String(i.body)); if (nome === 'leggi_consenso') return Response.json(m.db.permessi.get('u')); if (nome === 'prenota_uso') return Response.json(m.db.prenota_uso(a)); if (nome === 'prenota_modello') return Response.json(m.db.prenota_modello(a)); return Response.json(m.db[nome](a)); });
+    m.permessi = permessi; const r = await TRASCRIVI(new Request('http://app/api/trascrivi', { method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'audio/webm' }, body: new Uint8Array(2_000) })); expect(r.status).toBe(200);
+    const [a, b] = [ieri, domani].map((g) => m.db.rigaUso('u', g).secondi); if (!dubbio) expect([a, b]).toEqual([durata, 70]); else expect(a + b - 70).toBe(Math.max(15, durata));
   });
 });
 
-it('tremila storie a caso: ritardi, risposte perse, orologi sfasati, mezzanotte e revoche in ogni punto', async () => {
+it('tremila storie a caso: ritardi, risposte perse, orologi che saltano, mezzanotte e revoche in ogni punto', async () => {
   let s = Number(process.env.SEME ?? 20261228); const dado = (n: number) => { s = (Math.imul(s, 1_103_515_245) + 12_345) >>> 0; return Math.floor((s / 4_294_967_296) * n); }; const uno = <T,>(l: readonly T[]) => l[dado(l.length)];
-  const DOMANDE = [D, CERCA, 'Quanto fa 12 per 12?', 'Amanita phalloides è velenosa?', 'Cerca sul web gli studi su Boletus edulis', 'Cerca sul web cosa dicono su Instagram del burro', 'Cerca sul web com’era il sito repubblica.it nel 2005', `Riassumi: ${'parola '.repeat(1_600)}`]; const guai: string[] = []; let massimo = 0, revocate = 0, confermate = 0, buone = 0, dopoIlSi = 0, mezzanotti = 0;
+  const DOMANDE = [D, CERCA, 'Quanto fa 12 per 12?', 'Amanita phalloides è velenosa?', 'Cerca sul web gli studi su Boletus edulis', 'Cerca sul web cosa dicono su Instagram del burro', 'Cerca sul web com’era il sito repubblica.it nel 2005', `Riassumi: ${'parola '.repeat(1_600)}`]; const guai: string[] = []; let massimo = 0, revocate = 0, confermate = 0, buone = 0, dopoIlSi = 0, giorni = 0, salti = 0;
   for (let i = 0; i < 3_000; i++) {
-    azzeraFreno(); m = new Mondo(m.impronta); if (dado(2)) azzeraControlli(); else m.passa(dado(700_000)); conWeb = dado(4) > 0; permessi = ['groq', 'cloudflare', 'openrouter', 'web', 'gemini'].filter(() => dado(4) > 0); ricordi = dado(2) ? [{ id: 1, tipo: 'fatto', testo: 'Ha un cane di nome Zorvex' }] : null; ordine = []; db = []; fuori = [];
-    m.sfasato = (dado(24) - 12) * 3_600_000; if (!dado(4)) { const o = new Date(m.db.ora()).toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome' }).split(':').map(Number); m.sfasato += 86_400_000 - (o[0] * 3_600 + o[1] * 60 + o[2] + dado(30)) * 1_000; }
-    const nasce = m.db.oggi(), domani = new Date(Date.parse(nasce) + 86_400_000).toISOString().slice(0, 10), conDomani = dado(2); m.db.uso.set(`u|${nasce}`, { secondi: 50, richieste: 1, ricerche: 0, minuto: -1, delMinuto: 0 }); if (conDomani) m.db.uso.set(`u|${domani}`, { secondi: 70, richieste: 1, ricerche: 0, minuto: -1, delMinuto: 0 });
-    // Il momento della revoca: un punto qualunque fra tutti i passi, prima o dopo la transazione, o durante un'AI.
-    const quando = dado(3) ? 1 + dado(16) : 0; let punto = 0, chiusaMale = false; const tocca = (n: string) => { if (++punto === quando) { annulla(); if (n === 'dopo') dopoIlSi++; if (!dado(3)) finoAllaConferma(); } }; const lento = () => { if (!dado(6)) m.passa(dado(20_000)); };
-    m.prima = (n) => { tocca('prima'); lento(); if (!dado(30)) { if (n === 'chiudi_api') chiusaMale = true; return stato(500); } }; m.dopo = (n, v) => { tocca('dopo'); lento(); if (n === 'chiudi_api' && v === true) chiusaMale = true; /* conto già chiuso come consegnato: se il sì arriva tardi i secondi restano spesi */ if (!dado(30)) { if (n === 'chiudi_api') chiusaMale = true; return stato(500); } };
-    fa = (x) => { tocca('fuori'); lento(); if (x.url.endsWith('/key')) return uno([conto, conto, () => stato(500)])(); return uno([() => normale(x), () => normale(x), () => dice(MONCA), () => dice(''), () => dice('<<<WEB x'), () => stato(500), () => stato(429), () => stato(401), () => stato(402), () => stato(404), () => Response.json({ choices: [{ message: { content: BUONA } }], usage: { cost: 1 } }), () => { throw new Error('rete'); }])(); };
-    const r = await chiedi(uno(DOMANDE), Boolean(dado(2))); m.prima = () => null; m.dopo = () => null; if (!dado(5)) m.passa(dado(15_000)); const gia = m.chiesta && m.confermata, testo = await r.text().catch(() => ''), uscita = r.status === 200 && testo.length > 0;
-    massimo = Math.max(massimo, esterne()); if (m.chiesta) revocate++; if (gia) confermate++; if (uscita) buone++; if (m.db.oggi() !== nasce) mezzanotti++;
-    // Consegnata o chiusa male: i secondi restano a questa domanda. In ogni altro caso i conti dei due giorni sono quelli di prima.
-    const sec = [nasce, domani].map((g) => m.db.rigaUso('u', g)?.secondi ?? 0), base = [50, conDomani ? 70 : 0], di = sec[0] - base[0] + sec[1] - base[1], conto1 = r.status === 200 ? di === 30 : chiusaMale ? di === 30 || di === 0 : di === 0 && sec[0] === base[0];
-    if (esterne() > 10 || fuori.some((x) => x.fuori) || fuori.filter((x) => x.dopo).length > 1 || (gia && uscita) || !conto1 || fuori.some((x) => /googleapis|sambanova/.test(x.chi)) || (ordine.filter((x) => x === 'chiudi_api').length !== 1 && ordine.includes('inizia_api'))) guai.push(`${i} stato ${r.status} richieste ${esterne()} confermata ${gia} secondi ${sec} ${JSON.stringify(fuori.map((x) => [x.chi, x.dopo, x.fuori]))} ${ordine.join(' ')}`);
+    azzeraFreno(); m = new Mondo(m.impronta); if (dado(2)) azzeraControlli(); else m.passa(dado(700_000)); conWeb = dado(4) > 0; permessi = ['groq', 'cloudflare', 'openrouter', 'web', 'gemini'].filter(() => dado(4) > 0); ricordi = dado(2) ? [{ id: 1, tipo: 'fatto', testo: 'Ha un cane di nome Zorvex' }] : null; ordine = []; db = []; fuori = []; uscite = [];
+    m.sfasato = (dado(24) - 12) * 3_600_000; if (!dado(4)) m.sfasato += 86_400_000 - (secondiDiRoma(m.db.ora()) + dado(30)) * 1_000;
+    const giorno = (n: number) => new Date(Date.parse(m.db.oggi()) + n * 86_400_000).toISOString().slice(0, 10), base = new Map<string, number>(); for (const [n, x] of [[-1, 40], [0, 50], [1, 70]]) if (n === 0 || dado(2)) { base.set(`u|${giorno(n)}`, x); m.db.uso.set(`u|${giorno(n)}`, { secondi: x, richieste: 1, ricerche: 0, minuto: -1, delMinuto: 0 }); } const nasce = m.db.oggi();
+    const quando = dado(3) ? 1 + dado(18) : 0; let punto = 0, confermato: string[] = [], si = false, uscitaPersa = false; const guarda = (n: string) => { if (++punto === quando) { annulla(); if (n === 'dopo') dopoIlSi++; } if (m.chiesta && dado(2)) confermato.push(annulla()); };
+    // I due orologi si muovono ognuno per conto suo: il database può saltare di ore in avanti o indietro in qualunque punto.
+    const lento = () => { if (!dado(6)) m.passa(dado(20_000)); if (!dado(8)) { m.sfasato += (dado(3) - 1) * dado(7_200_000); salti++; } };
+    m.prima = (n) => { guarda('prima'); lento(); if (!dado(30)) { if (n === 'fine_turno') uscitaPersa = true; return stato(500); } }; m.dopo = (n, v) => { if (n === 'chiudi_api' && v === true) si = true; guarda('dopo'); lento(); if (!dado(30)) return stato(500); };
+    fa = (x) => { guarda('fuori'); lento(); if (x.url.endsWith('/key')) return uno([conto, conto, () => stato(500), () => Response.json({ data: { is_free_tier: false } })])(); return uno([() => normale(x), () => normale(x), () => dice(MONCA), () => dice(''), () => dice('<<<WEB x'), () => stato(500), () => stato(429), () => stato(401), () => stato(402), () => stato(404), () => Response.json({ choices: [{ message: { content: BUONA } }], usage: { cost: 1 } }), () => { throw new Error('rete'); }])(); };
+    const r = await chiedi(uno(DOMANDE), Boolean(dado(2))); if (!dado(4)) m.passa(dado(15_000)); if (!dado(5)) guarda('lettura'); if (dado(6)) await r.text().catch(() => ''); else await r.body?.cancel();
+    m.prima = () => null; m.dopo = () => null; const t: any = [...m.db.turni.values()][0], testo = uscite.length > 0;
+    massimo = Math.max(massimo, esterne()); if (m.chiesta) revocate++; if (confermato.includes('confermata')) confermate++; if (testo) buone++; if (m.db.oggi() !== nasce) giorni++;
+    // Ogni secondo associato a questa domanda: 30 solo se il database ha detto sì alla consegna, o se nessuna chiusura gli è mai arrivata. Nessun altro giorno cambia.
+    const speso = t && (si || !t.chiuso) ? 30 : 0, conti = [...m.db.uso].filter(([k, v]: any) => v.secondi !== (base.get(k) ?? 0) + (t && k === `u|${t.giorno}` ? speso : 0));
+    const male = [esterne() > 10 && 'più di dieci', [...fuori, ...uscite].some((x) => x.fuori) && 'uscita dopo la conferma', fuori.filter((x) => x.dopo).length > 1 && 'più di un invio dopo la richiesta', conti.length && `conti ${JSON.stringify(conti)}`, uscite.length > 1 && 'due consegne', testo && !si && 'consegna senza sì', t && !t.finito && !uscitaPersa && 'turno rimasto aperto', fuori.some((x) => /googleapis|sambanova/.test(x.chi)) && 'fornitore vietato', m.chiesta && t?.finito && annulla() !== 'confermata' && 'conferma mancata', ordine.filter((x) => x === 'chiudi_api' || x === 'fine_turno').length > 2 && 'troppe chiusure'].filter(Boolean);
+    if (male.length) guai.push(`${i} ${male} stato ${r.status} ${ordine.join(' ')}`);
   }
-  if (process.env.SEME) process.stderr.write(`\nseme ${process.env.SEME}: massimo ${massimo}, revocate ${revocate}, dopo il sì ${dopoIlSi}, confermate prima di leggere ${confermate}, consegnate ${buone}, a cavallo di mezzanotte ${mezzanotti}\n`);
-  expect(guai.slice(0, 5), `${guai.length} su 3000, massimo ${massimo}`).toEqual([]); expect(revocate).toBeGreaterThan(300); expect(buone).toBeGreaterThan(300); expect(dopoIlSi).toBeGreaterThan(200); expect(confermate).toBeGreaterThan(200); expect(mezzanotti).toBeGreaterThan(50);
+  if (process.env.SEME) process.stderr.write(`\nseme ${process.env.SEME}: massimo ${massimo}, revocate ${revocate}, dopo il sì ${dopoIlSi}, confermate durante la domanda ${confermate}, consegnate ${buone}, salti d’orologio ${salti}, giorno cambiato ${giorni}\n`);
+  expect(guai.slice(0, 5), `${guai.length} su 3000, massimo ${massimo}`).toEqual([]); expect(revocate).toBeGreaterThan(300); expect(buone).toBeGreaterThan(300); expect(dopoIlSi).toBeGreaterThan(100); expect(confermate).toBeGreaterThan(100); expect(giorni).toBeGreaterThan(50);
 }, 90_000);

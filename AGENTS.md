@@ -495,3 +495,14 @@ Dalla quarta revisione di ChatGPT sulla PR 40 (`8b206bcb`, API40D-1…5), conseg
 - **Secondi.** Si restituiscono alla prenotazione, nel suo giorno e una volta sola: nel turno per l'API, con `restituisci_uso` per chat, voce, immagini e modelli 3D.
 - **Database finto.** Uno solo, `tests/aiuti/db-api.mjs`. Chi cambia la 0011 cambia anche quello: `test:sql` li confronta a caso e prova la rotta con dodici sessioni PostgreSQL.
 - Limite: byte già spediti, o un processo sospeso fra controllo e invio più a lungo di `MARGINE`, non si possono richiamare: i fornitori non accettano un contrassegno da verificare.
+
+## [Claude] Rettifica: conferma senza orologi, eliminazione, OpenRouter — 2026-12-28
+
+Dalla quinta revisione di ChatGPT sulla PR 40 (`9969705f`, API40E-1…4), consegnata da Gian. Prevale sulla sezione «turni a scadenza» e sulle precedenti.
+
+- **Conferma.** Un turno resta aperto finché il server non chiama `fine_turno`, dopo aver smesso davvero (`Turno.butta`). `annulla_chiave` risponde `confermata` solo se tutti i turni sono finiti, `attesa` se un server sta finendo, `muta` se tace da dieci minuti. Nessun orologio porta mai a `confermata`: i secondi in `turno.ts` servono solo a non far durare troppo un turno.
+- **Una domanda.** `apri_chiave` apre il turno e prenota l'uso insieme; il codice del turno lo sceglie il server prima di chiedere. Chiusura e fine sono due delle dieci richieste.
+- **Eliminare l'account.** `prepara_eliminazione` annulla le chiavi e impedisce chiavi e sì nuovi nello stesso passo. L'impedimento si toglie solo con un rifiuto certo di Auth. Mai trattare un 404 o una risposta vuota come conferma: senza la 0011 l'account non si elimina, quindi la 0011 va eseguita prima di pubblicare.
+- **OpenRouter.** Ogni esito diverso da un sì chiaro toglie il sì di prima e quelli ancora in viaggio. Un no esplicito mette in pausa il fornitore nel database, per le altre copie del server.
+- **Secondi.** Un consumo in più si segna sempre, anche con il giorno incerto; una restituzione solo con il giorno certo. `correggi_uso` prende i blocchi nello stesso ordine di `prenota_ricerca`.
+- **Prove.** `conformita.test.ts` confronta le tabelle dopo ogni operazione, senza tolleranze. `due-sessioni.test.ts` non azzera le quote e guarda da una sessione che non scrive. Chi tocca chat, voce, immagini o costi esegue `percorsi-limiti.test.ts` con più semi.

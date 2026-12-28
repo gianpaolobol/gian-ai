@@ -62,9 +62,9 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
     // Le chiavi per altri programmi: lo stesso modello che `test:sql` confronta con PostgreSQL.
     const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
-    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'inizia_api', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api'].includes(nome)) {
+    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione'].includes(nome)) {
       if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
-      if (nome === 'inizia_api') api.permessi.set(utente.id, stato.consenso);
+      if (nome === 'apri_chiave') api.permessi.set(utente.id, stato.consenso);
       const r = api.chiama(nome, a); return dai(r.corpo, r.stato);
     }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);

@@ -38,3 +38,8 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 - **GitHub**: legge, propone e, solo dopo «Approva», apre una pull request su un ramo nuovo. Mai sul ramo principale. I permessi reali delle chiavi si controllano su GitHub prima di pubblicare: il codice non li può vedere tutti.
 - **Creare e pubblicare repo**: solo dopo il tasto, solo repo pubbliche per la pubblicazione.
 - **Compilare i siti**: lo strumento non preme mai Salva e blocca l'invio dei moduli. Un sito che salva da solo mentre si scrive può registrare la modifica: è scritto nell'app e non si può impedire.
+
+## API per altri programmi (PR 40 e 44) [Claude] — 2026-12-28
+1. Prima si esegue la `0011`, poi si pubblica: senza, restano chiuse l'API **e l'eliminazione dell'account**.
+2. Ritorno: prima si ripubblica un commit che non usa la `0011`, poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni e conto del giorno.
+3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
