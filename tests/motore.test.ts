@@ -46,7 +46,7 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('prenota_modello')) return Response.json('hf-officina');
-    if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json('nuovo'); }
+    if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json(`nuovo:${crypto.randomUUID()}`); }
     if (url.endsWith('segna_scultura')) return Response.json(null);
     if (url.endsWith('/whoami-v2')) return Response.json({ id: 'i', name: 'prova', isPro: false, canPay: false });
     if (url.endsWith('/spaces/prova/motore/runtime')) return Response.json({ stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } });

@@ -569,8 +569,9 @@ Dalla nona revisione di ChatGPT sulla PR 40 (`ce00457f`, API40I-1…8), presa in
 
 ## [Claude] Rettifica: una ripresa 3D si usa una volta — 2026-12-28
 
-Da un rilievo di Dot sulla PR 44 (`58e12ff8` su GIA-112). Prevale sulla voce «Modelli 3D» della sezione precedente.
+Da un rilievo di Dot sulla PR 44 (`58e12ff8` e `391abaac` su GIA-112). Prevale sulla voce «Modelli 3D» della sezione precedente.
 
-- La tappa di una ripresa resta valida 45 secondi e può arrivare due volte: scadenza e cifratura non bastano. Prima di spedire si chiama `riprendi_scultura` (nella `0011`), che dà un sì solo al primo e solo se il lavoro è ancora in attesa di ripresa.
+- La tappa di una ripresa resta valida 45 secondi e può arrivare due volte: scadenza e cifratura non bastano. Ogni volta che un lavoro va a un mittente nasce un `tentativo`: viaggia nella tappa, `riprendi_scultura` dà un sì solo a quello di adesso e una volta sola, e `segna_scultura` accetta solo l'esito del tentativo in corso (tutto nella `0011`).
 - Regola generale: una tappa che porta a spedire o scrivere si consuma nel database, oppure in un punto che accetta una volta sola come il nome del ramo.
 - La seconda tappa fa 9 richieste su 10: non c'è posto per altro.
+- Nelle prove con più sessioni chi viene prima lo dice il database, con un controllo dentro la transazione: l'ora in cui la risposta torna in Node dipende dal carico.

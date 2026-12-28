@@ -229,17 +229,20 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
-# La seconda tappa di una ripresa si usa una volta sola.
-rip() { srv "select riprendi_scultura('$A','$K','${1:-$F1}')"; }
-"${P[@]}" -c "delete from sculture where utente='$A'"
-scu "$K" "$F1" >/dev/null; uguale "su un lavoro nuovo non c'è nulla da riprendere" "$(rip)" f
-"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; uguale "la ripresa va a chi l'ha chiesta, con la stessa foto" "$(scu "$K" "$F1") $(rip "$F2")" "riprova f"
-seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select riprendi_scultura('$A','$K','$F1')" > "$D/riprese"
+# La seconda tappa di una ripresa si usa una volta sola, e solo dal tentativo di adesso.
+rip() { srv "select riprendi_scultura('$A','$K','$1')"; }; suo() { echo "${1#*:}"; }; scade() { "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second' where utente='$A'"; }
+segnaT() { srv "select segna_scultura('$A','$K','$1',30,'$2')" >/dev/null; }; statoS() { "${P[@]}" -c "select stato from sculture where utente='$A'"; }
+"${P[@]}" -c "delete from sculture where utente='$A'" -c "update uso_giornaliero set secondi=0 where utente='$A'"
+N=$(scu "$K" "$F1"); uguale "un lavoro nuovo porta il suo tentativo, e non si riprende" "${N%%:*} $(rip "$(suo "$N")")" "nuovo f"
+segnaT ignoto "$(suo "$N")"; scade; R1=$(scu "$K" "$F1"); uguale "la ripresa ha un tentativo diverso; quello di prima non vale" "${R1%%:*} $([ "$R1" != "$N" ] && echo altro) $(rip "$(suo "$N")")" "riprova altro f"
+seq 20 | xargs -P 20 -I{} "${P[@]}" -c "set role service_role; select riprendi_scultura('$A','$K','$(suo "$R1")')" > "$D/riprese"
 uguale "venti tappe uguali insieme: spedisce una sola" "$(grep -cx t "$D/riprese") $(grep -cx f "$D/riprese")" "1 19"
-"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; scu "$K" "$F1" >/dev/null; "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second'"; uguale "scaduta non vale più" "$(rip)" f
-scu "$K" "$F1" >/dev/null; segna avviato; uguale "accettato: niente da riprendere" "$(rip)" f
-"${P[@]}" -c "update sculture set stato='ignoto', libero_dal=now()-interval '1 second'"; scu "$K" "$F1" >/dev/null; segna rifiutato; uguale "rifiutato: niente da riprendere, nemmeno se poi si prenota di nuovo" "$(rip) $(scu "$K" "$F1") $(rip)" "f nuovo f"
-rifiutato "il client non riprende lavori 3D" $A "select riprendi_scultura('$A','$K','$F1')"; "${P[@]}" -c "delete from sculture where utente='$A'"
+segnaT ignoto "$(suo "$R1")"; scade; R2=$(scu "$K" "$F1"); uguale "la tappa di prima non consuma la ripresa di dopo" "$(rip "$(suo "$R1")") $(rip "$(suo "$R2")")" "f t"
+segnaT rifiutato "$(suo "$R1")"; segnaT avviato "$(suo "$R1")"; uguale "un esito tardivo del tentativo di prima non tocca nulla" "$(statoS) $(usati)" "invio 30"
+scade; R3=$(scu "$K" "$F1"); scade; uguale "scaduta non vale più" "$(rip "$(suo "$R3")")" f
+R4=$(scu "$K" "$F1"); segnaT avviato "$(suo "$R4")"; uguale "accettato: niente da riprendere" "$(rip "$(suo "$R4")") $(scu "$K" "$F1")" "f gia"
+"${P[@]}" -c "update sculture set stato='ignoto' where utente='$A'"; scade; R5=$(scu "$K" "$F1"); segnaT rifiutato "$(suo "$R5")"; segnaT rifiutato "$(suo "$R5")"; uguale "rifiutato: un solo rimborso, e la tappa non entra nella prenotazione nuova" "$(usati) $(N=$(scu "$K" "$F1"); echo "${N%%:*}") $(rip "$(suo "$R5")")" "0 nuovo f"
+rifiutato "il client non riprende lavori 3D" $A "select riprendi_scultura('$A','$K',gen_random_uuid())"; rifiutato "il client non segna esiti con un tentativo" $A "select segna_scultura('$A','$K','rifiutato',30,gen_random_uuid())"; "${P[@]}" -c "delete from sculture where utente='$A'"
 # Una copia per i confronti che girano in Node: il modello in memoria contro PostgreSQL, e la rotta vera con più sessioni insieme.
 "${P[@]}" -c "create database confronto template postgres"
 PROVA_PG="$D:$PORTA:confronto" PATH="$BIN:$PATH" npx vitest run tests/conformita.test.ts tests/due-sessioni.test.ts --no-file-parallelism
@@ -283,7 +286,7 @@ uguale "una chiave nuova nasce con il giorno di Roma" "$(tr '\n' ' ' </tmp/zone)
 "${P[@]}" -c "update chiavi_api set giorno=giorno-1" -c "update uso_api set giorno=giorno-1"
 uguale "a mezzanotte l'elenco riparte da zero" "$(srv "select (elenca_chiavi('$A')->>'oggi')||' '||(elenca_chiavi('$A')->'chiavi'->0->>'oggi')")" "0 0"
 uguale "a mezzanotte si riparte" "$(srv "select apri_chiave(gen_random_uuid(),'$I1',7,1,'cultura')->>'utente'")" $A
-for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave(gen_random_uuid(),'$I1',7,1,'cultura')" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true,true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())" "select * from turni_api" "select * from eliminazioni_account" "select * from turni_rinunciati" "select turno_rinunciato('$A')" "select prenota_uso('$A',1,'$A')" "select apri_lavoro('$A','$A')" "select inizia_chat('$A',1,'x','[]',null,'$A')" "select apri_chiave('$A','$I1',7,1,'x')" "select prenota_modello_chiave('$A','[]','{}')" "select prenota_ricerca_chiave('$A',true,'[]','{}')" "select chiudi_api('$A','{}',true)" "select fine_turno('$A')" "select turno_vivo('$A')" "select stato_turni('$A',null)" "select prepara_eliminazione('$A','$A')" "select rinuncia_eliminazione('$A')" "select restituisci_uso('$A',-1,'{}','2026-01-01')" "select pause_in_ordine('{}')" "select correggi_uso('$A',-1,'{}')" "select segna_scultura('$A','x','rifiutato',1)"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
+for q in "select * from chiavi_api" "select * from uso_api" "select apri_chiave(gen_random_uuid(),'$I1',7,1,'cultura')" "select chiave_esiste('$I1')" "select crea_chiave('$A','x','$I1','abcd',true,true)" "select elenca_chiavi('$A')" "select annulla_chiave('$A',gen_random_uuid())" "select * from turni_api" "select * from eliminazioni_account" "select * from turni_rinunciati" "select turno_rinunciato('$A')" "select prenota_uso('$A',1,'$A')" "select apri_lavoro('$A','$A')" "select inizia_chat('$A',1,'x','[]',null,'$A')" "select apri_chiave('$A','$I1',7,1,'x')" "select prenota_modello_chiave('$A','[]','{}')" "select prenota_ricerca_chiave('$A',true,'[]','{}')" "select chiudi_api('$A','{}',true)" "select fine_turno('$A')" "select turno_vivo('$A')" "select stato_turni('$A',null)" "select prepara_eliminazione('$A','$A')" "select rinuncia_eliminazione('$A')" "select restituisci_uso('$A',-1,'{}','2026-01-01')" "select pause_in_ordine('{}')" "select correggi_uso('$A',-1,'{}')" "select segna_scultura('$A','x','rifiutato',1,'$A')"; do rifiutato "il client non può: ${q:0:30}" $A "$q"; done
 K1=$("${P[@]}" -c "select id from chiavi_api where impronta='$I1'")
 UNO='[{"id":"prova-chiave","fornitore":"x","minuto":5,"giorno":5}]'
 NESSUN=00000000-0000-0000-0000-0000000000ee; T1=$(iniziato $I1)
@@ -315,7 +318,7 @@ ru() { srv "select restituisci_uso('$A',$1,'{}',$2)" >/dev/null; }; TOD="(now() 
 ru -30 "$TOD"; uguale "chat e voce: con il giorno giusto" "$(gg)" "0 70"
 ru 25 "$IERI"; uguale "voce più lunga della stima dopo mezzanotte: si segna ieri" "$(gg)" "25 70"
 "${P[@]}" -c "delete from uso_giornaliero where utente='$A'"; ru -30 "$TOD"; A1=$(gg); ru 40 "$TOD"; uguale "senza una riga: una restituzione non la crea, un consumo in più sì" "$A1 / $(gg)" "-1 -1 / -1 40"
-"${P[@]}" -c "delete from uso_giornaliero where utente='$A'" -c "insert into uso_giornaliero (utente,giorno,secondi) values ('$A',$IERI,30),('$A',$TOD,70)" -c "insert into sculture (utente,codice,impronta,creato_il) values ('$A','codice-di-ieri-abcdefghij',repeat('a',64),now()-interval '1 day')"; srv "select segna_scultura('$A','codice-di-ieri-abcdefghij','rifiutato',30)" >/dev/null; uguale "anche un modello 3D rifiutato dopo mezzanotte" "$(gg)" "0 70"
+"${P[@]}" -c "delete from uso_giornaliero where utente='$A'" -c "insert into uso_giornaliero (utente,giorno,secondi) values ('$A',$IERI,30),('$A',$TOD,70)" -c "insert into sculture (utente,codice,impronta,creato_il,tentativo) values ('$A','codice-di-ieri-abcdefghij',repeat('a',64),now()-interval '1 day','00000000-0000-4000-8000-000000000001')"; srv "select segna_scultura('$A','codice-di-ieri-abcdefghij','rifiutato',30,'00000000-0000-4000-8000-000000000001')" >/dev/null; uguale "anche un modello 3D rifiutato dopo mezzanotte" "$(gg)" "0 70"
 # API40D-1 e 2, API40E-3: chiesto = nessun nuovo sì. Confermato = ogni server ha detto di aver finito. L'orologio non conferma mai.
 an() { srv "select annulla_chiave('$A','$1')"; }; idk() { "${P[@]}" -c "select id from chiavi_api where impronta='$1'"; }; stel() { srv "select x->>'stato' from jsonb_array_elements(elenca_chiavi('$A')->'chiavi') x where x->>'nome'='Conweb'"; }
 ID=$(idk $W); ferma; T6=$(iniziato $W); srv "select prenota_modello_chiave('$T6','$UNO','{}')" >/dev/null; T7=$(iniziato $W); T8=$(iniziato $W)

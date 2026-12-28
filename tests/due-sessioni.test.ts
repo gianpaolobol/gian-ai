@@ -114,10 +114,12 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
 }, 180_000);
 
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {
-  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, inviate = 0, lavorate = 0, fermate = 0; attesaAi = () => caso(60);
+  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, tardive = 0, inviate = 0, lavorate = 0, fermate = 0; attesaAi = () => caso(60);
+  // Chi decide è il database, nell'istante in cui la chiave nasce: l'ora in cui la risposta torna qui dipende da quanto è carico il computer.
+  await altre[0].sql(`create table if not exists prova_nate (utente uuid); create or replace function prova_nata() returns trigger language plpgsql as $f$ begin if exists (select 1 from public.eliminazioni_account where utente = new.utente) or not exists (select 1 from auth.users where id = new.utente) then insert into public.prova_nate values (new.utente); end if; return new; end $f$; drop trigger if exists prova_nata on chiavi_api; create trigger prova_nata after insert on chiavi_api for each row execute function prova_nata(); alter function prova_nata() security definer`);
   await Promise.all([...Array(12)].map(async (_, i) => {
     const u = await persona(), chiavi: Chiave[] = [await crea(u) as Chiave], mie: Domanda[] = []; let fine = Infinity, avviata = Infinity, vai = true;
-    const nasci = async () => { while (vai) { const k = await crea(u, altre[i % 4]).catch(() => 'errore'); if (typeof k === 'object') { create++; chiavi.push(k); if (performance.now() > fine) guai.push('chiave nata dopo'); } else if (k === 'eliminazione') respinte++; await pausa(caso(25)); } };
+    const nasci = async () => { while (vai) { const k = await crea(u, altre[i % 4]).catch(() => 'errore'); if (typeof k === 'object') { create++; chiavi.push(k); if (performance.now() > fine) tardive++; } else if (k === 'eliminazione') respinte++; await pausa(caso(25)); } };
     const usa = async () => { while (vai) { const { d, r } = await chiedi(chiavi[Math.floor(caso(chiavi.length))], Math.random() < 0.5); mie.push(d); await pausa(caso(80)); await r.text().catch(() => ''); } };
     // La chat dell'app, con le funzioni vere della rotta: apre il turno, risponde, consegna.
     const chatta = async () => { while (vai) { const t = new Turno(); try { if (Math.random() < 0.5) { await (await conTurno(u, async () => { await pausa(caso(60)); return new Response(`persona ${u}`); })).text(); lavorate++; } else { await iniziaChat(u, 30, 'cultura', [], null, t); await pausa(caso(60)); await (await consegnaApp(t, new Response(`persona ${u}`))).text(); } inviate++; } catch { fermate++; } await pausa(caso(80)); } };
@@ -127,8 +129,10 @@ it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno d
     if ((chat.get(u) ?? []).some((x) => x > avviata)) guai.push('chat consegnata mentre Auth eliminava');
     for (const d of mie) { if (d.invii.some((x) => x > avviata)) guai.push('invio mentre Auth eliminava'); if (d.uscite.some((x) => x > avviata)) guai.push('consegna mentre Auth eliminava'); }
   }));
+  if (await occhio.sql('select count(*) from prova_nate') !== '0') guai.push('chiave nata dopo');
+  await altre[0].sql('drop trigger prova_nata on chiavi_api; drop function prova_nata(); drop table prova_nate');
   const resti = await occhio.sql(`select (select count(*) from eliminazioni_account e where not exists (select 1 from auth.users u where u.id=e.utente))`);
-  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create}, respinte ${respinte}, risposte dell’app ${inviate} di cui senza uso ${lavorate}, rifiutate ${fermate}, guai ${guai.length}\n`);
+  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create} (${tardive} con la risposta tornata dopo), respinte ${respinte}, risposte dell’app ${inviate} di cui senza uso ${lavorate}, rifiutate ${fermate}, guai ${guai.length}\n`);
   expect(guai).toEqual([]); expect(eliminati).toBe(12); expect(respinte).toBeGreaterThan(5); expect(inviate).toBeGreaterThan(10); expect(lavorate).toBeGreaterThan(5); expect(resti).toBe('0');
 }, 120_000);
 const cancella = new Map<string, () => Promise<Response>>();

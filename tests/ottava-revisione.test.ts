@@ -48,7 +48,7 @@ beforeEach(async () => {
       if (n === 'leggi_consenso') return Response.json(m.db.permessi.get('00000000-0000-4000-8000-0000000000aa'));
       if (n === 'prenota_giudizio') return Response.json(a.p_candidati[0].id);
       if (n === 'prossima_abilita') return Response.json({ id: 'orto', vista: '', voci: 0, restano: 0 });
-      if (n === 'prenota_scultura') return Response.json(scultura);
+      if (n === 'prenota_scultura') return Response.json(/^(nuovo|riprova)$/.test(scultura) ? `${scultura}:${crypto.randomUUID()}` : scultura);
       if (n === 'riprendi_scultura') return Response.json(true);
       if (n === 'elenca_abilita') return Response.json([]);
       if (/^(salva_abilita|trattieni_abilita|segna_scultura|registra_esiti)$/.test(n)) return new Response(null, { status: 204 });

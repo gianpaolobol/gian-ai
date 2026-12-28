@@ -294,16 +294,18 @@ export const quote: Quote = {
 };
 
 /** 'nuovo' e 'riprova' = tocca a questa richiesta spedire. 'attendi' = sta spedendo un'altra. 'gia' = il motore ce l'ha. Serve la migrazione 0008: senza, nessuna foto parte. */
-export async function prenotaScultura(utente: string, codice: string, impronta: string, secondi: number, c: { id: string; fornitore: string; minuto: number; giorno: number }): Promise<'nuovo' | 'riprova' | 'attendi' | 'gia'> {
+export async function prenotaScultura(utente: string, codice: string, impronta: string, secondi: number, c: { id: string; fornitore: string; minuto: number; giorno: number }): Promise<{ turno: 'nuovo' | 'riprova'; tentativo: string } | { turno: 'attendi' | 'gia' }> {
   const esito = await rpc<string>('prenota_scultura', { p_utente: utente, p_codice: codice, p_impronta: impronta, p_secondi: secondi, p_candidato: { id: c.id, fornitore: c.fornitore, minuto: c.minuto, giorno: c.giorno } });
-  if (esito === 'nuovo' || esito === 'gia' || esito === 'riprova' || esito === 'attendi') return esito;
+  if (esito === 'gia' || esito === 'attendi') return { turno: esito };
+  // Chi spedisce porta il suo tentativo: senza, non è un sì.
+  const [turno, suo] = typeof esito === 'string' ? esito.split(':') : [], tentativo = uuid(suo); if ((turno === 'nuovo' || turno === 'riprova') && tentativo) return { turno, tentativo };
   if (esito === 'diverso') throw new ErroreApi(409, 'diverso', 'Questo lavoro era per un’altra foto o altre misure. Riprova.');
   if (esito === 'esaurito') throw new ErroreApi(429, 'esaurito', 'Per ora i modelli 3D da foto sono finiti. Riprova più tardi.');
   accetta(esito === 'ok' ? '' : esito); throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
 }
 /** La seconda tappa di una ripresa può arrivare due volte: solo un sì chiaro del database fa spedire la foto. */
-export const riprendiScultura = async (utente: string, codice: string, impronta: string) => (await rpc<boolean>('riprendi_scultura', { p_utente: utente, p_codice: codice, p_impronta: impronta })) === true;
-export const segnaScultura = (utente: string, codice: string, esito: 'avviato' | 'ignoto' | 'rifiutato', secondi: number) => rpc<null>('segna_scultura', { p_utente: utente, p_codice: codice, p_esito: esito, p_secondi: secondi });
+export const riprendiScultura = async (utente: string, codice: string, tentativo: string) => (await rpc<boolean>('riprendi_scultura', { p_utente: utente, p_codice: codice, p_tentativo: tentativo })) === true;
+export const segnaScultura = (utente: string, codice: string, esito: 'avviato' | 'ignoto' | 'rifiutato', secondi: number, tentativo: string) => rpc<null>('segna_scultura', { p_utente: utente, p_codice: codice, p_esito: esito, p_secondi: secondi, p_tentativo: tentativo });
 
 export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
   ambito: utente, riusa,

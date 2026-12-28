@@ -45,7 +45,7 @@ beforeEach(async () => {
       const n = u.split('/').at(-1)!, a = JSON.parse(String(i.body)); await tieni(n); ordine.push(n); if (n === 'fine_turno' || (n === 'chiudi_api' && !a.p_consegna)) resti.push(inVolo); m.permessi = [...PERMESSI];
       if (n === 'leggi_consenso') return Response.json({ permessi: [...PERMESSI], versione: VERSIONE });
       if (n === 'prossima_abilita') return Response.json({ id: 'orto', vista: '', voci: 0, restano: 0 });
-      if (n === 'prenota_scultura') return Response.json('nuovo');
+      if (n === 'prenota_scultura') return Response.json(`nuovo:${crypto.randomUUID()}`);
       if (/^(salva_abilita|trattieni_abilita|segna_scultura|registra_esiti)$/.test(n)) return new Response(null, { status: 204 });
       return m.rpc(n, a);
     }
