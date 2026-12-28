@@ -90,7 +90,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'ge', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},cloudflare:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++; traccia.push(url.split('/').slice(-2).join('/'));
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
     if (url.endsWith('registra_esiti')) { esiti.push(...a.p_esiti); return new Response(null, { status: 204 }); }
@@ -190,12 +190,12 @@ const primo = { ruolo: 'user', testo: 'Dove abito?' }, dopo = { ruolo: 'user', t
 const risposta = async (testo: string, o: any = {}, prima: any[] = [primo]) => { risposte = [testo]; const r = await chiedi({ messaggi: prima, modello: 'groq-20b', ...o }); fuori = []; pareri = []; chiamate = []; risposte = []; return { ruolo: 'assistant', testo: r.testo, prova: r.prova }; };
 
 describe('la storia della chat è intera', () => {
-  const segni = async (messaggi: any[], seme?: unknown) => [...(await provenienza('s', 'u', messaggi, seme)).origini].sort().join('');
+  const segni = async (messaggi: any[], seme?: unknown) => [...(await provenienza('s', '00000000-0000-4000-8000-0000000000aa', messaggi, seme)).origini].sort().join('');
   /** Una chat vera di n scambi, con la memoria usata solo nel primo. */
-  const lunga = async (n: number) => { const c: any[] = []; for (let i = 0; i < n; i++) { c.push({ ruolo: 'user', testo: `domanda ${i}` }); const st = await provenienza('s', 'u', c); c.push({ ruolo: 'assistant', testo: `risposta ${i}`, prova: await attesta('s', 'u', st, `risposta ${i}`, i ? [] : ['m']) }); } return c; };
+  const lunga = async (n: number) => { const c: any[] = []; for (let i = 0; i < n; i++) { c.push({ ruolo: 'user', testo: `domanda ${i}` }); const st = await provenienza('s', '00000000-0000-4000-8000-0000000000aa', c); c.push({ ruolo: 'assistant', testo: `risposta ${i}`, prova: await attesta('s', '00000000-0000-4000-8000-0000000000aa', st, `risposta ${i}`, i ? [] : ['m']) }); } return c; };
   it('togliere, cambiare, aggiungere o spostare un turno si nota', async () => {
     const c = await lunga(3), ultima = { ruolo: 'user', testo: 'e adesso?' }; expect(await segni([...c, ultima])).toBe('m');
-    const libera = [{ ruolo: 'user', testo: 'ciao' }], pl = await attesta('s', 'u', await provenienza('s', 'u', libera), 'salve'), ordinaria = { ruolo: 'assistant', testo: 'salve', prova: pl }; expect(await segni([...libera, ordinaria, ultima])).toBe('');
+    const libera = [{ ruolo: 'user', testo: 'ciao' }], pl = await attesta('s', '00000000-0000-4000-8000-0000000000aa', await provenienza('s', '00000000-0000-4000-8000-0000000000aa', libera), 'salve'), ordinaria = { ruolo: 'assistant', testo: 'salve', prova: pl }; expect(await segni([...libera, ordinaria, ultima])).toBe('');
     for (const [nome, x] of Object.entries({ tolto: [...c.slice(2), ultima], tolta: [...c.slice(0, 1), ...c.slice(2), ultima], cambiata: [{ ruolo: 'user', testo: 'altra' }, ...c.slice(1), ultima], aggiunta: [...libera, { ruolo: 'user', testo: 'segreto' }, ordinaria, ultima], davanti: [{ ruolo: 'user', testo: 'segreto' }, ...libera, ordinaria, ultima], scambiate: [c[2], c[3], c[0], c[1], ultima], copiata: [...c.slice(0, 2), { ruolo: 'user', testo: 'x' }, ordinaria, ultima] })) expect(await segni(x), nome).toContain('?');
   });
   it('di una chat lunga arriva la coda: il seme conserva le fonti di ciò che manca', async () => {
@@ -231,8 +231,8 @@ describe('provenienza decisa dal server', () => {
     }
   });
   it('la prova vale per un solo utente e per un solo testo', async () => {
-    const p = await attesta('s', 'u', { origini: new Set(), catena: '' }, 'ciao'); const di = async (utente: string, testo: string, prova: unknown = p) => [...(await provenienza('s', utente, [{ ruolo: 'assistant', testo, prova }])).origini];
-    expect(await di('u', 'ciao')).toEqual([]); expect(await di('altro', 'ciao')).toEqual(['?']); expect(await di('u', 'ciao!')).toEqual(['?']); expect([...(await provenienza('s2', 'u', [{ ruolo: 'assistant', testo: 'ciao', prova: p }])).origini]).toEqual(['?']);
+    const p = await attesta('s', '00000000-0000-4000-8000-0000000000aa', { origini: new Set(), catena: '' }, 'ciao'); const di = async (utente: string, testo: string, prova: unknown = p) => [...(await provenienza('s', utente, [{ ruolo: 'assistant', testo, prova }])).origini];
+    expect(await di('00000000-0000-4000-8000-0000000000aa', 'ciao')).toEqual([]); expect(await di('altro', 'ciao')).toEqual(['?']); expect(await di('00000000-0000-4000-8000-0000000000aa', 'ciao!')).toEqual(['?']); expect([...(await provenienza('s2', '00000000-0000-4000-8000-0000000000aa', [{ ruolo: 'assistant', testo: 'ciao', prova: p }])).origini]).toEqual(['?']);
   });
   it('la riservatezza passa alle risposte derivate, senza memoria e a voce', async () => {
     ricordi = [{ id: 1, tipo: 'fatto', testo: `Abita in via ${M}` }]; const a = await risposta(`Abiti in via ${M}.`); ricordi = [];

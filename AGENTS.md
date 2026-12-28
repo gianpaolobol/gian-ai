@@ -552,3 +552,17 @@ Richiesta di Gian: GitHub e abilità più veloci di prima delle due tappe. Più 
 - **Abilità.** Fino a due file si finisce in una richiesta; il manifesto viaggia nella tappa. Dopo la prima, l'app ne chiede quattro insieme: il database dà a ognuna un'abilità diversa.
 - **Risposte.** `leggiSubito` legge la risposta appena è completa e non la interrompe mai: il server la chiude solo dopo aver detto al database che è uscita.
 - Chi tocca questi percorsi esegue `VELOCITA=1 npx vitest run tests/velocita.test.ts`: la prova fallisce se si torna più lenti della versione di partenza. I tempi di rete lì sono ipotesi, non misure.
+
+## [Claude] Rettifica: rifiuti esatti, repo di Gian prima di tutto, nulla in viaggio alla fine — 2026-12-28
+
+Dalla nona revisione di ChatGPT sulla PR 40 (`ce00457f`, API40I-1…8), presa in carico su richiesta di Gian. Prevale sulle sezioni precedenti. La decisione di Gian sulla revoca non cambia.
+
+- **Rifiuti.** Un rifiuto è solo `{ esito }`, e fra quelli che quella funzione può dare (`LAVORO`, `USO`). Un sì porta solo i campi suoi (`INIZIO`). Tutto il resto è una risposta incerta: il turno si finisce e i secondi tornano. Chi aggiunge un campo o un esito nella SQL lo aggiunge anche lì.
+- **UUID.** Persone e chiavi passano da `uuid()` di `src/lib/uuid.ts`, sempre minuscole. Mai confrontarle senza.
+- **Senza turno non si comincia.** Se `apri_lavoro`, `prenota_uso` o `inizia_chat` non ci sono (404) si risponde 503. `Turno.senza` e i ripieghi sulle vecchie funzioni non esistono più: la `0011` va eseguita prima di pubblicare, sempre.
+- **Eliminare l'account.** La richiesta parte con `solo` di `chiama`: subito prima dell'invio si ricontrollano «Annulla» e persona. Per altre azioni irreversibili si usa lo stesso.
+- **Una pull request per approvazione.** Il nome del ramo dipende solo da persona, repo, modifiche e proposta (`approvazione`): rifare il controllo dopo una scadenza o una risposta persa ridà lo stesso ramo. Il controllo cerca prima la pull request già aperta. Mai rimettere data o numeri a caso nel nome.
+- **Repo.** `ammessa` chiede sempre che il proprietario sia Gian, e poi l'ID, «tutte» o il marchio. Finché `schedaAmmessa` non ha risposto non si chiede altro di quella repo, nemmeno i nomi dei file, nemmeno con «tutte». `conScheda` non esiste più. Anche i manifesti delle abilità valgono solo per repo di Gian.
+- **Insieme.** Mai `Promise.all` sul server: si usa `insieme`, che aspetta tutti anche dopo un errore. I corpi delle risposte si leggono fino in fondo, anche quelli degli errori (`intera`).
+- **Modelli 3D.** Una ripresa si fa in due richieste dell'app: prima si chiede al motore, poi si spedisce. Così un rifiuto restituisce i 30 secondi.
+- **Velocità.** Sapere prima che la repo è ammessa costa un'attesa. La lettura torna ai tempi della versione di partenza; la prima domanda resta più rapida perché l'elenco è già pronto. Le soglie sono in `tests/velocita.test.ts`.

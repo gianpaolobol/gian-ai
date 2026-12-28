@@ -30,7 +30,7 @@ beforeEach(() => {
     const h = new Headers(init.headers), via = url.replace('https://gian-p-officina-3d.hf.space/gradio_api', 'S').replace('https://huggingface.co/api', 'H');
     chiamate.push({ url: via, metodo: init.method ?? 'GET', corpo: init.body && JSON.parse(String(init.body)), chiave: h.get('authorization'), rinvio: init.redirect });
     const guasto = Object.entries(codici).find(([k]) => via.includes(k)); if (guasto) return new Response('', { status: guasto[1] });
-    if (via.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (via.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     if (via.endsWith('prenota_uso')) return Response.json('ok');
     if (via.endsWith('prenota_modello')) return Response.json(prenotato);
     if (via.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro[a.p_codice]; if (v) { if (v.impronta !== a.p_impronta) return Response.json('diverso'); if (v.stato === 'avviato') return Response.json('gia'); if (v.fino > Date.now()) return Response.json('attendi'); v.fino = Date.now() + 60_000; return Response.json('riprova'); } if (!prenotato) return Response.json('esaurito'); prenotazioni++; registro[a.p_codice] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000 }; return Response.json('nuovo'); }
@@ -48,10 +48,12 @@ beforeEach(() => {
 });
 /** Il conto finto, come lo riassume il server. */
 const CONTO = createHash('sha256').update('id-1|Gian_P').digest('base64url').slice(0, 22);
-const B = (utente = 'u', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, CONTO, quando);
+const B = (utente = '00000000-0000-4000-8000-0000000000aa', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, CONTO, quando);
 const manda = (corpo: object) => POST(new Request('http://app/api/scultura', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } }));
 const chiedi = async (corpo: object) => { const r = await manda(corpo); return { http: r.status, ...(await r.json()) }; };
 const avvia = (extra: object = {}) => chiedi({ azione: 'avvia', codice: CODICE, foto: FOTO, altezza_mm: 80, dettaglio: 'normale', seme: 1, ...extra });
+/** Come l'app: la ripresa di un lavoro sconosciuto al motore si fa in due richieste. */
+const riprendi = async () => { const r = await avvia(); return typeof r.continua === 'string' ? avvia({ continua: r.continua }) : r; };
 const partite = () => chiamate.filter((c) => c.url === 'S/call/avvia');
 
 describe('avvio', () => {
@@ -99,7 +101,7 @@ describe('avvio', () => {
 describe('seguire e ritirare', () => {
   it('senza il biglietto di quel lavoro la chiave non va da nessuna parte', async () => {
     const altro = 'd'.repeat(48);
-    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('u', altro), await B('u', CODICE, Date.now() - 3_700_000), `${Date.now() + 9e6}.${'a'.repeat(22)}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
+    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('00000000-0000-4000-8000-0000000000aa', altro), await B('00000000-0000-4000-8000-0000000000aa', CODICE, Date.now() - 3_700_000), `${Date.now() + 9e6}.${'a'.repeat(22)}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
     const b = await B(); vi.stubEnv('HF_SPAZIO_3D', 'altro/spazio'); expect((await chiedi({ azione: 'esito', codice: CODICE, biglietto: b })).codice).toBe('biglietto');
   });
   it('un rinvio o il file di un altro lavoro si rifiutano', async () => {
@@ -164,7 +166,13 @@ describe('un lavoro, una prenotazione, una spedizione', () => {
   });
   it('se il motore non ne sa nulla la foto riparte, una volta sola e senza un’altra prenotazione', async () => {
     codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); chiamate = []; eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }];
-    lento = 80; const r = await Promise.all([avvia(), avvia(), avvia()]); expect(r.map((x) => x.stato).sort()).toEqual(['attesa', 'attesa', 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+    lento = 80; const r = await Promise.all([riprendi(), riprendi(), riprendi()]); expect(r.map((x) => x.stato).sort()).toEqual(['attesa', 'attesa', 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+  });
+  it('la ripresa rifiutata dal motore restituisce i secondi, entro dieci richieste per volta; senza la prima tappa non parte nulla', async () => {
+    codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; chiamate = []; const { continua } = await avvia(); expect(partite()).toHaveLength(0); expect(chiamate.length).toBeLessThanOrEqual(8);
+    for (const x of [{ continua: 'x' }, { continua: 7 }, { continua, seme: 2 }, { continua, foto: FINTE.png }]) { chiamate = []; expect((await avvia(x)).stato).toBe('attesa'); expect(partite()).toHaveLength(0); expect(chiamate.some((c) => c.url.endsWith('segna_scultura'))).toBe(false); }
+    chiamate = []; codici = { 'S/call/avvia': 422 }; expect((await avvia({ continua })).codice).toBe('rifiuto'); expect(chiamate.find((c) => c.url.endsWith('segna_scultura'))!.corpo).toMatchObject({ p_esito: 'rifiutato', p_secondi: 30 }); expect(registro[CODICE]).toBeUndefined(); expect(chiamate.length).toBeLessThanOrEqual(8); codici = {}; expect((await avvia()).stato).toBe('lavoro'); expect(prenotazioni).toBe(2);
+    const ora = Date.now(); vi.spyOn(Date, 'now').mockImplementation(() => ora + 46_000); chiamate = []; expect((await avvia({ continua })).stato).toBe('attesa'); expect(partite()).toHaveLength(0);
   });
   it('server caduto a metà: finché il turno è preso si aspetta, poi si chiede al motore', async () => {
     await avvia(); Object.assign(registro[CODICE], { stato: 'invio', fino: Date.now() + 9e4 }); expect((await avvia()).stato).toBe('attesa');

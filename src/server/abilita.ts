@@ -1,5 +1,6 @@
 import { leggiCostante } from '@/lib/costante';
 import { senzaSegreti } from '@/lib/segreti';
+import { insieme, intera } from './insieme';
 
 /**
  * Le abilità che Gian AI prende dalle altre app. Chi le sviluppa non scrive nulla qui: un manifesto nel registro (privato) dice quali
@@ -22,6 +23,8 @@ export function leggiManifesto(testo: string): Manifesto {
   let m: any; try { m = JSON.parse(testo); } catch { throw male('il manifesto non è un JSON valido'); }
   const parola = (v: unknown, n: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= n;
   if (!parola(m?.nome, 60) || !parola(m.istruzioni, MAX_ISTRUZIONI) || !/^\w[\w-]{0,59}\/\w[\w.-]{0,99}$/.test(m.repo ?? '') || !/^[\w./-]{1,80}$/.test(m.ramo ?? 'main')) throw male('nel manifesto mancano nome, repo o istruzioni');
+  // La chiave delle abilità potrebbe leggere anche repo pubbliche di altri. I rinvii non si seguono: sotto questo nome risponde solo una repo del proprietario.
+  if (m.repo.split('/')[0].toLowerCase() !== REGISTRO.split('/')[0]) throw male('la repo del manifesto non è del proprietario');
   if (m.per !== undefined && m.per !== 'proprietario' && m.per !== 'tutti') throw male('«per» può essere proprietario o tutti');
   if (!Array.isArray(m.fonti) || !m.fonti.length || m.fonti.length > MAX_FILE) throw male(`le fonti devono essere da 1 a ${MAX_FILE}`);
   for (const f of m.fonti) if (!parola(f?.file, 200) || /(^|\/)\.\.?(\/|$)|^\/|[?#%\\]/.test(f.file) || !/\.(json|js|mjs|ts|md)$/.test(f.file)) throw male('una fonte non è un file JSON, JS o Markdown');
@@ -90,7 +93,7 @@ export const abilitaAttiva = (env: Record<string, string | undefined> = process.
 export async function prendi(percorso: string, tipo: 'json' | 'raw' | 'sha'): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(`${API}/repos/${percorso}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN_ABILITA}`, accept: tipo === 'json' ? 'application/vnd.github+json' : `application/vnd.github.${tipo}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' }, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    r = await intera(await fetch(`${API}/repos/${percorso}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN_ABILITA}`, accept: tipo === 'json' ? 'application/vnd.github+json' : `application/vnd.github.${tipo}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' }, redirect: 'manual', signal: AbortSignal.timeout(10_000) }));
   } catch { throw male('GitHub non risponde'); }
   if (r.status === 401) throw male('la chiave delle abilità è scaduta o non valida');
   if (r.status === 403 || r.status === 429) throw male('GitHub rifiuta la lettura: permesso mancante o troppe richieste');
@@ -111,6 +114,6 @@ export const ultimoCommit = async (m: Manifesto) => (await (await prendi(`${m.re
 export const fileDi = (m: Manifesto) => [...new Set(m.fonti.map((f) => f.file))];
 export const prendiVoci = async (m: Manifesto, commit: string): Promise<Voce[]> => {
   // Lo stesso file può servire a più voci: si legge una volta.
-  const testi = new Map(await Promise.all(fileDi(m).map(async (f) => [f, await (await prendi(`${m.repo}/contents/${via(f)}?ref=${commit}`, 'raw')).text()] as const)));
+  const testi = new Map(await insieme(fileDi(m).map(async (f) => [f, await (await prendi(`${m.repo}/contents/${via(f)}?ref=${commit}`, 'raw')).text()] as const)));
   return m.fonti.flatMap((f) => voci(f, testi.get(f.file)!));
 };

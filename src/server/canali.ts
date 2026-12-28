@@ -1,3 +1,5 @@
+import { insieme, intera } from './insieme';
+
 /**
  * Banche dati pubbliche e gratuite, interrogate direttamente: niente chiavi e nessun credito dei motori.
  * Provate dal vivo il 26/12/2026 (ramo `prova/fonti`). Una fonte = una richiesta esterna. Se ne aggiunge una solo dopo averla provata.
@@ -157,7 +159,7 @@ export function passatoDi(testo: string): { sito: string; anno: string | null } 
 const INTESTAZIONI = { 'user-agent': 'GianAI/1.0 (+https://gian-ai.expo.app)', accept: 'application/json, */*' };
 async function prendi(chiama: typeof fetch, id: string, url: string, ms: number, altre: Record<string, string> = {}): Promise<string> {
   try {
-    const r = await chiama(url, { headers: { ...INTESTAZIONI, ...altre }, signal: AbortSignal.timeout(ms) });
+    const r = await intera(await chiama(url, { headers: { ...INTESTAZIONI, ...altre }, signal: AbortSignal.timeout(ms) }));
     if (r.ok) return (await r.text()).slice(0, 600_000);
     console.warn(`[canali] ${id}: HTTP ${r.status}`);
   } catch { console.warn(`[canali] ${id}: nessuna risposta`); }
@@ -172,7 +174,7 @@ export async function interroga(tema: Tema, testo: string, chiama: typeof fetch,
   // Prima le fonti nominate o specifiche, poi quelle generali.
   const accese = tema.fonti.filter((f) => !f.chiave || env[f.chiave]);
   const adatte = [...accese.filter((f) => f.se?.test(testo)), ...accese.filter((f) => !f.se)].slice(0, massimo);
-  const gruppi = await Promise.all(adatte.map(async (f) => {
+  const gruppi = await insieme(adatte.map(async (f) => {
     const c = json(await prendi(chiama, f.id, f.url(q, testo), ms, f.chiave ? { [f.intestazione!]: env[f.chiave]! } : {}));
     try { return f.leggi(c).filter((v): v is Voce => v !== null); } catch { return []; }
   }));

@@ -37,7 +37,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare'].map((x) => `${x}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     esterne++;
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/ai/run/')) { richieste.push([url, init?.body]); return img(url); }
     const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.endsWith('leggi_consenso')) return Response.json(permessi); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (/(correggi_uso|fine_turno)$/.test(url)) uso += a.p_delta;

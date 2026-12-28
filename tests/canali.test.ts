@@ -52,7 +52,7 @@ describe('nel percorso della chat', () => {
   const vai = async (testo: string, mappa: [RegExp, unknown][]) => {
     const f = finto([...mappa, [/groq.*chat/, { choices: [{ message: { content: 'Ecco cosa ho trovato.' } }] }]]); let rpc = 0;
     const quote: Quote = { prenota: async (c) => { rpc++; return c[0]?.id ?? null; }, pausa: async () => {} };
-    const ricerca = { ambito: 'u', prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
+    const ricerca = { ambito: '00000000-0000-4000-8000-0000000000aa', prenota: vi.fn(async (c: any[]) => { rpc++; return { id: c[0]?.id }; }), salva: async () => { rpc++; }, riusa: true };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = await rispondi([{ ruolo: 'user', testo }], quote, { proprietario: false, consenso: TUTTI, env, fetch: f, ricerca, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' } as any] });
     expect(rpc + f.mock.calls.length).toBeLessThanOrEqual(6);
@@ -63,7 +63,7 @@ describe('nel percorso della chat', () => {
   it('con dati riservati gli archivi seguono la restrizione dell’amministratore e il permesso', async () => {
     for (const [consenso, extra, chiede] of [[['groq', 'web'], { DESTINATARI_RISERVATI: 'groq' }, false], [['groq'], {}, true]] as const) {
       const f = finto([[/./, { choices: [{ message: { content: 'Ecco.' } }] }]]), quote: Quote = { prenota: async (c) => c[0]?.id ?? null, pausa: async () => {} };
-      const r = await rispondi([{ ruolo: 'user', testo: 'Trova un audiolibro di Pinocchio' }], quote, { proprietario: true, consenso, env: { ...env, ...extra }, fetch: f, ricerca: { ambito: 'u', prenota: async (c: any[]) => ({ id: c[0]?.id }), salva: async () => {}, riusa: true } as any, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'x' } as any] });
+      const r = await rispondi([{ ruolo: 'user', testo: 'Trova un audiolibro di Pinocchio' }], quote, { proprietario: true, consenso, env: { ...env, ...extra }, fetch: f, ricerca: { ambito: '00000000-0000-4000-8000-0000000000aa', prenota: async (c: any[]) => ({ id: c[0]?.id }), salva: async () => {}, riusa: true } as any, esterne: 6, ricordi: [{ id: 1, tipo: 'fatto', testo: 'x' } as any] });
       expect(Boolean(r.chiediWeb)).toBe(chiede); expect(f.mock.calls.every(([u]: any) => String(u).includes('api.groq.com'))).toBe(true); if (chiede) expect(f.mock.calls).toHaveLength(0);
     }
   });

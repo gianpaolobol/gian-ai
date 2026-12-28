@@ -15,7 +15,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET', via = url.replace('https://api.github.com', '');
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     chiamate.push({ url: via, metodo, corpo: init.body && JSON.parse(String(init.body)) });
     const guasto = Object.entries(stati).find(([k]) => `${metodo} ${via}`.includes(k));
     if (guasto) return Response.json({}, { status: guasto[1] });

@@ -19,21 +19,21 @@ export class Mondo {
   db: any;
   constructor(readonly impronta: string, scelte: { web?: boolean; ricordi?: any; permessi?: readonly string[] } = {}) {
     this.db = new DbApi(() => DATA() + this.spostato + this.sfasato);
-    this.db.persone.set('u', { proprietario: true }); this.db.piano = 1e9; Object.assign(this.db.imp, { giornoMax: 1e9, minutoMax: 1e9 });
-    this.db.crea_chiave({ p_utente: 'u', p_nome: 'Prova', p_impronta: impronta, p_coda: 'abcd', p_ricordi: false, p_web: true });
+    this.db.persone.set('00000000-0000-4000-8000-0000000000aa', { proprietario: true }); this.db.piano = 1e9; Object.assign(this.db.imp, { giornoMax: 1e9, minutoMax: 1e9 });
+    this.db.crea_chiave({ p_utente: '00000000-0000-4000-8000-0000000000aa', p_nome: 'Prova', p_impronta: impronta, p_coda: 'abcd', p_ricordi: false, p_web: true });
     this.web = scelte.web ?? true; this.ricordi = scelte.ricordi ?? null; this.permessi = scelte.permessi ?? PERMESSI;
   }
   get k() { return this.db.chiavi.find((x: any) => x.impronta === this.impronta); }
   set web(v: any) { if (this.k) this.k.web = v; }
-  set ricordi(v: any) { if (this.k) this.k.ricordi = Boolean(v); this.db.ricordi.set('u', v ?? []); }
-  set permessi(v: readonly string[]) { this.db.permessi.set('u', { permessi: [...v], versione: VERSIONE }); }
+  set ricordi(v: any) { if (this.k) this.k.ricordi = Boolean(v); this.db.ricordi.set('00000000-0000-4000-8000-0000000000aa', v ?? []); }
+  set permessi(v: readonly string[]) { this.db.permessi.set('00000000-0000-4000-8000-0000000000aa', { permessi: [...v], versione: VERSIONE }); }
   passa(ms: number) { this.spostato += ms; }
   /** Il tasto «Annulla», come l'app: la chiave c'è ancora oppure è già sparita. */
   private idDi = ''; private chiesto = false;
-  annulla(): 'confermata' | 'attesa' | 'muta' { if (this.k) this.idDi = this.k.id; this.chiesto = true; return this.idDi ? this.db.annulla_chiave({ p_utente: 'u', p_id: this.idDi }) : 'confermata'; }
+  annulla(): 'confermata' | 'attesa' | 'muta' { if (this.k) this.idDi = this.k.id; this.chiesto = true; return this.idDi ? this.db.annulla_chiave({ p_utente: '00000000-0000-4000-8000-0000000000aa', p_id: this.idDi }) : 'confermata'; }
   get chiesta() { return this.chiesto; }
   /** Osservatore: guarda soltanto. Annullamento chiesto e nessun turno aperto, cioè ciò che l'app mostrerebbe come «annullata». */
-  get confermata() { return this.chiesto && this.db.stato('u', this.idDi) === 'confermata'; }
+  get confermata() { return this.chiesto && this.db.stato('00000000-0000-4000-8000-0000000000aa', this.idDi) === 'confermata'; }
   rpc(nome: string, a: any): Response {
     const subito = this.prima(nome, a); if (subito) return subito;
     if (nome === 'apri_chiave' && !this.tetti) { this.db.usoApi.clear(); this.db.modelli.clear(); }

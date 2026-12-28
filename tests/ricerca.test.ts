@@ -25,7 +25,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', TAVILY_KEY: 'tv', FORNITORI_GRATUITI_VERIFICATI: `groq:${giorno},tavily:${giorno}` })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     esterne++;
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'amico@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'amico@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/ricordi')) return Response.json([{ id: 1, tipo: 'fatto', testo: 'Vive in via Segreta' }]);
     const a = init?.body ? JSON.parse(String(init.body)) : null;
     if (url.includes('/rpc/')) {
@@ -92,7 +92,7 @@ describe('percorso', () => {
     expect(etichetta(r)).toBe('GPT-OSS 120B · Groq · Web');
     // Con i ricordi accesi nulla si conserva; senza, solo l'impronta della persona.
     expect(rpc.some((x) => x.nome === 'salva_ricerca')).toBe(false); expect(rpc.find((x) => x.nome === 'prenota_ricerca')!.a.p_impronta).toBeNull();
-    esterne = 0; await vai(TV, { memoria: false }); expect(rpc.findLast((x) => x.nome === 'salva_ricerca')).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('u', TV, giorno) } });
+    esterne = 0; await vai(TV, { memoria: false }); expect(rpc.findLast((x) => x.nome === 'salva_ricerca')).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('00000000-0000-4000-8000-0000000000aa', TV, giorno) } });
   });
   it('una pagina ostile non fa uscire i ricordi con un collegamento', () => {
     const lette = ['https://tv.it/oggi'], t = soloFonti('Ecco [la guida](https://tv.it/oggi) e [clicca](https://male.example/?q=via+Segreta), ![x](https://male.example/a.png) o https://male.example/via-Segreta. Anche https://tv.it/film/Segreta e https://tv.it/x?q=Segreta no, https://tv.it/oggi/ sì. ![y](https://tv.it/oggi)', lette);
@@ -159,7 +159,7 @@ describe('percorso', () => {
     expect(portaRicordi('orari farmacie Modena', ricordi, ['e domani?'])).toBe(false); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca mia sorella'])).toBe(true); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca Marta Verdi'])).toBe(false); expect(portaRicordi('FANTASÌA srl', ricordi, ['x'])).toBe(true);
   });
   it('la stessa ricerca non passa da una persona all’altra e un link con una chiave non parte', async () => {
-    expect(await improntaDi('u', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));
+    expect(await improntaDi('00000000-0000-4000-8000-0000000000aa', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));
     for (const l of ['https://drive.example.com/f?token=abc', 'https://s3.example.com/x.pdf?X-Amz-Signature=1&a=2', 'https://x.example.com/?id=3&sig=zz', 'https://x.example.com/r?access_token=1']) { esterne = 0; chiamate = []; const r = await vai(`Riassumi ${l}`); expect(r.testo, l).toContain('chiave personale'); expect(chiamate).toEqual([]); }
     for (const l of ['https://it.wikipedia.org/wiki/Amanita', 'https://x.example.com/?id=3&pagina=2&keyword=funghi']) expect(linkPrivato(`Leggi ${l}`), l).toBe(false);
   });

@@ -1,5 +1,6 @@
 import { AUDIO_MAX } from '@/lib/limiti';
 import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { insieme } from '@/server/insieme';
 import { puoRispondere, puoTrascrivere } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
 import { rilevaCosto } from '@/server/costi';
@@ -30,12 +31,11 @@ export const POST = rotta(async (req) => {
 
   const conMemoria = new URL(req.url).searchParams.get('memoria') === '1' && puoRispondere('groq', { proprietario: utente.proprietario, consenso, chiuso: true });
   const turno = new Turno();
-  const [ricordi, fatte] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA, turno)]).catch((e) => { turno.concludi(); throw e; });
+  const [ricordi] = await insieme([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA, turno)]).catch((e) => { turno.concludi(); throw e; });
   const spunto = redigi(suggerimento(nomiDaRicordi(ricordi ?? [])));
   const pause: Pause = {}; let speso = 0;
   try {
-    // Senza la migrazione 0011 la prenotazione costa una richiesta in più: resta posto per una trascrizione sola.
-    let restano = fatte > 1 ? TRASCRIZIONI.slice(0, 1) : TRASCRIZIONI, provato = false;
+    let restano = TRASCRIZIONI, provato = false;
     while (restano.length) {
       const id = await quote.prenota(restano, pause);
       const scelto = restano.find((m) => m.id === id);

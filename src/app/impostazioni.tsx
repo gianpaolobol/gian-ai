@@ -95,10 +95,11 @@ export default function Impostazioni() {
   // Aprendo un'altra pagina questa resta viva sotto: conta quando smette di essere in primo piano, non quando sparisce.
   useFocusEffect(useCallback(() => { void chi; return () => fermata.current?.abort(); }, [chi]));
   const elimina = async () => {
+    if (!chi) return;
     const mia = fermata.current = new AbortController();
     setAttesa('elimina'); setErrore(''); setNotaElimina('');
     try {
-      const esito = await eliminaFinche(async () => { inVolo.current = true; try { await chiama('account', { method: 'DELETE' }); } finally { inVolo.current = false; } }, mia.signal, setNotaElimina);
+      const esito = await eliminaFinche(async (fermata) => { try { await chiama('account', { method: 'DELETE', solo: { utente: chi, fermata, partita: () => { inVolo.current = true; } } }); } finally { inVolo.current = false; } }, mia.signal, setNotaElimina);
       if (esito === 'eliminato') {
         // Se intanto è entrato un altro account, le sue cose su questo dispositivo non si toccano.
         if ((await supabase().auth.getSession()).data.session?.user.id === chi) { svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' }); }

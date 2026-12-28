@@ -40,12 +40,12 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 - **Compilare i siti**: lo strumento non preme mai Salva e blocca l'invio dei moduli. Un sito che salva da solo mentre si scrive può registrare la modifica: è scritto nell'app e non si può impedire.
 
 ## API per altri programmi (PR 40 e 44) [Claude] — 2026-12-28
-1. Prima si esegue la `0011`, poi si pubblica: senza, restano chiuse l'API **e l'eliminazione dell'account**.
-2. Ritorno: prima si ripubblica un commit che non usa la `0011`, poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni e conto del giorno.
+1. Prima si esegue la `0011`, poi si pubblica: senza, **non funziona quasi nulla**: chat, dettatura, voce, immagini, GitHub, modelli 3D, API ed eliminazione dell'account rispondono «non disponibile». È voluto: senza turno un account eliminato non fermerebbe ciò che è in corso.
+2. Ritorno: prima si ripubblica un commit che non usa la `0011` (online oggi c'è `35b10e4`), poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni e conto del giorno.
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
 4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
 
-5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Cronometrare: dovrebbero essere più rapide di prima. Premere Approva due volte da due schede: deve nascere una pull request sola.
+5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Cronometrare: dovrebbero essere più rapide di prima. Premere Approva due volte, chiudere la rete a metà e riprovare: deve nascere una pull request sola, dal ramo `gian-ai/` seguito da 24 lettere e numeri.
 6. Una pagina aperta prima della pubblicazione usa ancora il codice vecchio: per GitHub, modifiche e abilità va ricaricata.
 
 ### Un turno rimasto aperto

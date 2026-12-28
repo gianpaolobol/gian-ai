@@ -42,6 +42,8 @@ const FONTI = /\n+Fonti: (?=\[[^\n]*$)/;
 /** Quanti messaggi si disegnano all'apertura: gli altri si chiedono con un tasto. */
 const VISIBILI = 20;
 let contatore = 0;
+/** Distingue questa proposta da un'altra con le stesse modifiche, anche dopo aver riaperto l'app: la stessa si approva una volta sola. */
+const AVVIO = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, approvazioneDi = (v: { chiave: string }) => `${AVVIO}-${v.chiave}`;
 const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++contatore}` });
 
 export default function Chat() {
@@ -198,9 +200,9 @@ export default function Chat() {
   };
 
   /** L'utente ha visto e approvato la modifica: si apre la pull request e lo si annota nella chat. */
-  const approva = async (repoScelto: string, titoloPr: string, modifiche: Modifica[]) => {
+  const approva = async (repoScelto: string, titoloPr: string, modifiche: Modifica[], approvazione: string) => {
     const mio = turno.current, conversazione = attuale;
-    const pr = await inviaModifica(repoScelto, titoloPr, modifiche);
+    const pr = await inviaModifica(repoScelto, titoloPr, modifiche, approvazione);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
     if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
@@ -552,7 +554,7 @@ export default function Chat() {
 }
 
 type Azioni = {
-  approva: (repo: string, titolo: string, m: Modifica[]) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
+  approva: (repo: string, titolo: string, m: Modifica[], approvazione: string) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
   invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; mostraFoto: () => void; consenti: (cosa: Permesso[]) => void; tolto: (chiave: string, r: RicordoProposto) => void;
 };
 const Mio = memo(function Mio({ voce: v }: { voce: Voce }) {
@@ -576,7 +578,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
           {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}
         </View>
       ) : null}
-      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche) : undefined} onControlla={attiva && repo && !p.incompleta ? () => { preparaModifica(repo, p.modifiche).catch(() => {}); } : undefined} /> : null}
+      {p.modifiche.length ? <Proposta modifiche={p.modifiche} repo={repo && nomeRepo(repo)} onApprova={attiva && repo && !p.incompleta ? (t) => fare.approva(repo, t, p.modifiche, approvazioneDi(v)) : undefined} onControlla={attiva && repo && !p.incompleta ? () => { preparaModifica(repo, p.modifiche, approvazioneDi(v)).catch(() => {}); } : undefined} /> : null}
       {v.lavoro ? <Cantiere lavoro={v.lavoro} onApprova={attiva ? fare.esegui : undefined} /> : null}
       {attiva && v.testo === FOTO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Fai leggere la foto a un’AI" variante="linea" onPress={fare.mostraFoto} /></View> : null}
       {attiva && v.testo === CONSENSO_DA_CHIEDERE ? <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Va bene, continua" variante="linea" onPress={() => fare.consenti([...DATI])} /></View> : null}

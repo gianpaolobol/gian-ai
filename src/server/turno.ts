@@ -41,8 +41,6 @@ export class Turno {
   richieste = 0;
   /** Di chi è, appena si sa. */
   utente = '';
-  /** Senza la migrazione 0011 il turno non esiste: la chat funziona come prima e l'account non si può eliminare. */
-  senza = false;
   /** Si risolve quando non c'è più nulla da dire al database. */
   readonly concluso: Promise<void>;
   concludi!: () => void;

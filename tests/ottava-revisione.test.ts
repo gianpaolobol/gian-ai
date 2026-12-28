@@ -26,7 +26,7 @@ import { chiudiTappa, improntaDi } from '@/server/tappa';
 import { azzeraFreno, improntaChiave, nuovaChiave } from '@/server/esterna';
 import { azzeraFerme } from '@/server/turno';
 
-const V = new Date().toISOString().slice(0, 10), ID = 'a'.repeat(36), U = 'http://app/', BUONA = 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamento sincero e un saluto.', D = 'Scrivimi una frase gentile per un collega', WEB = 'Cerca sul web gli orari del museo di Bologna';
+const V = new Date().toISOString().slice(0, 10), ID = '11111111-1111-4111-8111-111111111111', U = 'http://app/', BUONA = 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamento sincero e un saluto.', D = 'Scrivimi una frase gentile per un collega', WEB = 'Cerca sul web gli orari del museo di Bologna';
 const b64 = (t: string) => Buffer.from(t).toString('base64');
 let m: Mondo, chiave: string, uscite: string[], ordine: string[], tieni: (n: string) => Promise<void> | void, casa: string, scultura: string, motore: object;
 /** Ogni invio verso l'esterno, con il suo nome: AI, GitHub, motore 3D. Il database e Auth no. */
@@ -39,13 +39,13 @@ beforeEach(async () => {
   vi.unstubAllGlobals(); osservaUscite((t) => uscite.push(t));
   vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => {
     const metodo = i.method ?? 'GET';
-    if (u.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' });
-    if (u.includes('/admin/users/')) { ordine.push('AUTH'); m.db.cascata('u'); return Response.json({}); }
+    if (u.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: 'x' });
+    if (u.includes('/admin/users/')) { ordine.push('AUTH'); m.db.cascata('00000000-0000-4000-8000-0000000000aa'); return Response.json({}); }
     if (u.includes('/rest/v1/ricordi')) return Response.json([]);
     if (u.includes('/rest/v1/inviti')) { await tieni('inviti'); ordine.push(metodo === 'GET' ? 'leggi_inviti' : '→scrivi_invito'); return metodo === 'GET' ? Response.json([{ email: 'amica@x.it' }]) : new Response(null, { status: 201 }); }
     if (u.startsWith('http://db')) {
       const n = u.split('/').at(-1)!, a = JSON.parse(String(i.body)); await tieni(n); ordine.push(n); m.permessi = [...PERMESSI];
-      if (n === 'leggi_consenso') return Response.json(m.db.permessi.get('u'));
+      if (n === 'leggi_consenso') return Response.json(m.db.permessi.get('00000000-0000-4000-8000-0000000000aa'));
       if (n === 'prenota_giudizio') return Response.json(a.p_candidati[0].id);
       if (n === 'prossima_abilita') return Response.json({ id: 'orto', vista: '', voci: 0, restano: 0 });
       if (n === 'prenota_scultura') return Response.json(scultura);
@@ -65,7 +65,7 @@ beforeEach(async () => {
       if (via.pathname.includes('/git/trees/')) return Response.json({ tree: ['README.md', 'a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'].map((path) => ({ path, type: 'blob', size: 10 })) });
       if (via.pathname.includes('/search/code')) return Response.json({ items: [{ path: 'a.txt' }] });
       if (via.pathname.endsWith('/contents/abilita')) return Response.json([{ type: 'file', name: 'orto.json', sha: 'a'.repeat(40) }]);
-      if (via.pathname.endsWith('/abilita/orto.json')) return new Response(JSON.stringify({ nome: 'Orto', repo: 'io/orto', ramo: 'main', per: 'proprietario', quando: ['orto'], istruzioni: 'Usa le schede.', minimo: 1, fonti: ['uno', 'due', 'tre', 'quattro'].map((x) => ({ file: `${x}.md` })) }));
+      if (via.pathname.endsWith('/abilita/orto.json')) return new Response(JSON.stringify({ nome: 'Orto', repo: 'gianpaolobol/orto', ramo: 'main', per: 'proprietario', quando: ['orto'], istruzioni: 'Usa le schede.', minimo: 1, fonti: ['uno', 'due', 'tre', 'quattro'].map((x) => ({ file: `${x}.md` })) }));
       if (via.pathname.endsWith('/commits/main')) return new Response('c'.repeat(40));
       if (via.pathname.endsWith('/commits')) return Response.json([{ sha: 'abc' }]); if (via.pathname.includes('/commits') || via.pathname.endsWith('/pulls')) return Response.json([]);
       if (/\/contents\/\w+\.md$/.test(via.pathname)) return new Response('# Salvia\nFiori viola');
@@ -88,12 +88,12 @@ const VIE: Record<string, () => Promise<Response>> = {
   programma: () => chiedi(), chat: () => CHAT(req({ messaggi: [{ ruolo: 'user', testo: D }], memoria: false, web: false, riservata: false })), immagine: () => IMMAGINE(req({ descrizione: 'un gatto sul tetto', forma: 'quadrata', seme: 1 })),
   dettatura: () => TRASCRIVI(new Request('http://app/api/trascrivi', { method: 'POST', headers: { ...h, 'content-type': 'audio/webm' }, body: new Uint8Array(2_000) })),
 };
-const speso = () => m.db.rigaUso('u', m.db.oggi())?.secondi ?? 0;
+const speso = () => m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi())?.secondi ?? 0;
 /** Il database ha finito la transazione, poi la connessione cade mentre il corpo sta arrivando. */
 const spezzata = (inizio = '') => new Response(new ReadableStream({ start(c) { if (inizio) c.enqueue(new TextEncoder().encode(inizio)); c.error(new TypeError('terminated')); } }, new ByteLengthQueuingStrategy({ highWaterMark: 1 })), { headers: { 'content-type': 'application/json' } });
 /** Il passo è stato eseguito e la risposta non è quella prevista: errore, nessun turno aperto, nessun secondo, nessuna uscita. */
 const intatto = async (via: () => Promise<Response>, come: string) => {
-  const r = await via(); await r.text().catch(() => ''); m.dopo = () => null; expect(r.status, come).toBe(503); expect(uscite, come).toEqual([]); expect(speso(), come).toBe(0); expect(ordine.length + 1, come).toBeLessThanOrEqual(10); expect(m.db.stato('u', null), come).toBe('confermata');
+  const r = await via(); await r.text().catch(() => ''); m.dopo = () => null; expect(r.status, come).toBe(503); expect(uscite, come).toEqual([]); expect(speso(), come).toBe(0); expect(ordine.length + 1, come).toBeLessThanOrEqual(10); expect(m.db.stato('00000000-0000-4000-8000-0000000000aa', null), come).toBe('confermata');
 };
 
 describe('API40H-1: un corpo interrotto non è un null', () => {
@@ -114,7 +114,7 @@ describe('API40H-3: un sì senza persona o senza chiave non è un sì', () => {
   const tocca = (f: (v: any) => any) => { m.dopo = (n, v) => n === 'apri_chiave' && v?.esito === 'ok' ? Response.json(f(structuredClone(v))) : null; };
   const CASI: Record<string, (v: any) => any> = {
     'senza chiave': ({ chiave: _, ...v }) => v, 'chiave null': (v) => ({ ...v, chiave: null }), 'chiave vuota': (v) => ({ ...v, chiave: '' }), 'chiave numero': (v) => ({ ...v, chiave: 7 }), 'chiave non valida': (v) => ({ ...v, chiave: 'x' }), 'chiave in un elenco': (v) => ({ ...v, chiave: [v.chiave] }),
-    'senza persona': ({ utente: _, ...v }) => v, 'persona vuota': (v) => ({ ...v, utente: '' }), 'persona oggetto': (v) => ({ ...v, utente: { id: 'u' } }), 'sì e tetto insieme': (v) => ({ ...v, limite: true }), 'tetto strano': () => ({ limite: 'true' }), 'elenco': (v) => [v],
+    'senza persona': ({ utente: _, ...v }) => v, 'persona vuota': (v) => ({ ...v, utente: '' }), 'persona oggetto': (v) => ({ ...v, utente: { id: '00000000-0000-4000-8000-0000000000aa' } }), 'sì e tetto insieme': (v) => ({ ...v, limite: true }), 'tetto strano': () => ({ limite: 'true' }), 'elenco': (v) => [v],
   };
   for (const [come, f] of Object.entries(CASI)) it(come, async () => { tocca(f); await intatto(VIE.programma, come); });
   for (const come of ['senza chiave', 'chiave null', 'chiave non valida']) it(`${come}, mentre l’annullamento è già arrivato a questo server: non parte e non esce nulla`, async () => {
@@ -157,8 +157,8 @@ describe('nessuna rotta spedisce, scrive o consegna dopo l’eliminazione', () =
     'elenco repo': async () => () => REPO(new Request(U, { headers: h })), 'riassunto repo': async () => () => leggi({ repo: '*', domanda: 'x' }), 'lettura repo': async () => () => leggi(DOMANDA), 'lettura repo, storia': async () => () => leggi({ ...FILE, parte: 'storia' }), 'lettura repo, quattro file': async () => () => leggi(FILE),
     'modifica, controllo': async () => () => cambia(CAMBIO), 'modifica, scrittura': async () => { const c = await prima(cambia, CAMBIO); return () => cambia(c); }, 'nuova repo': async () => () => CANTIERE(req({ azione: 'crea', nome: 'nuova' })), pubblicazione: async () => () => CANTIERE(req({ azione: 'pubblica', repo: R })), 'stato pubblicazione': async () => () => CANTIERE(req({ azione: 'stato', segno: 'abcdef01' })),
     abilità: async () => () => abilita({}), 'abilità, file': async () => { const c = await prima(abilita, {}); return () => abilita(c); }, 'elenco abilità': async () => () => ELENCO(new Request(U, { headers: h })),
-    giudizio: async () => { const giudizio = await contrassegna('s', { utente: 'u', ia: 'Llama', argomento: 'scrittura', domanda: D, risposta: BUONA, chiuso: true, presso: 'groq' }); return () => GIUDICA(req({ domanda: D, risposta: BUONA, giudizio })); },
-    'voto già dato': async () => { const giudizio = await contrassegna('s', { utente: 'u', ia: 'Llama', argomento: 'scrittura', domanda: D, risposta: BUONA, chiuso: false, esiti: [{ argomento: 'scrittura', ia: 'Llama', voto: 1, peso: 1 }] }); return () => GIUDICA(req({ domanda: D, risposta: BUONA, giudizio })); },
+    giudizio: async () => { const giudizio = await contrassegna('s', { utente: '00000000-0000-4000-8000-0000000000aa', ia: 'Llama', argomento: 'scrittura', domanda: D, risposta: BUONA, chiuso: true, presso: 'groq' }); return () => GIUDICA(req({ domanda: D, risposta: BUONA, giudizio })); },
+    'voto già dato': async () => { const giudizio = await contrassegna('s', { utente: '00000000-0000-4000-8000-0000000000aa', ia: 'Llama', argomento: 'scrittura', domanda: D, risposta: BUONA, chiuso: false, esiti: [{ argomento: 'scrittura', ia: 'Llama', voto: 1, peso: 1 }] }); return () => GIUDICA(req({ domanda: D, risposta: BUONA, giudizio })); },
     collaudo: async () => () => DIAGNOSI(req({ modello: MODELLI_AI.find((x) => x.fornitore === 'groq')!.id })), invito: async () => () => INVITA(req({ email: 'altra@x.it' })), 'elenco inviti': async () => () => INVITI(new Request(U, { headers: h })), 'invito tolto': async () => () => DISINVITA(new Request(U, { method: 'DELETE', headers: h, body: JSON.stringify({ email: 'altra@x.it' }) })),
     'modello 3D': async () => () => lavoro({ azione: 'avvia', foto, altezza_mm: 50, dettaglio: 'bozza', seme: 1 }), 'modello 3D, da riprendere': async () => { scultura = 'riprova'; motore = { stato: 'sconosciuto', secondi: 0 }; return () => lavoro({ azione: 'avvia', foto, altezza_mm: 50, dettaglio: 'bozza', seme: 1 }); }, 'modello 3D, già conosciuto': async () => { scultura = 'riprova'; return () => lavoro({ azione: 'avvia', foto, altezza_mm: 50, dettaglio: 'bozza', seme: 1 }); },
     'modello 3D, esito': async () => { const { biglietto } = await (await lavoro({ azione: 'avvia', foto, altezza_mm: 50, dettaglio: 'bozza', seme: 1 })).json(); ordine = []; uscite = []; return () => lavoro({ azione: 'esito', biglietto }); },
@@ -170,7 +170,7 @@ describe('nessuna rotta spedisce, scrive o consegna dopo l’eliminazione', () =
       const r = await via(); await r.text(); expect(r.status).toBe(403); expect(ordine.slice(prima)).toEqual(['apri_lavoro']); expect(uscite).toEqual([]);
     });
     it(`${nome}: via libera all’eliminazione dato, account non ancora sparito: non comincia nulla`, async () => {
-      const via = await prepara(); m.db.prepara_eliminazione({ p_utente: 'u', p_tentativo: 'x' }); ordine = []; const r = await via(); await r.text(); expect(r.status).toBe(409); expect(ordine).toEqual(['apri_lavoro']); expect(uscite).toEqual([]);
+      const via = await prepara(); m.db.prepara_eliminazione({ p_utente: '00000000-0000-4000-8000-0000000000aa', p_tentativo: 'x' }); ordine = []; const r = await via(); await r.text(); expect(r.status).toBe(409); expect(ordine).toEqual(['apri_lavoro']); expect(uscite).toEqual([]);
     });
     it(`${nome}: a metà strada, e poi con la risposta pronta, l’eliminazione aspetta. Al massimo dieci richieste`, async () => {
       const via = await prepara(), visti: unknown[] = []; ordine = []; tieni = async (n) => { if (!/apri_lavoro|eliminazione/.test(n)) { const t = tieni; tieni = () => {}; visti.push(await elimina()); tieni = t; } };
@@ -178,14 +178,15 @@ describe('nessuna rotta spedisce, scrive o consegna dopo l’eliminazione', () =
       await r.text(); expect(uscite).toHaveLength(1); expect(ordine.filter((x) => x !== 'prepara_eliminazione').length + 1).toBeLessThanOrEqual(10); expect(await elimina()).toEqual([200, 'ok']); expect(uscite).toHaveLength(1);
     });
     it(`${nome}: un passo fallisce, o l’apertura si perde: nessun turno resta aperto`, async () => {
-      const via = await prepara(), f = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { if (!u.startsWith('http://db')) throw new TypeError('rete'); return f(u, i); }); await (await via()).text(); expect(m.db.stato('u', null)).toBe('confermata');
-      for (const strana of [() => spezzata('"o'), () => Response.json({ esito: 'ok' }), () => Response.json(null), () => new Response('')]) { ordine = []; uscite = []; m.dopo = (n) => n === 'apri_lavoro' ? strana() : null; expect((await via()).status).toBe(503); expect(ordine).toEqual(['apri_lavoro', 'fine_turno']); expect(uscite).toEqual([]); expect(m.db.stato('u', null)).toBe('confermata'); }
+      const via = await prepara(), f = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit) => { if (!u.startsWith('http://db')) throw new TypeError('rete'); return f(u, i); }); await (await via()).text(); expect(m.db.stato('00000000-0000-4000-8000-0000000000aa', null)).toBe('confermata');
+      for (const strana of [() => spezzata('"o'), () => Response.json({ esito: 'ok' }), () => Response.json(null), () => new Response('')]) { ordine = []; uscite = []; m.dopo = (n) => n === 'apri_lavoro' ? strana() : null; expect((await via()).status).toBe(503); expect(ordine).toEqual(['apri_lavoro', 'fine_turno']); expect(uscite).toEqual([]); expect(m.db.stato('00000000-0000-4000-8000-0000000000aa', null)).toBe('confermata'); }
     });
   }
   it('la prima tappa non vale per un’altra persona, un’altra richiesta, dopo dieci minuti o ritoccata', async () => {
     const c: any = await prima(cambia, CAMBIO), no = async (x: object) => { ordine = []; const r = await cambia(x); expect(r.status).toBe(409); expect(ordine).toEqual([]); };
-    await no({ ...c, repo: 'gianpaolobol/b' }); await no({ ...c, modifiche: [{ ...modifiche[0], sostituisci: 'altro' }] }); await no({ ...c, continua: c.continua.slice(0, -6) + 'AAAA==' }); await no({ ...c, continua: 7 }); await no({ ...c, continua: await chiudiTappa('s', 'altro', 'u', {}) });
+    await no({ ...c, repo: 'gianpaolobol/b' }); await no({ ...c, modifiche: [{ ...modifiche[0], sostituisci: 'altro' }] }); await no({ ...c, continua: c.continua.slice(0, -6) + 'AAAA==' }); await no({ ...c, continua: 7 }); await no({ ...c, continua: await chiudiTappa('s', 'altro', '00000000-0000-4000-8000-0000000000aa', {}) });
     const dati = { base: '/repos/x/y', principale: 'main', partenza: 'abc' }, scopo = `modifica|${await improntaDi([R, modifiche])}`; await no({ ...c, continua: await chiudiTappa('s', scopo, 'altra', dati) }); expect(c.continua).not.toContain('gianpaolobol'); expect(atob(c.continua)).not.toContain('gianpaolobol'); m.passa(601_000); await no(c);
   });
-  it('senza la migrazione 0011 queste rotte funzionano come prima', async () => { const via = await ROTTE['elenco repo'](); m.prima = (n) => /apri_lavoro|fine_turno/.test(n) ? Response.json({}, { status: 404 }) : null; const r = await via(); expect(r.status).toBe(200); await r.text(); expect(uscite).toHaveLength(1); });
+  // Cambiata con API40I-7: prima chiedeva che funzionassero lo stesso. Senza turno non si comincia nulla.
+  for (const [nome, prepara] of Object.entries(ROTTE)) it(`${nome}: senza la migrazione 0011 resta ferma`, async () => { const via = await prepara(); ordine = []; m.prima = (n) => /apri_lavoro|fine_turno/.test(n) ? Response.json({}, { status: 404 }) : null; const r = await via(); expect(r.status).toBe(503); await r.text(); expect(uscite).toEqual([]); expect(invii()).toEqual([]); });
 });

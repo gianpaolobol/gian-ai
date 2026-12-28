@@ -1,12 +1,14 @@
 import type { Modifica } from '@/lib/modifiche';
 import { ErroreApi } from './contesto';
-import { conScheda, github, leggibile, schedaAmmessa } from './github';
+import { github, leggibile, schedaAmmessa } from './github';
+import { insieme } from './insieme';
+import { improntaDi } from './tappa';
 
 /**
  * Applica una modifica approvata dal proprietario: sempre su un ramo nuovo e con una pull request.
  * Non scrive mai sul ramo principale, non unisce e non cancella.
  */
-/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, un file per volta, fine = 7. Scrittura: accesso, turno, scheda, due letture, ramo, due file, PR, fine = 10. */
+/** In due richieste dell'app. Controllo: accesso, turno, scheda, ramo, PR già aperta, due letture, fine = 8. Scrittura: accesso, turno, scheda, due letture, ramo, due file, PR, fine = 10; se il ramo c'è già: accesso, turno, scheda, due letture, ramo, PR, ramo, fine = 9. */
 const MAX_FILE = 2;
 const MAX_MODIFICHE = 10;
 const MAX_TESTO = 20_000;
@@ -65,11 +67,22 @@ function codifica(t: string): string {
   return btoa(s);
 }
 
+export type Aperta = { numero: number; url: string };
 /** Ciò che il controllo ha stabilito: la scrittura riparte esattamente da lì. */
-export type Controllata = { /** Il nome può passare a un'altra repo, l'ID no. */ id: number; base: string; principale: string; partenza: string; /** Deciso qui: due invii della stessa approvazione vogliono lo stesso ramo, e GitHub ne crea uno solo. */ ramo: string };
+export type Controllata = { /** Il nome può passare a un'altra repo e una repo a un'altra persona: si rileggono tutti e due. */ id: number; di: string; base: string; principale: string; partenza: string; ramo: string; /** Questa approvazione aveva già aperto la sua pull request. */ aperta?: Aperta };
+/**
+ * Il nome del ramo dipende solo da che cosa è stato approvato: persona, repo, modifiche e proposta. Rifacendo il controllo dopo una risposta persa, una
+ * scadenza o da un'altra scheda si ottiene lo stesso ramo, GitHub ne crea uno solo e la pull request resta una.
+ */
+const ramoDi = async (utente: string, id: number, modifiche: Modifica[], approvazione: string) => `gian-ai/${[...atob(await improntaDi([utente, id, modifiche, approvazione]))].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').slice(0, 24)}`;
+async function giaAperta(base: string, ramo: string): Promise<Aperta | null> {
+  const r = await github(`${base}/pulls?state=all&per_page=1&head=${encodeURIComponent(`${base.split('/')[2]}:${ramo}`)}`);
+  if (!r.ok) throw no('GitHub non risponde alla richiesta delle pull request. Riprova.', 502);
+  const p = ((await r.json()) as { number: number; html_url: string }[])[0]; return p ? { numero: p.number, url: p.html_url } : null;
+}
 /** Legge i file com'erano nel commit di partenza e prepara i testi nuovi. Non scrive nulla. */
 async function prepara({ base, partenza }: Pick<Controllata, 'base' | 'partenza'>, modifiche: Modifica[]): Promise<{ f: string; sha?: string; testo: string }[]> {
-  return Promise.all([...new Set(modifiche.map((m) => m.file))].map(async (f) => {
+  return insieme([...new Set(modifiche.map((m) => m.file))].map(async (f) => {
     const r = await github(`${base}/contents/${percorsoApi(f)}?ref=${partenza}`);
     if (!r.ok && r.status !== 404) throw no(`Non riesco a leggere ${f}.`, 502);
     const c = r.ok ? ((await r.json()) as { sha?: string; content?: string; encoding?: string }) : null;
@@ -78,36 +91,39 @@ async function prepara({ base, partenza }: Pick<Controllata, 'base' | 'partenza'
   }));
 }
 /** Repo ammessa, ramo di partenza e ogni punto da cambiare trovato. Nulla viene scritto. */
-export async function controlla(repo: string, modifiche: Modifica[]): Promise<Controllata> {
-  // L'ultimo commit del ramo principale, senza doverne prima conoscere il nome.
-  const [{ id, base, principale }, rif] = await conScheda(repo, (b) => github(`${b}/commits?per_page=1`));
+export async function controlla(utente: string, repo: string, modifiche: Modifica[], approvazione: string): Promise<Controllata> {
+  const { id, di, base, principale } = await schedaAmmessa(repo), ramo = await ramoDi(utente, id, modifiche, approvazione);
+  // L'ultimo commit del ramo principale, e se questa approvazione è già arrivata fino in fondo: allora il file può essere già cambiato, e non si controlla altro.
+  const [rif, aperta] = await insieme([github(`${base}/commits?per_page=1`), giaAperta(base, ramo)]);
+  if (aperta) return { id, di, base, principale, partenza: '', ramo, aperta };
   const partenza = rif.ok ? ((await rif.json()) as { sha?: unknown }[])[0]?.sha : null;
   if (typeof partenza !== 'string') throw no('Questa repo è vuota: serve prima un ramo principale.');
-  const c = { id, base, principale, partenza, ramo: `gian-ai/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${crypto.randomUUID().slice(0, 8)}` };
+  const c = { id, di, base, principale, partenza, ramo };
   await prepara(c, modifiche);
   return c;
 }
 
-export async function apriPullRequest(repo: string, c: Controllata, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
+export async function apriPullRequest(repo: string, c: Controllata, titolo: string, modifiche: Modifica[]): Promise<Aperta> {
   const { base, principale, partenza, ramo } = c, file = [...new Set(modifiche.map((m) => m.file))];
   const permesso = (r: Response) => { if (r.status === 403 || r.status === 404) throw no('La chiave di GitHub non ha il permesso di scrivere in questa repo.', 403); };
   // Il controllo può avere dieci minuti: la repo dev'essere ancora ammessa ed essere proprio quella, prima di leggere o scrivere altro.
   const ora = await schedaAmmessa(repo);
-  if (ora.id !== c.id || ora.base !== base) throw no('Questa repo è cambiata dopo il controllo. Nulla è stato modificato.', 409);
+  if (ora.id !== c.id || ora.di !== c.di || ora.base !== base) throw no('Questa repo è cambiata dopo il controllo. Nulla è stato modificato.', 409);
+
+  if (c.aperta) return c.aperta;
 
   // I testi si rileggono dallo stesso commit già controllato, che non può cambiare: intanto si crea il ramo.
-  const [ref, esito] = await Promise.all([
+  const [ref, esito] = await insieme([
     github(`${base}/git/refs`, { method: 'POST', corpo: { ref: `refs/heads/${ramo}`, sha: partenza } }).then((r) => ({ r }), (errore: unknown) => ({ errore })),
     prepara(c, modifiche).then((nuovi) => ({ nuovi }), (errore: unknown) => ({ errore })),
   ]);
   // Senza risposta non si sa se il ramo c'è: ripetendo con lo stesso controllo si scopre.
   if ('errore' in ref) throw ref.errore;
   const creato = ref.r; permesso(creato);
-  if (creato.status === 422 && /already exists/i.test(await creato.text().catch(() => ''))) {
-    // La stessa approvazione è già arrivata, qui o a un altro server: si riporta la sua pull request e non si scrive nulla.
-    const r = await github(`${base}/pulls?state=all&per_page=1&head=${encodeURIComponent(`${base.split('/')[2]}:${ramo}`)}`), p = r.ok ? ((await r.json()) as { number: number; html_url: string }[])[0] : null;
-    if (p) return { numero: p.number, url: p.html_url };
-    throw new ErroreApi(409, 'in_corso', `Questa approvazione è già partita ma la pull request non risulta ancora. Se non compare resta solo il ramo ${ramo}, che puoi cancellare.`);
+  if (creato.status === 422) {
+    // Il ramo c'è già? Lo si chiede, invece di fidarsi delle parole dell'errore. Se c'è, la stessa approvazione è già arrivata, qui o a un altro server: si riporta la sua pull request e non si scrive nulla.
+    const aperta = await giaAperta(base, ramo); if (aperta) return aperta;
+    if ((await github(`${base}/git/ref/heads/${ramo}`)).ok) throw new ErroreApi(409, 'in_corso', `Questa approvazione è già partita ma la pull request non risulta ancora. Se non compare è rimasto solo il ramo ${ramo}: cancellalo su GitHub e premi di nuovo Approva.`);
   }
   if (!creato.ok) throw no('GitHub non ha creato il ramo. Nulla è stato modificato.', 502);
   const interrotto = () => new ErroreApi(502, 'interrotto', `GitHub si è fermato a metà. Il ramo principale è intatto; resta il ramo ${ramo}, che puoi cancellare.`);

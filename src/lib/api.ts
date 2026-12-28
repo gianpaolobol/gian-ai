@@ -1,6 +1,7 @@
 import { VERSIONE, type Permesso } from './consenso';
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
+import { NON_PARTITA } from './eliminazione';
 import type { Modifica } from './modifiche';
 import type { RicordoProposto } from './ricordi-formato';
 import { supabase } from './supabase';
@@ -14,8 +15,15 @@ export class ErroreRete extends Error {
   constructor(messaggio: string, readonly codice = 'rete') { super(messaggio); }
 }
 
-export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number } = {}): Promise<Response> {
+/** Una richiesta che vale solo per quella persona e finché la vuole. `fermata` la blocca prima che parta; una già partita non si richiama. */
+export type SoloDi = { utente: string; fermata: AbortSignal; /** Chiamata un attimo prima dell'invio. */ partita: () => void };
+export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
   const { data } = await supabase().auth.getSession();
+  if (init.solo) {
+    // Fra qui e l'invio non si aspetta più nulla: né «Annulla» né un altro accesso possono infilarsi in mezzo.
+    if (init.solo.fermata.aborted || data.session?.user.id !== init.solo.utente) throw new ErroreRete('Non ho mandato nulla.', NON_PARTITA);
+    init.solo.partita();
+  }
   // Una rete che non risponde non deve lasciare lo schermo in attesa per sempre.
   const limite = new AbortController();
   const interrompi = () => limite.abort();
@@ -153,29 +161,37 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
 }
 
-/** Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. */
-export async function inviaModifica(repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> {
-  const k = JSON.stringify([repo, modifiche]), scrivi = async () => leggiSubito<{ numero: number; url: string }>(await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche, continua: await preparaModifica(repo, modifiche) }) }));
+const chiaveModifica = (repo: string, modifiche: Modifica[], approvazione: string) => JSON.stringify([repo, modifiche, approvazione]);
+const inviate = new Map<string, Promise<{ numero: number; url: string }>>();
+/**
+ * Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. `approvazione` è la proposta che si vede: due invii della stessa
+ * sono uno solo. Se non si sa com'è finita si rifà il controllo, che per la stessa approvazione dà lo stesso ramo e ritrova la pull request già aperta.
+ */
+export function inviaModifica(repo: string, titolo: string, modifiche: Modifica[], approvazione = ''): Promise<{ numero: number; url: string }> {
+  const k = chiaveModifica(repo, modifiche, approvazione), c = inviate.get(k); if (c) return c;
+  const p = scriviModifica(k, repo, titolo, modifiche, approvazione).finally(() => { inviate.delete(k); controllate.delete(k); });
+  inviate.set(k, p); return p;
+}
+async function scriviModifica(k: string, repo: string, titolo: string, modifiche: Modifica[], approvazione: string): Promise<{ numero: number; url: string }> {
   for (let i = 0, rifatta = false; ; i++) {
-    try { const r = await scrivi(); controllate.delete(k); return r; }
+    const continua = await preparaModifica(repo, modifiche, approvazione);
+    try { return await leggiSubito(await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche, approvazione, continua }) })); }
     catch (e) {
-      const codice = (e as ErroreRete).codice;
-      // La stessa approvazione è già arrivata e sta finendo: si richiede con lo stesso controllo, che non può aprire una seconda pull request.
+      const { codice } = e as ErroreRete;
+      // Un'altra scheda l'ha appena mandata: si richiede con lo stesso controllo finché la sua pull request compare.
       if (codice === 'in_corso' && i < 3) { await new Promise((r) => setTimeout(r, 2_000)); continue; }
-      // Senza una risposta chiara, nostra o di GitHub, la pull request può esserci: si tiene il controllo, e premendo di nuovo la si ritrova.
-      if (!['rete', 'github', 'interrotto'].includes(codice)) controllate.delete(k);
-      if (codice === 'scaduta' && !rifatta) { rifatta = true; continue; }
-      throw e;
+      if (codice !== 'scaduta' || rifatta) throw e;
+      rifatta = true; controllate.delete(k);
     }
   }
 }
 const controllate = new Map<string, { continua: Promise<string>; quando: number }>();
 /** Il controllo di una modifica, che non scrive nulla. Parte quando la proposta compare: al tasto Approva resta solo da scrivere. */
-export function preparaModifica(repo: string, modifiche: Modifica[]): Promise<string> {
-  const k = JSON.stringify([repo, modifiche]), c = controllate.get(k);
+export function preparaModifica(repo: string, modifiche: Modifica[], approvazione = ''): Promise<string> {
+  const k = chiaveModifica(repo, modifiche, approvazione), c = controllate.get(k);
   // Il server lo tiene valido dieci minuti.
   if (c && Date.now() - c.quando < 540_000) return c.continua;
-  const continua = chiama('modifica', { body: JSON.stringify({ repo, modifiche }) }).then((r) => leggiSubito<{ continua: string }>(r)).then((v) => v.continua);
+  const continua = chiama('modifica', { body: JSON.stringify({ repo, modifiche, approvazione }) }).then((r) => leggiSubito<{ continua: string }>(r)).then((v) => v.continua);
   controllate.set(k, { continua, quando: Date.now() }); continua.catch(() => controllate.delete(k));
   return continua;
 }

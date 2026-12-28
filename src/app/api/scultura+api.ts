@@ -1,4 +1,5 @@
 import { ErroreApi, autentica, conTurno, leggiJson, prenotaScultura, rotta, segnaScultura, segretoServer } from '@/server/contesto';
+import { apriTappa, chiudiTappa } from '@/server/tappa';
 import { CANDIDATO, CODICE, FOTO, avviaScultura, biglietto, esitoScultura, improntaLavoro, preparaMotore, pulisciFoto, ricontrolla, ritiraScultura, sculturaAttiva, valido, type Scelte } from '@/server/scultura';
 
 /** Come un messaggio scritto e come un'immagine. */
@@ -25,15 +26,19 @@ export const POST = rotta(async (req) => {
   const conto = await preparaMotore(); if (!conto) return Response.json({ stato: 'accensione' });
   const scelte: Scelte = { altezza_mm: altezza, dettaglio: c.dettaglio, seme }, ok = async () => Response.json({ stato: 'lavoro', biglietto: await biglietto(segretoServer(), utente.id, codice, conto) });
   // Una prenotazione e un solo mittente per lavoro: lo decide il database, in una transazione. Chi non ha il turno aspetta e richiede.
-  const turno = await prenotaScultura(utente.id, codice, await improntaLavoro(segretoServer(), foto, scelte), SECONDI, CANDIDATO);
+  const impronta = await improntaLavoro(segretoServer(), foto, scelte), scopo = `scultura|${codice}|${impronta}`;
+  // Seconda tappa di una ripresa: il motore non conosceva il lavoro. Vale meno dei 60 secondi in cui il database lo riserva a chi l'ha chiesto.
+  const ripresa = c.continua === undefined ? null : await apriTappa<{ conto: string }>(segretoServer(), scopo, utente.id, c.continua);
+  if (c.continua !== undefined && ripresa?.conto !== conto) return Response.json({ stato: 'attesa' });
+  const turno = ripresa ? 'nuovo' : await prenotaScultura(utente.id, codice, impronta, SECONDI, CANDIDATO);
   if (turno === 'gia') return ok();
   if (turno === 'attendi') return Response.json({ stato: 'attesa' });
   const segna = (esito: 'avviato' | 'ignoto' | 'rifiutato') => segnaScultura(utente.id, codice, esito, SECONDI).catch(() => null);
   // La spedizione di prima è rimasta incerta: se il motore conosce il lavoro la foto non si rimanda.
   if (turno === 'riprova') {
     if ((await esitoScultura(codice)).stato !== 'sconosciuto') { await segna('avviato'); return ok(); }
-    // Qui le richieste sono già nove: l'esito non si segna. Il lavoro resta «invio» e chi richiede passa di nuovo dalla domanda al motore.
-    await avviaScultura(codice, foto, scelte); return ok();
+    // Spedire e segnare l'esito non sta più in dieci richieste: si fa con la prossima, che l'app manda subito. Fino ad allora nessun altro può spedire questo lavoro.
+    return Response.json({ stato: 'attesa', continua: await chiudiTappa(segretoServer(), scopo, utente.id, { conto }, Date.now(), 45_000) });
   }
   try { await avviaScultura(codice, foto, scelte); } catch (e) { await segna(e instanceof ErroreApi && e.codice === 'rifiuto' ? 'rifiutato' : 'ignoto'); throw e; }
   // Se questa scrittura si perde il lavoro resta «invio»: al prossimo tentativo si chiede al motore, senza rimandare la foto.

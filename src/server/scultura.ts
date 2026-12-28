@@ -1,4 +1,5 @@
 import { ErroreApi } from './contesto';
+import { insieme, intera } from './insieme';
 
 /**
  * Da una foto a un oggetto 3D intero: lo calcola il nostro motore su Hugging Face, in uno Space privato del proprietario.
@@ -104,8 +105,9 @@ export async function improntaLavoro(segreto: string, foto: string, o: Scelte): 
   return b64(await crypto.subtle.sign('HMAC', k, enc.encode([o.altezza_mm, o.dettaglio, o.seme, foto].join('\0'))));
 }
 const muto = () => new ErroreApi(502, 'motore', 'Il motore 3D non risponde. Riprova fra poco.');
+// Di un errore si legge subito anche il corpo: nessuno lo farebbe dopo, e resterebbe in viaggio.
 // `manual`: la chiave non segue mai un rinvio verso un altro indirizzo.
-const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { return await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal: AbortSignal.timeout(attesa) }); } catch { throw muto(); } };
+const vai = async (url: string, init: RequestInit = {}, attesa = 20_000) => { try { const r = await fetch(url, { ...init, redirect: 'manual', headers: { ...testa(), ...init.headers }, signal: AbortSignal.timeout(attesa) }); return r.ok ? r : await intera(r); } catch { throw muto(); } };
 
 /** La foto va solo a casa di Gian: uno Space pubblico, di altri o con un indirizzo mancante, scritto male o diverso non è il nostro. */
 function casaNostra(s: any, n: string, conto: string): void {
@@ -118,7 +120,7 @@ const blocca = (motivo: string, codice: string, testo: string): never => { conso
 /** Conto gratuito, Space privato e nostro, scheda video gratuita: si legge tutto da Hugging Face, adesso. Ciò che manca vale come un no. Tre richieste. */
 async function verificaTutto(): Promise<{ n: string; conto: string; stage: string }> {
   const n = spazio(); if (!n || !process.env.HF_TOKEN_3D) throw new ErroreApi(503, 'spento', 'Il motore 3D non è collegato.');
-  const [io, stato, scheda0] = await Promise.all([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`), vai(`${HUB}/spaces/${n}`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
+  const [io, stato, scheda0] = await insieme([vai(`${HUB}/whoami-v2`), vai(`${HUB}/spaces/${n}/runtime`), vai(`${HUB}/spaces/${n}`)].map(async (p) => { const r = await p; return r.ok ? r.json().catch(() => null) : null; }));
   if (io?.isPro !== false || io?.canPay !== false) blocca('il conto non risulta gratuito', 'costo', 'Non posso confermare che il conto Hugging Face sia gratuito: non ho inviato nulla.');
   casaNostra(scheda0, n, String(io?.name ?? ''));
   if (stato?.stage && !['RUNNING', 'SLEEPING', ...ACCENDE].includes(stato.stage)) { console.warn(`[scultura] Space non disponibile: ${String(stato.stage).slice(0, 30)}`); throw new ErroreApi(503, 'spento', 'Il motore 3D è fermo su Hugging Face. Va riavviato da lì.'); }

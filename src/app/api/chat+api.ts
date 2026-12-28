@@ -1,6 +1,7 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
 import { ErroreApi, autentica, consegnaApp, fineTurno, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { insieme } from '@/server/insieme';
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
 import { FOTO_DA_CHIEDERE, FOTO_VIETATA, SCULTURA_SPENTA, comandoScultura, destinoFoto, domandeSullaFoto, fotoVietata, senzaFoto } from '@/lib/scultura-comando';
@@ -85,7 +86,7 @@ export const POST = rotta(async (req) => {
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
   // Il turno resta aperto finché la risposta non è uscita: chi elimina l'account aspetta.
   const turno = new Turno(), pause: Pause = {};
-  const [ricordi, inizio] = await Promise.all([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
+  const [ricordi, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
   const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita;
   try {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
@@ -104,8 +105,8 @@ export const POST = rotta(async (req) => {
       // Per scrivere geometria lo spazio serve tutto al formato.
       abilita,
       ultime: (p) => Object.assign(pause, p),
-      esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1) - inPiu,
-      impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true } : undefined,
+      esterne: (conMemoria ? 6 : 7) - inPiu,
+      impara: { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true },
       riservata: chiusa(prima),
       soloMemoria: [...prima].every((x) => x === 'm'),
       vocale: corpo.vocale === true,
@@ -121,7 +122,7 @@ export const POST = rotta(async (req) => {
     const provata = classe(adesso, prima, r.web), 
       // Con i soli ricordi si valuta lo stesso: al giudice vanno domanda e risposta, presso chi riceve già i ricordi. Altrimenti chi usa la memoria non insegna nulla.
       libera = provata === 'ordinario' || provata === 'pubblico' || ([...adesso, ...prima].every((x) => x === 'm') && DATI.every((x) => consenso.includes(x)));
-    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && classifica && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       // Il giudice vedrebbe un testo diverso da quello mandato a chi ha risposto: si rinuncia.
       && redigi(domanda) === domanda && redigi(r.testo) === r.testo
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);

@@ -1,5 +1,6 @@
 import type { AbilitaScelta, Voce } from './abilita';
 import { DI_PARTENZA, NESSUNO, PERMESSI, VERSIONE, type Consenso } from '@/lib/consenso';
+import { uuid } from '@/lib/uuid';
 import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
@@ -34,10 +35,11 @@ export async function autentica(req: Request): Promise<Utente> {
   });
   if (!r.ok) throw new ErroreApi(401, 'accesso', 'La sessione è scaduta: accedi di nuovo.');
   const u = (await r.json()) as { id?: string; email?: string; email_confirmed_at?: string | null };
-  if (!u.id || !u.email || !u.email_confirmed_at) throw new ErroreApi(403, 'email', 'Conferma prima il tuo indirizzo email.');
+  const id = uuid(u.id); if (!id) throw new ErroreApi(401, 'accesso', 'La sessione non è valida: accedi di nuovo.');
+  if (!u.email || !u.email_confirmed_at) throw new ErroreApi(403, 'email', 'Conferma prima il tuo indirizzo email.');
   const email = u.email.toLowerCase();
   const proprietario = email === process.env.PROPRIETARIO_EMAIL?.trim().toLowerCase();
-  return { id: u.id, email, proprietario };
+  return { id, email, proprietario };
 }
 
 /** Legge con l'accesso dell'utente: è il database a garantire che veda solo i propri. `null` = memoria non raggiunta. */
@@ -85,63 +87,50 @@ const RIFIUTI: Record<string, [number, string]> = {
 
 /**
  * Apre il turno insieme alla prenotazione. Chi elimina l'account aspetta che finisca, e il database sa in quale giorno restituire i secondi.
- * Senza la migrazione 0011 si prenota come prima, con una richiesta in più. Se la risposta si perde il turno può essere nato, o nascere fra poco:
+ * Se la funzione non c'è (404: manca la migrazione 0011, o il database non la vede) non si comincia: senza turno un account eliminato non fermerebbe nulla. Se la risposta si perde il turno può essere nato, o nascere fra poco:
  * si dice subito che è finito, e un'apertura in ritardo non apre più. `esito` conosce la forma di quella funzione e solo quella.
  */
-async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Record<string, unknown>, secondi: number, esito: (v: unknown) => string | null): Promise<{ v: T | null; stato: number }> {
+async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Record<string, unknown>, secondi: number, esito: (v: unknown) => string | null): Promise<T> {
   // Nell'app le richieste non passano tutte dal turno: qui non si sa quante ne restano, quindi alla fine non si ripete.
   turno.richieste = 10; turno.utente = a.p_utente;
-  let r: Response | null = null;
   // Serve a ritrovare nei registri di Expo la richiesta di un turno rimasto aperto (docs/RILASCIO.md). È un numero a caso: non dice nulla della persona.
   console.info(`[turno] ${turno.id}`);
   try {
-    r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify({ ...a, p_turno: turno.id }) });
+    const r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify({ ...a, p_turno: turno.id }) });
+    if (r.status === 404) console.warn(`[turno] ${nome} non c’è: va eseguita la migrazione 0011`);
     // Solo un sì o un rifiuto che conosciamo dicono se il turno è nato. Tutto il resto è come una risposta persa.
-    if (r.ok) { const v = await r.json(); if (esito(v) !== null) return { v: v as T, stato: 200 }; }
-  } catch { r = null; }
-  if (r?.status === 404) { turno.senza = true; return { v: null, stato: 404 }; }
+    if (r.ok) { const v = await r.json(), e = esito(v); if (e !== null) { if (e !== 'ok') turno.concludi(); accetta(e); return v as T; } }
+  } catch (e) { if (e instanceof ErroreApi) { turno.concludi(); throw e; } }
   // Siamo all'inizio: al massimo quattro richieste fatte.
   turno.richieste = 4;
   await fineTurno(turno, -secondi);
   throw incerto();
 }
-/** Restituisce le richieste esterne fatte. Un rifiuto non apre nessun turno. */
-export async function prenotaUso(utente: string, secondi: number, turno: Turno): Promise<number> {
-  const a = { p_utente: utente, p_secondi: secondi }; let { v, stato } = await apri<string>(turno, 'prenota_uso', a, secondi, daStringa);
-  if (stato === 404) v = await rpc<string>('prenota_uso', a);
-  if (v !== 'ok') turno.concludi();
-  accetta(v ?? '');
-  return stato === 404 ? 2 : 1;
-}
-/** `prenota_uso` e `apri_lavoro` rispondono con una parola; `inizia_chat` con un oggetto. Una forma scambiata non è una risposta di quella funzione. */
-const daStringa = (v: unknown) => (esitoNoto(v) ? v : null), daOggetto = (v: unknown) => (oggetto(v) && esitoNoto(v.esito) ? v.esito : null);
+/** Un rifiuto non apre nessun turno. */
+export const prenotaUso = async (utente: string, secondi: number, turno: Turno): Promise<void> => { await apri(turno, 'prenota_uso', { p_utente: utente, p_secondi: secondi }, secondi, daStringa(USO)); };
+/**
+ * Le risposte che ogni funzione può dare, e nessun'altra. Un rifiuto è solo un rifiuto: se porta con sé anche ciò che accompagna un sì, il passo può
+ * essere stato registrato e la risposta si è guastata per strada. Un sì con campi non suoi vale altrettanto poco. Chi cambia la SQL cambia anche qui.
+ */
+const LAVORO = ['rinunciato', 'eliminazione', 'non_invitato'], USO = [...LAVORO, 'spento', 'limite_minuto', 'limite_giorno', 'limite_globale'];
+const daStringa = (no: string[]) => (v: unknown) => (typeof v === 'string' && (v === 'ok' || no.includes(v)) ? v : null);
+const daOggetto = (campi: string[]) => (v: unknown) => {
+  if (!oggetto(v) || typeof v.esito !== 'string') return null;
+  if (v.esito === 'ok') return Object.keys(v).every((k) => k === 'esito' || campi.includes(k)) ? 'ok' : null;
+  return soltanto(v, 'esito') && USO.includes(v.esito) ? v.esito : null;
+};
+const INIZIO = ['classifica', 'consenso', 'abilita'], esitoChat = daOggetto(INIZIO), esitoChiave = daOggetto([...INIZIO, 'utente', 'chiave', 'web', 'ricordi']);
 const oggetto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const esitoNoto = (e: unknown): e is string => typeof e === 'string' && (e === 'ok' || e === 'rinunciato' || Object.hasOwn(RIFIUTI, e));
 function accetta(esito: string): void {
   if (esito === 'ok') return;
   const [stato, messaggio] = RIFIUTI[esito] ?? [503, 'Servizio momentaneamente non disponibile.'];
   throw new ErroreApi(stato, esito, messaggio);
 }
 
-/**
- * Prenota l'uso, apre il turno e legge ciò che l'orchestratore ha imparato, in una sola richiesta. Senza le migrazioni più recenti si torna un passo
- * alla volta: senza la 0011 manca il turno, senza la 0006 le abilità, senza la 0005 si prenota e basta e `classifica` è null.
- */
-export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null, turno: Turno): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[]; consenso: Consenso }> {
-  type Inizio = { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[]; consenso?: unknown };
-  const base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti };
-  let { v, stato } = await apri<Inizio>(turno, 'inizia_chat', { ...base, p_testo: testo }, secondi, daOggetto), richieste = 1;
-  if (stato === 404) {
-    const chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
-    let r = await chiedi(testo ? { ...base, p_testo: testo } : base); richieste++;
-    if (r.status === 404 && testo) { r = await chiedi(base); richieste++; }
-    if (r.status === 404) { accetta(await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi })); return { classifica: null, richieste: richieste + 1, abilita: [], consenso: NESSUNO }; }
-    if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
-    v = (await r.json().catch(() => null)) as Inizio | null;
-  }
-  if (v?.esito !== 'ok') turno.concludi();
-  accetta(v?.esito ?? '');
-  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
+/** Prenota l'uso, apre il turno e legge ciò che l'orchestratore ha imparato, in una sola richiesta. */
+export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null, turno: Turno): Promise<{ classifica: Classifica; abilita: AbilitaScelta[]; consenso: Consenso }> {
+  const v = await apri<Record<string, unknown>>(turno, 'inizia_chat', { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti, p_testo: testo }, secondi, esitoChat);
+  return { classifica: Array.isArray(v.classifica) ? v.classifica : [], abilita: Array.isArray(v.abilita) ? v.abilita : [], consenso: capisciConsenso(v.consenso) };
 }
 /**
  * Il turno di una rotta che non prenota l'uso ma spedisce, scrive o consegna: GitHub, modelli 3D, giudizi, abilità, inviti. Senza, un account eliminato
@@ -149,11 +138,7 @@ export async function iniziaChat(utente: string, secondi: number, argomento: Arg
  */
 export async function conTurno(utente: string, lavoro: () => Promise<Response>): Promise<Response> {
   const turno = new Turno();
-  try {
-    // Senza la 0011 il turno non c'è: la rotta funziona come prima e l'account non si può eliminare.
-    const { v } = await apri<string>(turno, 'apri_lavoro', { p_utente: utente }, 0, daStringa);
-    if (!turno.senza) accetta(v ?? '');
-  } catch (e) { turno.concludi(); throw e; }
+  await apri(turno, 'apri_lavoro', { p_utente: utente }, 0, daStringa(LAVORO));
   try { return await consegnaApp(turno, await lavoro()); } catch (e) { await fineTurno(turno); throw e; }
 }
 /** La risposta di una rotta dell'app, consegnata dentro il suo turno: `delta` e `pause` partono con la fine, dopo che è uscita. */
@@ -196,21 +181,21 @@ export const prenotaGiudizio = async (impronta: string, candidati: { id: string;
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export async function chiaveAperta(turno: Turno, impronta: string, massimo: number, secondi: number, argomento: Argomento): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean; classifica: Classifica; consenso: Consenso } | 'limite' | null> {
   console.info(`[turno] ${turno.id}`);
-  const v = await turno.chiedi(() => rpc<unknown>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => daOggetto(x) === 'ok');
+  const v = await turno.chiedi(() => rpc<unknown>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => esitoChiave(x) === 'ok');
   // Tre risposte dicono che nessun turno è nato: null (chiave sconosciuta o annullata), il tetto da solo, un rifiuto che conosciamo. Una che non si capisce no: chi chiama lo finisce.
   if (v === null) { turno.concludi(); return null; }
   if (!oggetto(v)) throw incerto();
   if (soltanto(v, 'limite') && v.limite === true) { turno.concludi(); return 'limite'; }
-  const e = daOggetto(v); if (e === null || 'limite' in v) throw incerto();
+  const e = esitoChiave(v); if (e === null) throw incerto();
   if (e !== 'ok') { turno.concludi(); accetta(e); }
   // Senza sapere di chi è e con quale chiave, un annullamento già arrivato a questo server non la fermerebbe: non è un sì.
-  if (typeof v.utente !== 'string' || !v.utente || typeof v.chiave !== 'string' || !ID.test(v.chiave)) throw incerto();
-  turno.utente = v.utente; turno.di = [v.utente, v.chiave];
+  const chi = uuid(v.utente), chiave = uuid(v.chiave); if (!chi || !chiave) throw incerto();
+  turno.utente = chi; turno.di = [chi, chiave];
   // L'annullamento è già arrivato a questo server: la domanda nuova non comincia, anche se il database ha detto sì prima di saperlo.
   if (turno.fermato) { await fineTurno(turno, -secondi); return null; }
-  return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
+  return { utente: chi, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
 }
-const ID = /^[0-9a-f-]{36}$/, soltanto = (v: object, k: string) => Object.keys(v).length === 1 && Object.hasOwn(v, k);
+const soltanto = (v: object, k: string) => Object.keys(v).length === 1 && Object.hasOwn(v, k);
 /** Null = nessuno libero. Altrimenti uno di quelli chiesti: qualunque altra cosa non è una prenotazione. */
 function unoDi(v: unknown, candidati: { id: string }[]): string | null { if (v === null || candidati.some((c) => c.id === v)) return v as string | null; throw incerto(); }
 const solo = (x: { id: string; fornitore: string; minuto: number; giorno: number }[]) => x.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno }));
@@ -262,7 +247,6 @@ export const fineTurno = (turno: Turno, delta: number | null = null, pause: Paus
 async function finisci(turno: Turno, delta: number | null, pause: Pause): Promise<void> {
   turno.butta();
   try {
-    if (turno.senza) { if (delta || Object.keys(pause).length) await rpc('correggi_uso', { p_utente: turno.utente, p_delta: Math.round(delta ?? 0), p_pause: pause }).catch(() => null); return; }
     nonDetti.set(turno.id, { utente: turno.utente, delta, pause }); if (nonDetti.size > 200) nonDetti.delete(nonDetti.keys().next().value!);
     turno.richieste++;
     await di(turno.id, delta, pause).catch(() => (turno.richieste < 10 ? di(turno.id, delta, pause) : Promise.reject())).catch(() => console.warn(`[turno] ${turno.id}: fine non registrata`));

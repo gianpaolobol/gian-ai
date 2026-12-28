@@ -14,7 +14,7 @@ import { azzeraControlli, circuito, contoGratuito, contoRecente } from '@/server
 import { azzeraFreno, improntaChiave, nuovaChiave } from '@/server/esterna';
 import { azzeraFerme } from '@/server/turno';
 
-const V = new Date().toISOString().slice(0, 10), ID = 'a'.repeat(36), BUONA = 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamento sincero e un saluto.', D = 'Scrivimi una frase gentile per un collega';
+const V = new Date().toISOString().slice(0, 10), ID = '11111111-1111-4111-8111-111111111111', BUONA = 'Ti consiglio di scrivere poche righe cortesi, con un ringraziamento sincero e un saluto.', D = 'Scrivimi una frase gentile per un collega';
 let m: Mondo, chiave: string, uscite: string[], ordine: string[], tieni: (n: string) => Promise<void> | void, conto: () => Response, senza0011: boolean;
 beforeEach(async () => {
   azzeraFreno(); azzeraControlli(); azzeraFerme(); chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); m.k.id = ID; uscite = []; ordine = []; tieni = () => {}; senza0011 = false; conto = () => Response.json({ data: { is_free_tier: true } });
@@ -22,13 +22,13 @@ beforeEach(async () => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: '', PROPRIETARIO_EMAIL: 'io@x.it', DESTINATARI_RISERVATI: '', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'openrouter'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
   vi.unstubAllGlobals(); osservaUscite((t) => uscite.push(t));
   vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => {
-    if (u.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' });
-    if (u.includes('/admin/users/')) { ordine.push('AUTH'); m.db.cascata('u'); return Response.json({}); }
+    if (u.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: 'x' });
+    if (u.includes('/admin/users/')) { ordine.push('AUTH'); m.db.cascata('00000000-0000-4000-8000-0000000000aa'); return Response.json({}); }
     if (u.includes('/rest/v1/ricordi')) return Response.json([]);
     if (u.startsWith('http://db')) {
       const n = u.split('/').at(-1)!, a = JSON.parse(String(i.body)); await tieni(n); ordine.push(n); m.permessi = [...PERMESSI];
       if (senza0011 && ('p_turno' in a || /turno|eliminazione/.test(n))) return Response.json({ code: 'PGRST202' }, { status: 404 });
-      if (n === 'leggi_consenso') return Response.json(m.db.permessi.get('u')); return m.rpc(n, a);
+      if (n === 'leggi_consenso') return Response.json(m.db.permessi.get('00000000-0000-4000-8000-0000000000aa')); return m.rpc(n, a);
     }
     if (u.endsWith('/key')) { ordine.push('/key'); return conto(); }
     ordine.push(u.includes('openrouter') ? 'openrouter' : 'AI');
@@ -44,7 +44,7 @@ const VIE: Record<string, () => Promise<Response>> = {
   programma: () => chiedi(), 'programma a pezzi': () => chiedi(true), chat: () => CHAT(req({ messaggi: [{ ruolo: 'user', testo: D }], memoria: false, web: false, riservata: false })), immagine: () => IMMAGINE(req({ descrizione: 'un gatto sul tetto', forma: 'quadrata', seme: 1 })),
   dettatura: () => TRASCRIVI(new Request('http://app/api/trascrivi', { method: 'POST', headers: { ...h, 'content-type': 'audio/webm' }, body: new Uint8Array(2_000) })),
 };
-const speso = () => m.db.rigaUso('u', m.db.oggi())?.secondi ?? 0;
+const speso = () => m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi())?.secondi ?? 0;
 
 describe('API40F-1: la parola «annullata» solo quando è confermato', () => {
   it('nessuno stato non confermato la contiene', () => { for (const t of [testoStato('attesa'), testoStato('muta'), IN_VIAGGIO]) expect(t).not.toMatch(/annullata/i); expect(CONFERMATA).toMatch(/annullata/); expect(testoStato('muta')).toContain('non confermato'); });
@@ -69,9 +69,10 @@ describe('API40F-2: non si elimina finché una risposta può ancora uscire', () 
     expect(await elimina()).toEqual([200, 'ok']); expect([401, 409]).toContain(durante.status); expect(ordine.slice(prima)).not.toContain('AI'); expect(uscite).toEqual([]);
   });
   it('dopo un silenzio rifiutato l’account continua a funzionare', async () => { const r = await VIE.chat(); m.sfasato += 660_000; expect(await elimina()).toEqual([409, 'muta']); await r.text(); expect((await VIE.chat()).status).toBe(200); });
-  it('chi se ne va prima di leggere: la risposta si butta, il turno finisce, i secondi restano contati', async () => { const r = await VIE.chat(); await r.body!.cancel(); expect(uscite).toEqual([]); expect(m.db.stato('u', null)).toBe('confermata'); expect(speso()).toBe(30); });
-  it('senza la migrazione 0011 chat, voce e immagini funzionano, e l’account non si elimina', async () => {
-    senza0011 = true; for (const n of ['chat', 'immagine', 'dettatura']) { ordine = []; const r = await VIE[n](); expect(r.status, n).toBe(200); await r.text(); expect(ordine.length + 1, n).toBeLessThanOrEqual(10); } expect(await elimina()).toEqual([503, 'contatori']); expect(ordine).not.toContain('AUTH');
+  it('chi se ne va prima di leggere: la risposta si butta, il turno finisce, i secondi restano contati', async () => { const r = await VIE.chat(); await r.body!.cancel(); expect(uscite).toEqual([]); expect(m.db.stato('00000000-0000-4000-8000-0000000000aa', null)).toBe('confermata'); expect(speso()).toBe(30); });
+  // Cambiata con API40I-7: prima chiedeva che chat, voce e immagini funzionassero lo stesso, senza turno.
+  it('senza la migrazione 0011 chat, voce e immagini restano ferme, e l’account non si elimina', async () => {
+    senza0011 = true; for (const n of ['chat', 'immagine', 'dettatura']) { ordine = []; const r = await VIE[n](); expect(r.status, n).toBe(503); await r.text(); expect(ordine, n).not.toContain('AI'); expect(uscite, n).toEqual([]); expect(ordine.length + 1, n).toBeLessThanOrEqual(10); } expect(await elimina()).toEqual([503, 'contatori']); expect(ordine).not.toContain('AUTH');
   });
 });
 
@@ -112,7 +113,7 @@ describe('API40G-3: una risposta vuota o strana non è un no', () => {
   // Dove null non è una risposta prevista vale come le altre.
   const PASSI: Record<string, { via: string[]; con: [string, () => Response][] }> = { chiudi_api: { via: ['programma', 'programma a pezzi'], con: [...STRANE, ['null', () => Response.json(null)]] }, apri_chiave: { via: ['programma'], con: STRANE }, prenota_modello_chiave: { via: ['programma'], con: STRANE }, inizia_chat: { via: ['chat'], con: [...STRANE, ['null', () => Response.json(null)]] }, prenota_uso: { via: ['dettatura', 'immagine'], con: [...STRANE, ['null', () => Response.json(null)]] } };
   for (const [passo, { via, con }] of Object.entries(PASSI)) for (const nome of via) it(`${nome}, ${passo}: eseguito dal database, risposta illeggibile. Nessun turno aperto, nessun secondo, nessuna uscita`, async () => {
-    for (const [come, f] of con) { azzeraFreno(); ordine = []; m.dopo = (n) => n === passo ? f() : null; const r = await VIE[nome](); await r.text(); m.dopo = () => null; expect(r.status, come).toBe(503); expect(uscite, come).toEqual([]); expect(speso(), come).toBe(0); expect(ordine.length + 1, come).toBeLessThanOrEqual(10); m.sfasato += 660_000; expect(m.db.stato('u', null), come).toBe('confermata'); }
+    for (const [come, f] of con) { azzeraFreno(); ordine = []; m.dopo = (n) => n === passo ? f() : null; const r = await VIE[nome](); await r.text(); m.dopo = () => null; expect(r.status, come).toBe(503); expect(uscite, come).toEqual([]); expect(speso(), come).toBe(0); expect(ordine.length + 1, come).toBeLessThanOrEqual(10); m.sfasato += 660_000; expect(m.db.stato('00000000-0000-4000-8000-0000000000aa', null), come).toBe('confermata'); }
     expect(await elimina()).toEqual([200, 'ok']);
   });
   it('un falso e un null detti dal database restano un no, senza richieste in più', async () => {
@@ -123,7 +124,7 @@ describe('API40G-3: una risposta vuota o strana non è un no', () => {
 
 describe('API40F-4: rinuncia prima dell’apertura', () => {
   it('l’apertura che arriva dopo la rinuncia non apre e non addebita, per i programmi e per l’app', () => {
-    for (const f of [(T: string) => m.db.chiama('apri_chiave', { p_turno: T, p_impronta: m.impronta, p_massimo: 60, p_secondi: 30, p_argomento: 'cultura' }).corpo.esito, (T: string) => m.db.chiama('prenota_uso', { p_utente: 'u', p_secondi: 30, p_turno: T }).corpo, (T: string) => m.db.chiama('inizia_chat', { p_utente: 'u', p_secondi: 30, p_argomento: 'cultura', p_esiti: [], p_testo: null, p_turno: T }).corpo.esito]) { const T = crypto.randomUUID(); m.db.chiama('fine_turno', { p_turno: T }); expect(f(T)).toBe('rinunciato'); }
+    for (const f of [(T: string) => m.db.chiama('apri_chiave', { p_turno: T, p_impronta: m.impronta, p_massimo: 60, p_secondi: 30, p_argomento: 'cultura' }).corpo.esito, (T: string) => m.db.chiama('prenota_uso', { p_utente: '00000000-0000-4000-8000-0000000000aa', p_secondi: 30, p_turno: T }).corpo, (T: string) => m.db.chiama('inizia_chat', { p_utente: '00000000-0000-4000-8000-0000000000aa', p_secondi: 30, p_argomento: 'cultura', p_esiti: [], p_testo: null, p_turno: T }).corpo.esito]) { const T = crypto.randomUUID(); m.db.chiama('fine_turno', { p_turno: T }); expect(f(T)).toBe('rinunciato'); }
     expect(speso()).toBe(0); expect(m.db.turni.size).toBe(0); expect(m.annulla()).toBe('confermata');
   });
   for (const nome of Object.keys(VIE)) it(`${nome}: l’apertura è ancora in viaggio quando il server smette di aspettare`, async () => {

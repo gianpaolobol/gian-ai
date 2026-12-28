@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DbApi } from '../aiuti/db-api.mjs';
 
-const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+const utente = { id: '00000000-0000-4000-8000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
@@ -34,6 +34,7 @@ export const server = createServer(async (req, res) => {
     stato.account[email] = { password, confermato: false }; return dai({ ...utente, email, identities: [{ id: '1' }] });
   }
   if (p === '/auth/v1/token') {
+    if (u.searchParams.get('grant_type') === 'refresh_token') return dai(sessione());
     const { email, password } = j(), a = stato.account[email];
     if (!a || a.password !== password) return dai({ code: 'invalid_credentials', message: 'x' }, 400, no);
     if (!a.confermato) return dai({ code: 'email_not_confirmed', message: 'x' }, 400, no);
@@ -132,10 +133,10 @@ export const server = createServer(async (req, res) => {
     }
     if (p.startsWith('/gradio_api/file=/tmp/officina-x/')) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64')); }
   }
-  if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
-  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/prova/penna-viva/pull/12' } : {}, 201); }
-  if (p === '/repos/prova/penna-viva') return dai({ id: 900000007, private: true, default_branch: 'main' });
-  if (p === '/repos/prova/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
+  if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'gianpaolobol/penna-viva', owner: { login: 'gianpaolobol' }, private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'gianpaolobol/girello', owner: { login: 'gianpaolobol' }, private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
+  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
+  if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: 900000007, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
+  if (p === '/repos/gianpaolobol/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
   if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });
   if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });

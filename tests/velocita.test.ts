@@ -33,7 +33,7 @@ beforeEach(() => {
     const via = new URL(u), p = via.pathname, dove = `${metodo} ${p}`; chiamate.push(dove);
     if (u.startsWith('http://db')) {
       if (p.endsWith('fine_turno')) resti.push(inVolo); await pausa(T.db);
-      if (p.endsWith('/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: 'x' });
+      if (p.endsWith('/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: 'x' });
       if (p.endsWith('apri_lavoro')) return Response.json('ok');
       if (p.endsWith('prossima_abilita')) { const a = abilita[presi]; if (!a) return Response.json({}); presi++; return Response.json({ id: a.id, vista: '', voci: 0, restano: abilita.length - presi }); }
       return new Response(null, { status: 204 });
@@ -41,6 +41,7 @@ beforeEach(() => {
     inVolo++;
     try {
       await pausa(metodo !== 'GET' ? T.scrivi : p.startsWith('/search') ? T.cerca : T.leggi); const altro = await dopo(dove); if (altro) return altro;
+      if (p === '/user/repos') return Response.json([{ ...scheda, full_name: R, pushed_at: '' }]);
       if (p === `/repos/${R}`) return Response.json(scheda, { status: stato });
       if (p.endsWith('/git/refs')) { const { ref } = JSON.parse(String(i.body)); if (rami.has(ref)) return Response.json({ message: 'Reference already exists' }, { status: 422 }); rami.add(ref); return Response.json({}, { status: 201 }); }
       if (metodo === 'POST' && p.endsWith('/pulls')) { const { head } = JSON.parse(String(i.body)); const x = { head, number: pr.length + 5, html_url: `https://github.com/${R}/pull/${pr.length + 5}` }; pr.push(x); return Response.json(x, { status: 201 }); }
@@ -50,7 +51,7 @@ beforeEach(() => {
       if (p.startsWith('/search')) return Response.json({ items: [{ path: 'a.txt' }] });
       if (p.endsWith('/pulls')) { const h = via.searchParams.get('head'); return Response.json(h ? pr.filter((x) => `gianpaolobol:${x.head}` === h) : [{ number: 3, title: 'Aperta' }]); }
       if (p.endsWith('/contents/abilita')) return Response.json(abilita.map((a) => ({ type: 'file', name: `${a.id}.json`, sha: 'a'.repeat(40) })));
-      const m = /\/abilita\/(\w+)\.json$/.exec(p); if (m) return Response.json({ nome: m[1], repo: `io/${m[1]}`, ramo: 'main', per: 'proprietario', quando: ['orto'], istruzioni: 'Usa.', minimo: 1, fonti: Array.from({ length: abilita.find((a) => a.id === m[1])!.file }, (_, n) => ({ file: `f${n}.md` })) });
+      const m = /\/abilita\/(\w+)\.json$/.exec(p); if (m) return Response.json({ nome: m[1], repo: `gianpaolobol/${m[1]}`, ramo: 'main', per: 'proprietario', quando: ['orto'], istruzioni: 'Usa.', minimo: 1, fonti: Array.from({ length: abilita.find((a) => a.id === m[1])!.file }, (_, n) => ({ file: `f${n}.md` })) });
       if (p.endsWith('/commits/main')) return new Response('c'.repeat(40)); if (p.endsWith('/commits')) return Response.json([{ sha: 'abc', commit: { message: 'ultimo lavoro', author: { date: '2026-12-01' } } }]);
       if (/f\d\.md$/.test(p)) return new Response('# Salvia\nFiori viola');
       const c = `uno\nperché ${giro}\ntre\n`; return (i.headers as any).accept?.includes('raw') ? new Response(c) : Response.json({ sha: 'f1', encoding: 'base64', content: b64(c) });
@@ -61,6 +62,8 @@ const cronometro = async (f: () => Promise<unknown>) => { const t = performance.
 const scritture = () => chiamate.filter((c) => /^(POST|PUT) \/repos/.test(c)), contenuti = () => chiamate.filter((c) => c.includes('/contents/'));
 
 const PERCORSI: Record<string, () => Promise<number>> = {
+  // Come fa la schermata: l'elenco delle repo si chiede all'apertura della chat. La versione di partenza lo chiedeva solo con la domanda.
+  'prima domanda su una repo': async () => { vi.resetModules(); const a: typeof api = await import('@/lib/api'); if (!process.env.SENZA_ANTICIPO) { a.repoDisponibili().catch(() => {}); await pausa(3_000); } return cronometro(() => a.consultaGithub([{ ruolo: 'user', testo: 'come funziona la repo prova?' }], null)); },
   'leggere una repo': () => cronometro(() => api.leggiGithub(R, 'come funziona il programma principale?')),
   'approvare, 1 file': async () => { const m = MODIFICA(1); (api as any).preparaModifica?.(R, m); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m)); },
   'approvare, 2 file': async () => { const m = MODIFICA(); (api as any).preparaModifica?.(R, m); await pausa(3_000); return cronometro(() => api.inviaModifica(R, 'Prova', m)); },
@@ -69,9 +72,13 @@ const PERCORSI: Record<string, () => Promise<number>> = {
 };
 it.skipIf(!process.env.VELOCITA)('tabella', async () => { for (const [nome, f] of Object.entries(PERCORSI)) { const v = []; for (let i = 0; i < 5; i++) { giro++; chiamate = []; rami.clear(); pr = []; vi.stubGlobal('x', i); v.push(await f()); if (nome.startsWith('4')) break; } process.stderr.write(`${nome.padEnd(34)} ${v.sort((a, b) => a - b)[Math.floor(v.length / 2)]} ms\n`); } }, 60_000);
 
-/** Quante attese una dietro l'altra, in ordine: se qualcuno rimette in fila ciò che oggi va insieme, qui si vede. Le soglie sono i tempi della versione di partenza. */
+/**
+ * Quante attese una dietro l'altra, in ordine: se qualcuno rimette in fila ciò che oggi va insieme, qui si vede. Le soglie sono i tempi della versione di partenza.
+ * Unica eccezione dichiarata, dal 28/12/2026: `leggere una repo` aveva 1.040. API40I-8 impone di sapere che la repo è ammessa prima di chiedere altro, e il turno
+ * costa un passaggio nel database (50 ms) che la versione di partenza non faceva: la soglia è 1.040 + 50. Il tempo si recupera sulla prima domanda, con l'elenco già pronto.
+ */
 it('più veloce della versione di prima della revisione', async () => {
-  const PRIMA = { 'leggere una repo': 1_040, 'approvare, 1 file': 1_998, 'approvare, 2 file': 2_400, '4 abilità cambiate': 4_650 };
+  const PRIMA = { 'prima domanda su una repo': 1_370, 'leggere una repo': 1_040 + 50, 'approvare, 1 file': 1_998, 'approvare, 2 file': 2_400, '4 abilità cambiate': 4_650 };
   // Tempi più lunghi: così la lentezza della macchina pesa poco.
   SCALA = 2; for (const [nome, ms] of Object.entries(PRIMA)) { const v: number[] = []; for (let i = 0; i < 2; i++) { giro++; chiamate = []; rami.clear(); pr = []; v.push(await PERCORSI[nome]()); if (nome.startsWith('4')) break; } expect(Math.min(...v), nome).toBeLessThan(ms); }
 }, 30_000);

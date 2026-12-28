@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubEnv('GROQ_API_KEY', 'g');
   vi.stubEnv('FORNITORI_GRATUITI_VERIFICATI', `groq:${new Date().toISOString().slice(0, 10)}`);
   vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/rpc/')) {
       const a = JSON.parse(String(init?.body)); if (url.endsWith('leggi_consenso')) return Response.json(SI);
       if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });

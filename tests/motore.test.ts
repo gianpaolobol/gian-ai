@@ -43,7 +43,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'finta', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
   const vera = globalThis.fetch;
   vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('prenota_modello')) return Response.json('hf-officina');
     if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json('nuovo'); }

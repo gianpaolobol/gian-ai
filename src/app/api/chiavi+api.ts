@@ -1,4 +1,5 @@
 import { ErroreApi, annullaChiave, autentica, creaChiave, elencaChiavi, leggiJson, ripetiFini, rotta } from '@/server/contesto';
+import { uuid } from '@/lib/uuid';
 import { API_AL_GIORNO, improntaChiave, nienteAltriSiti, nuovaChiave } from '@/server/esterna';
 
 async function soloProprietario(req: Request) { const u = await autentica(req); if (!u.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.'); return u; }
@@ -17,8 +18,8 @@ export const POST = rotta(async (req) => {
 });
 /** 'attesa': è già ferma, ma un server sta finendo ciò che aveva cominciato: l'app richiama. 'muta': quel server tace, e non diventa mai una conferma da sola. */
 export const DELETE = rotta(async (req) => {
-  const u = await soloProprietario(req), id = (await leggiJson(req, 1_000))?.id;
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
+  const u = await soloProprietario(req), id = uuid((await leggiJson(req, 1_000))?.id);
+  if (!id) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
   const stato = await annullaChiave(u.id, id);
   return Response.json({ stato, ...(await elenco(u.id)) });
 });
