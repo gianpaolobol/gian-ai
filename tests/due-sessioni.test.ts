@@ -36,7 +36,11 @@ beforeEach(() => {
     const a = JSON.parse(String(init.body)), nome = url.split('/').at(-1)!;
     if (url.startsWith('http://db')) {
       const d = domande.get(daTurno.get(a.p_turno) ?? -1) ?? (nome === 'apri_chiave' ? domande.get(Number(a.p_argomento === undefined ? -1 : inApertura.shift())) : undefined); if (nome === 'apri_chiave' && d) { daTurno.set(a.p_turno, d.n); d.turno = a.p_turno; }
-      if (d) d.richieste++; const quando = performance.now(); await pausa(ritardo()); const { stato, corpo } = await gruppo[giro++ % gruppo.length].rpc(nome, a); if (d && (nome === 'chiudi_api' ? corpo === true : /^prenota_(modello|ricerca)_chiave$/.test(nome) && corpo && corpo !== 'annullata' && !corpo.annullata)) d.concessi.push(quando); if (nome === 'chiudi_api' && corpo === true && d) d.si = true;
+      if (d) d.richieste++; const quando = performance.now(); await pausa(ritardo()); const decide = /^(apri_chiave|chiudi_api|prenota_(modello|ricerca)_chiave)$/.test(nome);
+      const { stato, corpo, poi } = await gruppo[giro++ % gruppo.length].rpc(nome, a, decide ? `select exists(select 1 from turni_api t join chiavi_api k on k.id=t.chiave where t.id='${a.p_turno}' and k.annullata_il is not null)` : undefined);
+      // Il confine esatto: nella transazione che dice sì, l'annullamento non è registrato. Non dipende da quando la risposta torna.
+      if (decide) { decisi++; const si = nome === 'chiudi_api' ? corpo === true : nome === 'apri_chiave' ? corpo?.esito === 'ok' : nome === 'prenota_ricerca_chiave' ? Boolean(corpo?.id) : corpo && corpo !== 'annullata'; if (si && poi !== 'f') oltre.push(`${nome} dopo la registrazione`); if (poi === 't') negati++; }
+      if (d && (nome === 'chiudi_api' ? corpo === true : /^prenota_(modello|ricerca)_chiave$/.test(nome) && corpo && corpo !== 'annullata' && !corpo.annullata)) d.concessi.push(quando); if (nome === 'chiudi_api' && corpo === true && d) d.si = true;
       // La transazione è finita, la risposta è ancora in viaggio.
       await dopo(nome, a, corpo); await pausa(ritardo()); return Response.json(corpo, { status: stato });
     }
@@ -46,6 +50,8 @@ beforeEach(() => {
     return Math.random() < 0.2 ? Response.json({}, { status: 500 }) : Response.json({ choices: [{ message: { content: `Ti consiglio poche righe cortesi per il collega numero ${n}, con un ringraziamento sincero e un saluto.` }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
   });
 });
+/** Decisioni guardate dentro la loro transazione, quelle trovate con la chiave già annullata, e i sì che non dovevano esserci. */
+let decisi = 0, negati = 0; const oltre: string[] = [];
 /** Le risposte della chat dell'app uscite, per persona. */
 const chat = new Map<string, number[]>();
 /** Le aperture arrivano nell'ordine in cui le domande sono partite: la rotta calcola l'impronta e poi chiama subito. Vale una alla volta. */
@@ -100,8 +106,11 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   // Le quote: ciò che il database ha contato è ciò che ha concesso, e nessun modello supera il suo limite.
   const ora = await consumati(); for (const [id, n] of Object.entries(ora)) { if (n - (prima[id] ?? 0) !== (concessi[id] ?? 0)) guai.push(`quota ${id}: contate ${n - (prima[id] ?? 0)}, concesse ${concessi[id] ?? 0}`); const m = MODELLI.find((x) => x.id === id); if (m && n > m.giorno) guai.push(`quota ${id} superata: ${n} su ${m.giorno}`); }
   const c = (f: (d: Domanda) => boolean) => tutte.filter((x) => f(x.d)).length;
+  // Fra il tasto e la registrazione: il confine accettato da Gian. Si conta e si mostra, non si nasconde.
+  const inMezzo = tutte.reduce((n, { k, d }) => n + d.concessi.filter((x) => x > k.chiesta && x <= k.registrata).length, 0); guai.push(...oltre);
+  process.stderr.write(`\nPostgreSQL, istante della decisione: ${decisi} decisioni, ${negati} con la chiave già annullata, sì oltre il confine ${oltre.length}; sì chiesti fra il tasto e la registrazione ${inMezzo}\n`);
   process.stderr.write(`\nPostgreSQL, ${P} persone, ${annullate} chiavi annullate, ${tutte.length} domande: uscite ${c((d) => d.uscite.length > 0)}, fermate 401 ${c((d) => d.stato === 401)}, quote finite 503 ${c((d) => d.stato === 503)}, invii ${tutte.reduce((n, x) => n + x.d.invii.length, 0)}, massimo ${Math.max(...tutte.map((x) => x.d.richieste))} richieste, ${letture} letture dell'osservatore, guai ${guai.length}\n`);
-  expect(guai).toEqual([]); expect(c((d) => d.uscite.length > 0)).toBeGreaterThan(5); expect(c((d) => d.stato === 401)).toBeGreaterThan(10);
+  expect(guai).toEqual([]); expect(c((d) => d.uscite.length > 0)).toBeGreaterThan(5); expect(c((d) => d.stato === 401)).toBeGreaterThan(10); expect(negati).toBeGreaterThan(5);
 }, 180_000);
 
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {

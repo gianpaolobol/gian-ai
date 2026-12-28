@@ -53,3 +53,6 @@ Succede solo se un server muore a metà. L'app dice «Annullamento non confermat
 
 ### Eliminazione con esito incerto
 Se Supabase Auth non risponde, l'account resta bloccato e l'app chiede di ripetere: di solito basta. Se la persona cambia idea e l'account esiste ancora, si controlla nei registri di Auth che la richiesta di eliminazione sia finita con un errore, poi `delete from eliminazioni_account where utente = '<id>';`. Le chiavi annullate restano annullate.
+
+### Le rinunce
+`turni_rinunciati` cresce solo quando si perde la risposta di un'apertura: poche righe, senza dati della persona. Non serve pulirla. Se un giorno servisse, si tolgono solo le righe nate prima di una pubblicazione ormai sostituita e spenta su Expo: nessun server di allora può più spedire un'apertura. `delete from turni_rinunciati where dal < '<data di quella nuova>';`

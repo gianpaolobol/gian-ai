@@ -87,10 +87,38 @@ describe('API40F-3: una domanda nata dopo la richiesta', () => {
   it('registrazione non riuscita: questo server resta fermo e l’app non dice «annullata»; ripetendo si conclude', async () => {
     m.prima = (n) => n === 'annulla_chiave' ? Response.json({}, { status: 500 }) : null; expect((await annulla()).stato).toBeUndefined(); expect((await chiedi()).status).toBe(401); m.prima = () => null; expect((await annulla()).stato).toBe('confermata');
   });
-  it('IL LIMITE: su un’altra copia del server vale solo ciò che il database ha registrato', async () => {
-    const x = ferma(), d = annulla(); await x.arrivata; azzeraFerme(); // un'altra copia non ha questo segno
-    const r = await chiedi(); expect(r.status).toBe(200); await r.text(); x.libera(); await d; expect((await chiedi()).status).toBe(401);
+  it('IL CONFINE accettato da Gian il 28/12/2026: un’altra copia del server, con i suoi moduli, accetta fino alla registrazione e mai dopo', async () => {
+    const x = ferma(), d = annulla(); await x.arrivata; vi.resetModules(); const altra = (await import('@/app/api/v1/chat/completions+api')).POST;
+    const da = () => altra(new Request('http://app/', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: D }] }), headers: { authorization: `Bearer ${chiave}`, 'x-real-ip': 'h' } }));
+    const r = await da(); expect(r.status).toBe(200); expect((await chiedi()).status).toBe(401); x.libera(); expect((await d).stato).toBe('attesa');
+    // Registrata: da qui nemmeno l'altra copia, anche se la risposta di prima non è ancora uscita. «Annullata» solo dopo.
+    ordine = []; expect((await da()).status).toBe(401); expect(ordine).not.toContain('AI'); await r.text(); expect((await annulla()).stato).toBe('confermata'); expect(uscite).toHaveLength(1);
   });
+});
+
+describe('API40G-1: prima si registra l’annullamento, poi si recupera il resto', () => {
+  const indietro = async () => { m.prima = (n) => n === 'fine_turno' ? Response.json({}, { status: 500 }) : null; await (await chiedi()).text(); m.prima = () => null; uscite = []; ordine = []; };
+  const barriera = (nome: string) => { let libera!: () => void, qui!: () => void, una = true; const b = new Promise<void>((r) => { libera = r; }), arrivata = new Promise<void>((r) => { qui = r; }); tieni = (n) => { if (n === nome && una) { una = false; qui(); return b; } }; return { libera, arrivata }; };
+  for (const passo of ['annulla_chiave', 'fine_turno', 'elenca_chiavi']) for (const s of [false, true]) it(`ferma su ${passo}, sse=${s}: una domanda nuova non entra mai`, async () => {
+    await indietro(); const x = barriera(passo), d = annulla(); await x.arrivata; const r = await chiedi(s); expect(r.status).toBe(401); expect(ordine).not.toContain('AI'); x.libera();
+    // Il recupero avviene nella stessa richiesta: la conferma arriva subito.
+    expect(await d).toMatchObject({ stato: 'confermata', chiavi: [] }); expect(uscite).toEqual([]); if (passo !== 'annulla_chiave') /* lì il primo è della domanda appena rifiutata */ expect(ordine.indexOf('annulla_chiave')).toBeLessThan(ordine.indexOf('fine_turno')); expect(ordine.length).toBeLessThanOrEqual(9);
+  });
+  for (const passo of ['prepara_eliminazione', 'fine_turno']) it(`eliminazione ferma su ${passo}: un programma non entra`, async () => { await indietro(); const x = barriera(passo), d = elimina(); await x.arrivata; expect((await chiedi()).status).toBe(401); x.libera(); expect(await d).toEqual([200, 'ok']); expect(uscite).toEqual([]); });
+});
+
+describe('API40G-3: una risposta vuota o strana non è un no', () => {
+  const STRANE: [string, () => Response][] = [['204', () => new Response(null, { status: 204 })], ['corpo vuoto', () => new Response('')], ['stringa', () => Response.json('true')], ['numero', () => Response.json(1)], ['oggetto', () => Response.json({})], ['elenco', () => Response.json([])], ['testo rotto', () => new Response('<html>')]];
+  // Dove null non è una risposta prevista vale come le altre.
+  const PASSI: Record<string, { via: string[]; con: [string, () => Response][] }> = { chiudi_api: { via: ['programma', 'programma a pezzi'], con: [...STRANE, ['null', () => Response.json(null)]] }, apri_chiave: { via: ['programma'], con: STRANE }, prenota_modello_chiave: { via: ['programma'], con: STRANE }, inizia_chat: { via: ['chat'], con: [...STRANE, ['null', () => Response.json(null)]] }, prenota_uso: { via: ['dettatura', 'immagine'], con: [...STRANE, ['null', () => Response.json(null)]] } };
+  for (const [passo, { via, con }] of Object.entries(PASSI)) for (const nome of via) it(`${nome}, ${passo}: eseguito dal database, risposta illeggibile. Nessun turno aperto, nessun secondo, nessuna uscita`, async () => {
+    for (const [come, f] of con) { azzeraFreno(); ordine = []; m.dopo = (n) => n === passo ? f() : null; const r = await VIE[nome](); await r.text(); m.dopo = () => null; expect(r.status, come).toBe(503); expect(uscite, come).toEqual([]); expect(speso(), come).toBe(0); expect(ordine.length + 1, come).toBeLessThanOrEqual(10); m.sfasato += 660_000; expect(m.db.stato('u', null), come).toBe('confermata'); }
+    expect(await elimina()).toEqual([200, 'ok']);
+  });
+  it('un falso e un null detti dal database restano un no, senza richieste in più', async () => {
+    m.prima = (n) => { if (n === 'chiudi_api') m.annulla(); }; expect((await chiedi()).status).toBe(401); expect(ordine).not.toContain('fine_turno'); expect(m.annulla()).toBe('confermata'); m.prima = () => null; ordine = []; expect((await chiedi()).status).toBe(401); expect(ordine).toEqual(['apri_chiave']);
+  });
+  it('un elenco illeggibile non fa credere che le chiavi siano sparite', async () => { for (const [, f] of STRANE) { m.dopo = (n) => n === 'elenca_chiavi' ? f() : null; expect((await elenca()).codice).toBe('contatori'); } });
 });
 
 describe('API40F-4: rinuncia prima dell’apertura', () => {

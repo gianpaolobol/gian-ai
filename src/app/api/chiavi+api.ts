@@ -19,7 +19,6 @@ export const POST = rotta(async (req) => {
 export const DELETE = rotta(async (req) => {
   const u = await soloProprietario(req), id = (await leggiJson(req, 1_000))?.id;
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
-  await ripetiFini(u.id);
   const stato = await annullaChiave(u.id, id);
   return Response.json({ stato, ...(await elenco(u.id)) });
 });

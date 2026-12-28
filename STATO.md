@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-28 [Claude] API per altri programmi, settima revisione di ChatGPT (API40G-1…3): l'annullamento si registra prima di ogni recupero, una risposta vuota o strana del database non vale come un no. Confine alla registrazione accettato da Gian. Attende l'ottava revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-28 [Claude] API per altri programmi, sesta revisione di ChatGPT (API40F-1…6): «annullata» solo a cose finite, account eliminato solo quando nessuna risposta può più uscire (chat, voce e immagini comprese), aperture tardive rifiutate, controllo OpenRouter ripetuto un passo prima dell'invio. Attende la settima revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-28 [Claude] API per altri programmi, quinta revisione di ChatGPT (API40E-1…4): la conferma di un annullamento viene dal server che ha finito, mai da un orologio; eliminazione dell'account protetta da chiavi nuove; un controllo OpenRouter superato non si riusa. Attende la sesta revisione; 0011 non eseguita, nulla pubblicato.
 - 2026-12-28 [Claude] API per altri programmi, quarta revisione di ChatGPT (API40D-1…5): ogni invio e consegna ha un turno a scadenza, l'annullamento si conferma solo quando non può più uscire nulla; secondi restituiti al giorno giusto; prove su PostgreSQL con più sessioni. Attende la quinta revisione; 0011 non eseguita, nulla pubblicato.

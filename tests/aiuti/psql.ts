@@ -20,9 +20,11 @@ export class Sessione {
       .then((r) => { const righe = r.split('\n'), stato = righe.pop(); if (stato !== '00000') throw new Error(`${stato} ${this.errore}`); return righe.join('\n'); });
   }
   /** Come PostgREST: nomi degli argomenti, ruolo del server, risposta JSON. */
-  async rpc(nome: string, a: Record<string, unknown>): Promise<{ stato: number; corpo: any }> {
+  async rpc(nome: string, a: Record<string, unknown>, poi?: string): Promise<{ stato: number; corpo: any; poi?: string }> {
     if (!/^[a-z_]+$/.test(nome)) throw new Error('nome'); const v = (x: unknown) => x === null ? 'null' : typeof x === 'object' ? `'${JSON.stringify(x).replace(/'/g, "''")}'` : `'${String(x).replace(/'/g, "''")}'`;
-    try { const r = await this.sql(`select coalesce(to_jsonb(${nome}(${Object.entries(a).map(([k, x]) => `${k} => ${v(x)}`).join(', ')}))::text, 'null')`); return { stato: 200, corpo: r === '""' ? null /* una funzione senza risultato */ : JSON.parse(r) }; } catch (e) { return { stato: /^42883/.test((e as Error).message) ? 404 : 400, corpo: { message: (e as Error).message } }; }
+    const chiama = `select coalesce(to_jsonb(${nome}(${Object.entries(a).map(([k, x]) => `${k} => ${v(x)}`).join(', ')}))::text, 'null')`;
+    // `poi` si legge nella stessa transazione, con i suoi blocchi ancora in mano: dice com'era il mondo nell'istante della decisione.
+    try { const [r, dopo] = (await this.sql(poi ? `begin; ${chiama}; ${poi}; commit` : chiama)).split('\n'); if (!r) throw new Error('transazione annullata'); return { stato: 200, poi: dopo, corpo: r === '""' ? null /* una funzione senza risultato */ : JSON.parse(r) }; } catch (e) { return { stato: /^42883/.test((e as Error).message) ? 404 : 400, corpo: { message: (e as Error).message } }; }
   }
   chiudi() { this.p.stdin!.end(); }
 }

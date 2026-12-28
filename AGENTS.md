@@ -519,3 +519,12 @@ Dalla sesta revisione di ChatGPT sulla PR 40 (`8ccc932c`, API40F-1…6), consegn
 - **Secondi.** Si correggono con `fine_turno(turno, delta, pause)`, nel giorno della prenotazione. Una risposta che non esce per colpa nostra non si paga.
 - **OpenRouter.** Il sì si ricontrolla un passo prima dell'invio, con due orologi. Un 402 di `/key` vale come conto a pagamento e arriva alle altre copie; un guasto toglie il sì solo qui.
 - **Prove.** Uscite dopo una richiesta: si sommano invii e consegna, e di ognuna si controlla quando era stata autorizzata.
+
+## [Claude] Rettifica: prima la registrazione, e solo risposte chiare — 2026-12-28
+
+Dalla settima revisione di ChatGPT sulla PR 40 (`458aac77`, API40G-1…3), consegnata su GIA-112. Prevale sulle sezioni precedenti sull'API.
+
+- **Decisione di Gian (28/12/2026, 14:18).** Il confine dell'annullamento è la registrazione nel database. Prima, un'altra copia del server può ancora accettare una domanda nuova e l'app lo scrive; la copia che ha ricevuto la richiesta si ferma subito. Dopo, nessun nuovo sì da nessuna copia. Il resto della decisione precedente non cambia.
+- **Ordine.** Chi annulla o elimina segna, registra e solo dopo recupera le fini non dette (`ripetiFini`). Nessuna attesa prima del segno.
+- **Risposte del database.** `rpc` rende `undefined` un corpo vuoto. Ciò che apre, autorizza o chiude accetta solo le risposte previste; ogni altra è come una risposta persa: il turno si finisce e i secondi tornano. Chi aggiunge un esito a una di quelle funzioni SQL lo aggiunge a `RIFIUTI`, altrimenti vale come errore.
+- **`turni_rinunciati` non si svuota da sola.** Nessun orologio prova che un'apertura non arriverà più. Ogni riga ha solo un codice a caso e una data, e nasce solo quando un'apertura si perde. Come toglierle a mano è in `docs/RILASCIO.md`.
