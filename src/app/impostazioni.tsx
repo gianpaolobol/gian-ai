@@ -129,7 +129,7 @@ export default function Impostazioni() {
           ))}
       </Sezione>
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
-      {account?.proprietario && Platform.OS === 'web' ? <AiLocale interruttore={Interruttore} /> : null}
+      {account?.proprietario && sessione && Platform.OS === 'web' ? <AiLocale key={sessione.user.id} utente={sessione.user.id} interruttore={Interruttore} /> : null}
       {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       <Sezione titolo="Uso di oggi">

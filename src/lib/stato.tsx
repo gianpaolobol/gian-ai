@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Platform } from 'react-native';
 import { cambiaPermessi, leggiAccount, type Account } from './api';
 import type { Permesso } from './consenso';
-import { dimenticaLocale } from './locale';
+import { accessoCambiato } from './locale';
 import { configurato, supabase } from './supabase';
 
 export type Preferenze = { benvenuto: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
@@ -26,7 +26,7 @@ const Contesto = createContext<Stato | null>(null);
 export function FornitoreStato({ children }: { children: ReactNode }) {
   const [sessione, setSessione] = useState<Session | null>(null);
   const [preferenze, setPreferenze] = useState(PREDEFINITE);
-  const [account, setAccount] = useState<Account | null>(null);
+  const [letto, setLetto] = useState<{ di: string; account: Account } | null>(null);
   const [pronto, setPronto] = useState(false);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
         if (vivo) setPronto(true);
       }
     })();
-    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') { svuotaMappe(); dimenticaLocale(); } setSessione(s); }) : null;
+    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') svuotaMappe(); accessoCambiato(s?.user.id ?? null); setSessione(s); }) : null;
     return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
   }, []);
 
@@ -61,10 +61,12 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
   const utente = sessione?.user.id;
   useEffect(() => {
     let vivo = true;
-    if (!utente) { setAccount(null); return; }
-    leggiAccount().then((a) => vivo && setAccount(a)).catch(() => vivo && setAccount(null));
+    if (!utente) { setLetto(null); return; }
+    leggiAccount().then((account) => vivo && setLetto({ di: utente, account })).catch(() => vivo && setLetto(null));
     return () => { vivo = false; };
   }, [utente]);
+  // Mentre si legge quello di chi è appena entrato, quello di prima non vale più: nemmeno per un istante.
+  const account = letto && letto.di === utente ? letto.account : null;
 
   const imposta = useCallback((p: Partial<Preferenze>) => {
     setPreferenze((prima) => {
@@ -78,8 +80,8 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
     const permessi = await cambiaPermessi({ concedi, togli });
     // Si rilegge l'account: con Gemini cambia l'elenco delle AI, e se non era ancora arrivato ora serve.
     const nuovo = await leggiAccount().catch(() => null);
-    setAccount((a) => nuovo ?? (a && { ...a, permessi }));
-  }, []);
+    if (utente) setLetto((l) => (l?.di !== utente && !nuovo ? l : { di: utente, account: nuovo ?? { ...l!.account, permessi } }));
+  }, [utente]);
 
   const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account, permetti }), [pronto, sessione, preferenze, imposta, account, permetti]);
   return <Contesto.Provider value={valore}>{children}</Contesto.Provider>;

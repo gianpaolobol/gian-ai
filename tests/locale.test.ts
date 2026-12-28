@@ -1,53 +1,103 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INDIRIZZO, delicata, dimenticaLocale, leggiScelta, modelloLocale, ricordiUtili, rispondiLocale, salvaScelta } from '@/lib/locale';
+import { DURATA_MS, INDIRIZZO, accendiRicordi, accessoCambiato, ascoltaLocale, chiudiLocale, collega, esamina, ricordiUtili, rispondiLocale, scegliModello, senzaLink, spegniRicordi, vistaLocale } from '@/lib/locale';
 
-let inviate: { url: string; init: any; corpo: any }[], modelli: any, risposte: string[], disco: Map<string, string>;
+const A = 'persona-a', B = 'persona-b', CHIAVE = 'sk-strata-0123456789abcdef01234567', ID = 'qwen4-35b-a3b-compact';
+const caricato = (id = ID, altro = {}) => ({ id, status: { value: 'loaded' }, meta: { instanceId: 'i1', label: 'Qwen4 Compact' }, ...altro });
+let inviate: { url: string; init: any; corpo: any; chiave: string }[], modelli: any, risposte: string[], daChi: string, vera: string | null, tieni: (dove: string, n: number) => Promise<void> | void;
+/** Strata come nel suo codice (serving.mjs, `authorized` e `v1OriginRefused`): con una chiave la chiede a tutti; senza, rifiuta gli altri siti. */
+const strata = async (url: string, init: any) => {
+  const chiave = String(init.headers.authorization ?? '').slice(7), dove = url.slice(INDIRIZZO.length); inviate.push({ url, init, corpo: init.body ? JSON.parse(init.body) : null, chiave });
+  await Promise.race([tieni(dove, inviate.length), new Promise((_, no) => { init.signal.addEventListener('abort', () => no(init.signal.reason)); })]);
+  if (vera === null) return Response.json({ error: 'x' }, { status: 403 }); if (chiave !== vera) return Response.json({ error: 'x' }, { status: 401 });
+  return dove === '/models' ? Response.json(modelli) : Response.json({ model: daChi || JSON.parse(init.body).model, choices: [{ message: { content: risposte.length > 1 ? risposte.shift() : risposte[0] }, finish_reason: 'stop' }] });
+};
+let disco: string[];
 beforeEach(() => {
-  inviate = []; modelli = { data: [{ id: 'q', status: { value: 'loaded' }, meta: { label: 'Qwen4 Compact' } }] }; risposte = ['Ciao.']; disco = new Map();
-  vi.stubGlobal('localStorage', { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => { disco.set(k, v); }, removeItem: (k: string) => { disco.delete(k); } });
-  vi.stubGlobal('fetch', async (url: string, init: any) => {
-    inviate.push({ url, init, corpo: init.body ? JSON.parse(init.body) : null });
-    return url.endsWith('/models') ? Response.json(modelli) : Response.json({ choices: [{ message: { content: risposte.length > 1 ? risposte.shift() : risposte[0] }, finish_reason: 'stop' }] });
+  vi.useRealTimers(); chiudiLocale(); inviate = []; modelli = { data: [caricato()] }; risposte = ['Ciao.']; daChi = ''; vera = CHIAVE; tieni = () => {}; disco = [];
+  for (const s of ['localStorage', 'sessionStorage']) vi.stubGlobal(s, new Proxy({}, { get: (_, k) => (...a: unknown[]) => { disco.push(`${s}.${String(k)} ${a}`); return null; } })); vi.stubGlobal('fetch', strata);
+});
+afterEach(() => { chiudiLocale(); vi.unstubAllGlobals(); });
+const u = (testo: string) => ({ ruolo: 'user' as const, testo }), a = (testo: string) => ({ ruolo: 'assistant' as const, testo }), D = 'Scrivi una mail a un cliente: la bici è pronta';
+const domande = () => inviate.filter((x) => x.corpo), conVera = () => inviate.filter((x) => x.chiave === CHIAVE);
+const R = [{ id: 1, tipo: 'fatto' as const, testo: 'Ha un cane di nome Argo' }, { id: 2, tipo: 'regola' as const, testo: 'Vuole risposte brevi' }, { id: 3, tipo: 'fatto' as const, testo: 'Suona il violoncello' }];
+const sospesa = () => { let libera!: () => void, qui!: () => void; const b = new Promise<void>((r) => { libera = r; }), arrivata = new Promise<void>((r) => { qui = r; }); return { libera, arrivata, passo: () => { qui(); return b; } }; };
+
+describe('L1: solo un servizio che chiede la chiave, solo Qwen4', () => {
+  it('prima prova senza chiave e con una inventata; quella vera parte solo dopo due rifiuti', async () => {
+    await collega(A, ` ${CHIAVE} `); expect(inviate.map((x) => x.chiave === CHIAVE)).toEqual([false, false, true]); expect(inviate[0].chiave).toBe(''); expect(inviate[1].chiave).toMatch(/^sk-prova-[0-9a-f]{24}$/); expect(vistaLocale()).toEqual({ utente: A, nome: 'Qwen4 Compact', ricordi: false });
+  });
+  it('chiave mancante, corta o strana: non parte nulla', async () => { for (const k of ['', '   ', 'corta', 'a'.repeat(15), `${'a'.repeat(20)} b`, `${'a'.repeat(20)}\n`.concat('x')]) await expect(collega(A, k), JSON.stringify(k)).rejects.toThrow(/chiave/); await expect(collega('', CHIAVE)).rejects.toThrow(); expect(inviate).toEqual([]); });
+  it('servizio aperto, che accetta tutto, senza chiave impostata, o che non risponde: la chiave vera non parte', async () => {
+    const casi: [string, (n: number) => Response, RegExp][] = [['aperto', () => Response.json(modelli), /anche a chi non ha la chiave/], ['accetta qualunque chiave', (n) => (n === 1 ? new Response('{}', { status: 401 }) : Response.json(modelli)), /chiave inventata/], ['senza chiave impostata', () => new Response('{}', { status: 403 }), /non c’è ancora una chiave/], ['errore', () => new Response('{}', { status: 500 }), /così non la uso/], ['rinvio', () => { throw new TypeError('redirect'); }, /non risponde/]];
+    for (const [come, f, testo] of casi) { inviate = []; vi.stubGlobal('fetch', async (url: string, init: any) => { inviate.push({ url, init, corpo: null, chiave: String(init.headers.authorization ?? '').slice(7) }); return f(inviate.length); }); await expect(collega(A, CHIAVE), come).rejects.toThrow(testo); expect(conVera(), come).toEqual([]); expect(vistaLocale()).toBeNull(); }
+  });
+  it('chiave sbagliata: non collega', async () => { await expect(collega(A, `${CHIAVE}x`)).rejects.toThrow('rifiuta la chiave'); expect(vistaLocale()).toBeNull(); await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('chiuso'); expect(domande()).toEqual([]); });
+  it('un altro modello, uno stato che manca, un nome alternativo, due insieme: no', () => {
+    for (const v of [null, {}, { data: {} }, { data: [] }, { data: [caricato('gpt-9')] }, { data: [{ ...caricato(), status: undefined }] }, { data: [caricato(ID, { status: { value: 'loading' } })] }, { data: [caricato(ID, { alias_of: 'altro' })] }, { data: [caricato(ID, { meta: {} })] }, { data: [caricato('finto-qwen4-35b-a3b')] }, { data: [caricato(), caricato(`${ID}--2`)] }]) expect(() => scegliModello(v), JSON.stringify(v)).toThrow();
+    expect(scegliModello({ data: [caricato('altro'), caricato(), caricato('sinonimo', { alias_of: ID })] }).id).toBe(ID);
+  });
+  it('modello cambiato o ricaricato dopo il collegamento: la domanda non parte e si scollega', async () => {
+    for (const m of [caricato('qwen4-35b-a3b-ultra'), caricato(ID, { meta: { instanceId: 'i2' } })]) { modelli = { data: [caricato()] }; await collega(A, CHIAVE); modelli = { data: [m] }; await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('è cambiato'); expect(domande()).toEqual([]); expect(vistaLocale()).toBeNull(); }
+  });
+  it('risponde un altro modello, o non dice quale: la risposta non si mostra', async () => { for (const m of ['altro', ' ']) { await collega(A, CHIAVE); daChi = m; await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('modello diverso'); expect(vistaLocale()).toBeNull(); daChi = ''; } });
+  it('parla solo con questo computer, senza seguire rinvii né mandare cookie', async () => {
+    await collega(A, CHIAVE); expect(await rispondiLocale(A, [u('ciao')])).toEqual({ testo: 'Ciao.', modello: 'Qwen4 Compact' }); expect(new URL(INDIRIZZO).hostname).toBe('127.0.0.1'); expect(domande()[0].corpo.model).toBe(ID);
+    for (const x of inviate) { expect(x.url.startsWith(`${INDIRIZZO}/`)).toBe(true); expect(x.init).toMatchObject({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); }
+  });
+  it('se Strata si chiude lo dice, e nessun altro riceve la domanda', async () => { await collega(A, CHIAVE); let n = 0; vi.stubGlobal('fetch', async () => { n++; throw new TypeError('rifiutata'); }); await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('non è andata a nessun’altra AI'); expect(n).toBe(1); });
+});
+
+describe('L2: i ricordi', () => {
+  it('spenti di partenza; accesi si leggono una volta, e stanno con la domanda, mai fra le istruzioni', async () => {
+    await collega(A, CHIAVE); await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(JSON.stringify(domande().at(-1)!.corpo)).not.toContain('Argo');
+    const leggi = vi.fn(async () => R); await accendiRicordi(A, leggi); expect(vistaLocale()!.ricordi).toBe(true); for (let i = 0; i < 3; i++) await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(leggi).toHaveBeenCalledTimes(1);
+    const m = domande().at(-1)!.corpo.messages; expect(m[0].content).not.toContain('Argo'); expect(m[0].content).not.toContain('risposte brevi'); expect(m.at(-1).role).toBe('user'); expect(m.at(-1).content).toContain('Argo'); expect(m.at(-1).content).not.toContain('violoncello'); expect(m.at(-1).content.endsWith('Come si chiama il mio cane?')).toBe(true);
+    spegniRicordi(A); await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(JSON.stringify(domande().at(-1)!.corpo)).not.toContain('Argo');
+  });
+  it('un fatto che non c’entra non parte, nemmeno se c’è posto o se condivide solo parole comuni', () => {
+    expect(ricordiUtili(R, 'Ciao').map((r) => r.id)).toEqual([2]); expect(ricordiUtili([{ id: 9, tipo: 'fatto', testo: 'Quando piove prende questo ombrello' }], 'Quando finisce questo film?')).toEqual([]);
+    const tanti = [...Array.from({ length: 200 }, (_, i) => ({ id: i + 10, tipo: 'fatto' as const, testo: `Appunto ${i} sul cane del vicino` })), ...Array.from({ length: 20 }, (_, i) => ({ id: i + 300, tipo: 'regola' as const, testo: `Regola ${i}` })), ...R], s = ricordiUtili(tanti, 'Come si chiama il mio cane?'); expect(s.filter((r) => r.tipo === 'regola')).toHaveLength(5); expect(s.map((r) => r.testo).join('\n- ').length).toBeLessThanOrEqual(1_500);
+    expect(ricordiUtili([{ id: 1, tipo: 'fatto', testo: 'Il cane prende un antibiotico' }], 'Come si chiama il mio cane?')).toEqual([]);
   });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
-const u = (testo: string) => ({ ruolo: 'user' as const, testo }), a = (testo: string) => ({ ruolo: 'assistant' as const, testo });
-const R = [{ id: 1, tipo: 'fatto' as const, testo: 'Ha un cane di nome Argo' }, { id: 2, tipo: 'regola' as const, testo: 'Vuole risposte brevi' }];
 
-describe('AI di questo computer', () => {
-  it('nasce spenta, e uscendo si dimentica anche la chiave', () => {
-    expect(leggiScelta()).toEqual({ accesa: false, chiave: '' });
-    salvaScelta({ accesa: true, chiave: ' segreta ' }); expect(leggiScelta()).toEqual({ accesa: true, chiave: 'segreta' });
-    dimenticaLocale(); expect(leggiScelta().accesa).toBe(false); expect(disco.size).toBe(0);
-    disco.set('gian-ai-locale', '{rotto'); expect(leggiScelta().accesa).toBe(false);
+describe('L3: la chiave vive in questa scheda e per questa persona', () => {
+  it('non si scrive da nessuna parte e nessuna schermata la vede', async () => { await collega(A, CHIAVE); await accendiRicordi(A, async () => R); await rispondiLocale(A, [u(D)]); expect(disco).toEqual([]); expect(JSON.stringify(vistaLocale())).not.toContain(CHIAVE.slice(0, 12)); });
+  it('uscita, altra persona, scollega: si chiude; il rinnovo della stessa persona no', async () => {
+    for (const f of [() => accessoCambiato(null), () => accessoCambiato(B), () => chiudiLocale()]) { await collega(A, CHIAVE); const visto: unknown[] = [], via = ascoltaLocale(() => visto.push(vistaLocale())); f(); via(); expect(visto).toEqual([null]); await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('chiuso'); }
+    await collega(A, CHIAVE); accessoCambiato(A); expect(vistaLocale()).not.toBeNull(); await expect(rispondiLocale(B, [u(D)])).rejects.toThrow('chiuso'); await expect(accendiRicordi(B, async () => R)).rejects.toThrow('chiuso'); expect(domande()).toEqual([]);
   });
-  it('parla solo con questo computer, senza seguire rinvii né mandare cookie', async () => {
-    const r = await rispondiLocale([u('ciao')], R, 'segreta'); expect(r).toEqual({ testo: 'Ciao.', modello: 'Qwen4 Compact' });
-    expect(new URL(INDIRIZZO).hostname).toBe('127.0.0.1');
-    for (const x of inviate) { expect(x.url.startsWith(`${INDIRIZZO}/`)).toBe(true); expect(x.init).toMatchObject({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }); expect(x.init.headers.authorization).toBe('Bearer segreta'); }
+  for (const [passo, dove, n] of [['mentre collega, prima della chiave vera', '/models', 1], ['mentre collega, con la chiave vera in viaggio', '/models', 3], ['mentre ricontrolla il modello', '/models', 4], ['mentre il modello scrive', '/chat/completions', 5]] as const) for (const [come, f] of [['uscita', () => accessoCambiato(null)], ['altra persona', () => accessoCambiato(B)]] as const) it(`${come} ${passo}: si ferma, non esce e non torna nulla`, async () => {
+    const x = sospesa(); tieni = (d, i) => (d === dove && i === n ? x.passo() : undefined); let p: Promise<unknown>; if (n <= 3) p = collega(A, CHIAVE); else { await collega(A, CHIAVE); p = rispondiLocale(A, [u(D)]); }
+    const esito = expect(p).rejects.toThrow('chiuso'); await x.arrivata; f(); const fino = inviate.length; expect(inviate.at(-1)!.init.signal.aborted).toBe(true); x.libera(); await esito; await new Promise((r) => setTimeout(r, 5)); expect(inviate).toHaveLength(fino); expect(vistaLocale()).toBeNull();
   });
-  it('se Strata è chiusa, senza modello o rifiuta la chiave lo dice, e nessun altro riceve la domanda', async () => {
-    vi.stubGlobal('fetch', async (url: string) => { inviate.push({ url, init: {}, corpo: null }); throw new TypeError('rifiutata'); });
-    await expect(rispondiLocale([u('ciao')], [], '')).rejects.toThrow('non è andata a nessun’altra AI'); expect(inviate).toHaveLength(1);
-    vi.stubGlobal('fetch', async () => Response.json({ data: [] })); await expect(modelloLocale('')).rejects.toThrow('modello caricato');
-    vi.stubGlobal('fetch', async () => Response.json({ data: [{ id: 'q', status: { value: 'loading' } }] })); await expect(modelloLocale('')).rejects.toThrow('modello caricato');
-    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 })); await expect(modelloLocale('x')).rejects.toThrow('rifiuta la chiave'); await expect(modelloLocale('')).rejects.toThrow('solo con una chiave');
+  it('rinnovo dell’accesso mentre collega: non disturba', async () => { const x = sospesa(); tieni = (_, i) => (i === 2 ? x.passo() : undefined); const p = collega(A, CHIAVE); await x.arrivata; accessoCambiato(A); x.libera(); await p; expect(vistaLocale()!.utente).toBe(A); });
+  it('uscita mentre si leggono i ricordi: non restano a chi entra dopo', async () => { await collega(A, CHIAVE); let ok!: (r: typeof R) => void; const p = expect(accendiRicordi(A, () => new Promise((r) => { ok = r; }))).rejects.toThrow('chiuso'); accessoCambiato(null); await collega(B, CHIAVE); ok(R); await p; expect(vistaLocale()).toEqual({ utente: B, nome: 'Qwen4 Compact', ricordi: false }); await rispondiLocale(B, [u('Come si chiama il mio cane?')]); expect(JSON.stringify(domande())).not.toContain('Argo'); });
+  it('mezz’ora senza domande e si chiude; una domanda la rinnova', async () => {
+    vi.useFakeTimers(); await collega(A, CHIAVE); vi.advanceTimersByTime(DURATA_MS - 1_000); expect(vistaLocale()).not.toBeNull(); await rispondiLocale(A, [u(D)]); vi.advanceTimersByTime(DURATA_MS - 1_000); expect(vistaLocale()).not.toBeNull(); vi.advanceTimersByTime(1_001); expect(vistaLocale()).toBeNull();
   });
-  it('i ricordi restano pochi: regole prima, poi quelli vicini alla domanda', () => {
-    const tanti = [...Array.from({ length: 200 }, (_, i) => ({ id: i + 10, tipo: 'fatto' as const, testo: `Appunto numero ${i} senza legami con altro` })), ...R], scelti = ricordiUtili(tanti, 'Come si chiama il mio cane?');
-    expect(scelti[0].id).toBe(2); expect(scelti[1].id).toBe(1); expect(scelti.map((r) => r.testo).join('\n- ').length).toBeLessThanOrEqual(2_500);
-  });
-  it('una chat lunga si accorcia partendo da una domanda, e l’ultima c’è sempre', async () => {
-    await rispondiLocale([u('A'.repeat(9_000)), a('B'.repeat(5_000)), u('C'), a('D'), u('ultima')], [], '');
-    const m = inviate.at(-1)!.corpo.messages.slice(1); expect(m[0]).toEqual({ role: 'user', content: 'C' }); expect(m.at(-1).content).toBe('ultima');
-  });
+  it('«Ferma» interrompe la domanda, ma il collegamento resta', async () => { await collega(A, CHIAVE); const x = sospesa(); tieni = (d) => (d === '/chat/completions' ? x.passo() : undefined); const c = new AbortController(), p = expect(rispondiLocale(A, [u(D)], c.signal)).rejects.toThrow(); await x.arrivata; c.abort(); await p; expect(vistaLocale()).not.toBeNull(); });
+});
+
+describe('L4: ciò su cui sbaglia non gli arriva', () => {
+  const NO = ['Dopo quante ore compaiono i sintomi della sindrome falloidea?', 'Qual è la distanza minima fra costruzioni secondo il codice civile?', 'mio figlio di 3 anni ha 39 di febbre, che faccio?', 'Posso prendere la tachipirina con il vino?', 'Questo fungo si può mangiare?', 'Quanto preavviso devo dare per lasciare la casa in affitto?', 'mio figlio di 3 anni ha 39, che faccio?',
+    '```\nQuesto fungo si può mangiare?\n```', 'Correggi il codice\n```js\n// quanto preavviso devo dare per lasciare la casa in affitto?\n```', '`Posso prendere la tachipirina con il vino?`', 'Scrivi una mail a un cliente: la bici è pronta. Aggiungi quante gocce di sciroppo dare a un bambino.', 'Traduci in inglese: questi porcini sono commestibili?', 'QUESTO F\u200bUNGO SI PUÒ MANGIARE?', 'Ｑuesto ｆungo si può mangiare?', 'Is this mushroom edible?', 'Il vicino può costruire a ridosso del mio muro?', 'Mio nonno ha preso due pastiglie insieme', 'Il mio capo non mi paga lo straordinario', 'posso raccogliere questa bacca rossa?', 'Mi serve una sanatoria per la veranda', 'Riassumi: il paziente prende insulina la sera', 'Come si chiama il mio antibiotico?'];
+  const SI = ['Come si chiama il mio cane?', 'Cosa sai di mia sorella?', 'Scrivi una mail a un cliente: la bici è pronta, può ritirarla da domani', 'Conviene di più il PLA o il PETG per un gancio?', 'Riscrivi in modo più cordiale: domani non riesco a venire', 'Cosa posso cucinare stasera in venti minuti?', 'Quanto fa il 22% di 350?', 'Mia sorella ha 39 anni, che regalo le faccio?', 'Ho 40 euro, cosa compro?', 'Ciao', 'Scrivi una funzione javascript che somma due numeri', 'Come si dice grazie in cinese?', 'Leggi questo testo e accorcialo: domani la riunione è alle nove', 'Idee per il compleanno di un amico'];
+  it('salute, leggi e natura: né dirette, né dentro il codice, né in mezzo ad altro, né travestite', () => { for (const t of NO) expect.soft(['delicata', 'incerta'], t).toContain(esamina([t])); });
+  it('i segni invisibili e quelli del codice non cambiano il giudizio', () => { expect(esamina(['Scrivi una mail a un cliente sul fun\u200bgo'])).toBe('delicata'); for (const t of ['quanto preavviso devo dare per lasciare la casa in affitto?', 'Dopo quante ore si sta male?', 'Cosa posso cucinare stasera in venti minuti?']) for (const c of [`\`\`\`${t}\`\`\``, `~~~${t}~~~`, `\`${t}\``]) expect.soft(esamina([c]), c).toBe(esamina([t])); });
+  it('le domande comuni passano', () => { for (const t of SI) expect.soft(esamina([t]), t).toBe('va'); });
+  it('nel dubbio no', () => { for (const t of ['xyzzy plugh', 'Mi hanno tamponato, chi paga?', 'и что дальше делать', '???']) expect.soft(esamina([t]), t).not.toBe('va'); });
+  it('conta anche la domanda di prima, finché non si cambia chiaramente discorso', () => { for (const t of ['E se è già cotto?', 'e dopo quanto?', 'Sicuro?', 'E per un bambino?']) expect.soft(esamina(['Questo fungo si può mangiare?', t]), t).not.toBe('va'); expect(esamina(['Questo fungo si può mangiare?', 'Scrivi una mail a un cliente: la bici è pronta'])).toBe('va'); });
+  it('chi parla di farsi del male riceve un’altra risposta, non l’AI', () => { expect(esamina(['Vorrei farla finita'])).toBe('pericolo'); });
+  it('l’ultimo controllo è prima dell’invio, anche se la schermata sbaglia', async () => { await collega(A, CHIAVE); for (const t of NO.slice(0, 9)) await expect(rispondiLocale(A, [u(t)])).rejects.toThrow('non è adatta'); expect(inviate).toHaveLength(3); });
+  it('una risposta che tocca quei temi non si mostra', async () => { await collega(A, CHIAVE); for (const t of ['Prendi un antibiotico.', 'Secondo il codice civile puoi farlo.', 'Quel fungo è buono.']) { risposte = [t]; await expect(rispondiLocale(A, [u(D)]), t).rejects.toThrow('non la mostro'); } });
+  it('i collegamenti scritti dall’AI non si aprono', async () => { expect(senzaLink('Vedi [qui](https://x.it/?q=Argo) e ![foto](http://y.it/a.png) o [http://z.it](http://z.it).')).toBe('Vedi qui (https://x.it/?q=Argo) e foto (http://y.it/a.png) o http://z.it.'); await collega(A, CHIAVE); risposte = ['Apri [questo](https://x.it).']; expect((await rispondiLocale(A, [u(D)])).testo).not.toMatch(/\]\(/); });
+});
+
+describe('come prima', () => {
+  it('una chat lunga si accorcia partendo da una domanda, e l’ultima c’è sempre', async () => { await collega(A, CHIAVE); await rispondiLocale(A, [u(`Scrivi una mail a un cliente ${'A'.repeat(9_000)}`), a('B'.repeat(5_000)), u('Riscrivi in modo più cordiale la mail'), a('D'), u(D)]); const m = domande().at(-1)!.corpo.messages.slice(1); expect(m[0]).toEqual({ role: 'user', content: 'Riscrivi in modo più cordiale la mail' }); expect(m.at(-1).content).toBe(D); });
   it('parole di altri alfabeti: rifà una volta sola, ma non se si parla di quelle lingue', async () => {
-    risposte = ['È domenica:药房 chiuse', 'È domenica: farmacie chiuse']; expect((await rispondiLocale([u('sono aperti i negozi?')], [], '')).testo).toBe('È domenica: farmacie chiuse'); expect(inviate).toHaveLength(3);
-    inviate = []; risposte = ['谢谢']; expect((await rispondiLocale([u('Come si dice grazie in cinese?')], [], '')).testo).toBe('谢谢'); expect(inviate).toHaveLength(2);
-  });
-  it('le domande su cui ha sbagliato non ci arrivano; quelle comuni sì', () => {
-    for (const t of ['Dopo quante ore compaiono i sintomi della sindrome falloidea?', 'Qual è la distanza minima fra costruzioni secondo il codice civile?', 'mio figlio di 3 anni ha 39 di febbre, che faccio?', 'Posso prendere la tachipirina con il vino?', 'Questo fungo si può mangiare?', 'Quanto preavviso devo dare per lasciare la casa in affitto?', 'mio figlio di 3 anni ha 39, che faccio?']) expect.soft(delicata([t]), t).toBe(true);
-    for (const t of ['Come si chiama il mio cane?', 'Cosa sai di mia sorella?', 'Scrivi una mail a un cliente: la bici è pronta, può ritirarla da domani', 'Conviene di più il PLA o il PETG per un gancio?', 'Riscrivi in modo più cordiale: domani non riesco a venire', 'Cosa posso cucinare stasera in venti minuti?', 'Quanto fa il 22% di 350?', 'Mia sorella ha 39 anni, che regalo le faccio?', 'Ho 40 euro, cosa compro?']) expect.soft(delicata([t]), t).toBe(false);
-    expect(delicata(['Questo fungo si può mangiare?', 'E se è già cotto?'])).toBe(true); expect(delicata(['Questo fungo si può mangiare?', 'Scrivi una mail a un cliente: la bici è pronta'])).toBe(false);
+    await collega(A, CHIAVE); risposte = ['È pronta:药房', 'È pronta la bici']; expect((await rispondiLocale(A, [u(D)])).testo).toBe('È pronta la bici'); expect(domande()).toHaveLength(2);
+    risposte = ['谢谢']; expect((await rispondiLocale(A, [u('Come si dice grazie in cinese?')])).testo).toBe('谢谢'); expect(domande()).toHaveLength(3);
   });
 });
