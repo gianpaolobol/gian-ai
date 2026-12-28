@@ -506,3 +506,16 @@ Dalla quinta revisione di ChatGPT sulla PR 40 (`9969705f`, API40E-1…4), conseg
 - **OpenRouter.** Ogni esito diverso da un sì chiaro toglie il sì di prima e quelli ancora in viaggio. Un no esplicito mette in pausa il fornitore nel database, per le altre copie del server.
 - **Secondi.** Un consumo in più si segna sempre, anche con il giorno incerto; una restituzione solo con il giorno certo. `correggi_uso` prende i blocchi nello stesso ordine di `prenota_ricerca`.
 - **Prove.** `conformita.test.ts` confronta le tabelle dopo ogni operazione, senza tolleranze. `due-sessioni.test.ts` non azzera le quote e guarda da una sessione che non scrive. Chi tocca chat, voce, immagini o costi esegue `percorsi-limiti.test.ts` con più semi.
+
+## [Claude] Rettifica: silenzi, aperture tardive, chat ed eliminazione — 2026-12-28
+
+Dalla sesta revisione di ChatGPT sulla PR 40 (`8ccc932c`, API40F-1…6), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Decisione di Gian (28/12/2026).** Dopo l'annullamento nessuna nuova autorizzazione; per ogni domanda in corso può concludersi una sola operazione già autorizzata, invio o consegna; «annullata» si scrive solo a cose finite. Non vale per altri rischi.
+- **Parole.** I testi degli stati stanno in `src/lib/chiavi-testi.ts`. «Annullata» compare solo con `confermata`. Una revoca muta resta nell'elenco e si verifica con un tasto.
+- **Eliminare l'account.** Solo con `confermata`, mai con `muta`. Aspetta anche chat, dettatura, immagini e voce: ogni rotta che prenota l'uso apre un `Turno`, risponde con `consegnaApp` e in ogni altra uscita chiama `fineTurno`. Chi aggiunge una rotta così fa lo stesso. Un turno orfano si chiude solo a mano, con le prove descritte in `docs/RILASCIO.md`.
+- **Aperture tardive.** Apertura e rinuncia dello stesso turno passano una alla volta (blocco 13). La rinuncia a un turno mai visto resta scritta in `turni_rinunciati`. Ordine dei blocchi: turno 13, persona 11, righe dell'uso, modelli 112.
+- **Annullamento in viaggio.** Il server che lo riceve segna la chiave (`ferma`) prima di dirlo al database e non usa più nessun sì. Le altre copie lo sanno solo quando il database lo ha registrato: è un limite fisico, scritto nell'app come «non ancora registrato».
+- **Secondi.** Si correggono con `fine_turno(turno, delta, pause)`, nel giorno della prenotazione. Una risposta che non esce per colpa nostra non si paga.
+- **OpenRouter.** Il sì si ricontrolla un passo prima dell'invio, con due orologi. Un 402 di `/key` vale come conto a pagamento e arriva alle altre copie; un guasto toglie il sì solo qui.
+- **Prove.** Uscite dopo una richiesta: si sommano invii e consegna, e di ognuna si controlla quando era stata autorizzata.

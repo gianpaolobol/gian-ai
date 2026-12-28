@@ -7,7 +7,8 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/v1/chat/completions+api';
 import { VERSIONE } from '@/lib/consenso';
-import { eliminaUtente } from '@/server/contesto';
+import { chiaveAperta, consegnaApp, eliminaUtente, fineTurno, iniziaChat } from '@/server/contesto';
+import { Turno, azzeraFerme, ferma } from '@/server/turno';
 import { improntaChiave, nuovaChiave } from '@/server/esterna';
 import { MODELLI } from '@/server/modelli';
 import { osservaUscite } from './aiuti/mondo-api';
@@ -16,8 +17,8 @@ import { PG, Sessione } from './aiuti/psql';
 const V = new Date().toISOString().slice(0, 10), pausa = (ms: number) => new Promise((r) => setTimeout(r, ms)), caso = (max: number) => Math.random() * max;
 let gruppo: Sessione[] = [], altre: Sessione[] = [], occhio: Sessione, giro = 0;
 /** Cosa è successo e quando, visto da fuori. `uscite`: il testo ha lasciato il nostro codice. */
-type Domanda = { n: number; invii: number[]; uscite: number[]; richieste: number; turno: string; si: boolean; stato: number };
-type Chiave = { chiave: string; impronta: string; utente: string; id: string; confermata: number; chiesta: number };
+type Domanda = { n: number; invii: number[]; uscite: number[]; richieste: number; turno: string; si: boolean; stato: number; /** Ogni sì del database: quando era stato chiesto. */ concessi: number[] };
+type Chiave = { chiave: string; impronta: string; utente: string; id: string; confermata: number; chiesta: number; /** Il database ha registrato l'annullamento: da qui nessun nuovo sì, da nessuna copia. */ registrata: number };
 const domande = new Map<number, Domanda>(), daTurno = new Map<string, number>(); let ritardo = () => 0, attesaAi = () => 0, dopo: (nome: string, a: any, corpo: any) => Promise<void> | void = () => {}, auth: (id: string) => Promise<Response> = async () => Response.json({}), prossima = 0;
 beforeAll(async () => {
   if (!PG) return; gruppo = [...Array(8)].map(() => new Sessione()); altre = [...Array(4)].map(() => new Sessione()); occhio = new Sessione();
@@ -25,16 +26,17 @@ beforeAll(async () => {
 });
 afterAll(() => { for (const s of [...gruppo, ...altre, ...(occhio ? [occhio] : [])]) s.chiudi(); });
 beforeEach(() => {
+  azzeraFerme(); vi.spyOn(console, 'info').mockImplementation(() => {});
   ritardo = () => 0; attesaAi = () => 0; dopo = () => {}; auth = async () => Response.json({}); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.unstubAllGlobals();
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), TAVILY_KEY: 't', DESTINATARI_RISERVATI: '', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
   // La risposta ripete il numero della domanda: così ogni uscita si attribuisce a chi l'ha chiesta.
-  osservaUscite((t) => { const n = Number(/numero (\d+)/.exec(t)?.[1] ?? -1); domande.get(n)?.uscite.push(performance.now()); });
+  osservaUscite((t) => { const p = /persona (\S+)/.exec(t)?.[1]; if (p) { chat.set(p, [...(chat.get(p) ?? []), performance.now()]); return; } const n = Number(/numero (\d+)/.exec(t)?.[1] ?? -1); domande.get(n)?.uscite.push(performance.now()); });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url.includes('/admin/users/')) return auth(url.split('/').at(-1)!);
     const a = JSON.parse(String(init.body)), nome = url.split('/').at(-1)!;
     if (url.startsWith('http://db')) {
       const d = domande.get(daTurno.get(a.p_turno) ?? -1) ?? (nome === 'apri_chiave' ? domande.get(Number(a.p_argomento === undefined ? -1 : inApertura.shift())) : undefined); if (nome === 'apri_chiave' && d) { daTurno.set(a.p_turno, d.n); d.turno = a.p_turno; }
-      if (d) d.richieste++; await pausa(ritardo()); const { stato, corpo } = await gruppo[giro++ % gruppo.length].rpc(nome, a); if (nome === 'chiudi_api' && corpo === true && d) d.si = true;
+      if (d) d.richieste++; const quando = performance.now(); await pausa(ritardo()); const { stato, corpo } = await gruppo[giro++ % gruppo.length].rpc(nome, a); if (d && (nome === 'chiudi_api' ? corpo === true : /^prenota_(modello|ricerca)_chiave$/.test(nome) && corpo && corpo !== 'annullata' && !corpo.annullata)) d.concessi.push(quando); if (nome === 'chiudi_api' && corpo === true && d) d.si = true;
       // La transazione è finita, la risposta è ancora in viaggio.
       await dopo(nome, a, corpo); await pausa(ritardo()); return Response.json(corpo, { status: stato });
     }
@@ -44,6 +46,8 @@ beforeEach(() => {
     return Math.random() < 0.2 ? Response.json({}, { status: 500 }) : Response.json({ choices: [{ message: { content: `Ti consiglio poche righe cortesi per il collega numero ${n}, con un ringraziamento sincero e un saluto.` }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
   });
 });
+/** Le risposte della chat dell'app uscite, per persona. */
+const chat = new Map<string, number[]>();
 /** Le aperture arrivano nell'ordine in cui le domande sono partite: la rotta calcola l'impronta e poi chiama subito. Vale una alla volta. */
 const inApertura: number[] = [];
 let fila = Promise.resolve();
@@ -52,17 +56,17 @@ async function persona(): Promise<string> {
 }
 async function crea(utente: string, s = altre[0]): Promise<Chiave | string> {
   const chiave = nuovaChiave(), impronta = await improntaChiave(chiave), { corpo } = await s.rpc('crea_chiave', { p_utente: utente, p_nome: 'x', p_impronta: impronta, p_coda: 'abcd', p_ricordi: false, p_web: true });
-  return corpo === 'ok' ? { chiave, impronta, utente, id: await s.sql(`select id from chiavi_api where impronta='${impronta}'`), confermata: Infinity, chiesta: Infinity } : String(corpo);
+  return corpo === 'ok' ? { chiave, impronta, utente, id: await s.sql(`select id from chiavi_api where impronta='${impronta}'`), confermata: Infinity, chiesta: Infinity, registrata: Infinity } : String(corpo);
 }
 async function chiedi(k: Chiave, stream = false, cerca = false): Promise<{ d: Domanda; r: Response }> {
-  const d: Domanda = { n: ++prossima, invii: [], uscite: [], richieste: 0, turno: '', si: false, stato: 0 }; domande.set(d.n, d);
+  const d: Domanda = { n: ++prossima, invii: [], uscite: [], richieste: 0, turno: '', si: false, stato: 0, concessi: [] }; domande.set(d.n, d);
   // L'apertura si riconosce perché ne parte una sola alla volta.
   const prima = fila; let libera!: () => void; fila = new Promise((r) => { libera = r; }); await prima; inApertura.push(d.n);
   const p = POST(new Request('http://app/', { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: cerca ? `Cerca sul web il prezzo del burro numero ${d.n}` : `Scrivimi una frase gentile per il collega numero ${d.n}` }], stream }), headers: { authorization: `Bearer ${k.chiave}`, 'x-real-ip': `h${d.n}` } }));
   while (inApertura.includes(d.n)) await pausa(1); libera(); const r = await p; d.stato = r.status; return { d, r };
 }
 const annulla = async (k: Chiave, s = altre[1]) => String((await s.rpc('annulla_chiave', { p_utente: k.utente, p_id: k.id })).corpo);
-async function annullaFino(k: Chiave, s = altre[1]) { k.chiesta = performance.now(); for (;;) { const v = await annulla(k, s); if (v === 'confermata') break; expect(v).toBe('attesa'); await pausa(20); } k.confermata = performance.now(); }
+async function annullaFino(k: Chiave, s = altre[1]) { k.chiesta = performance.now(); for (;;) { const v = await annulla(k, s); k.registrata = Math.min(k.registrata, performance.now()); if (v === 'confermata') break; expect(v).toBe('attesa'); await pausa(20); } k.confermata = performance.now(); }
 const consumati = async () => Object.fromEntries((await occhio.sql(`select modello||' '||richieste_giorno from uso_modelli where modello not like 'fornitore:%'`)).split('\n').filter(Boolean).map((x) => [x.split(' ')[0], Number(x.split(' ')[1])]));
 
 it.skipIf(!PG)('due sessioni e una barriera: il sì è già scritto, la risposta non è ancora arrivata', async () => {
@@ -87,7 +91,7 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   })); guarda = false; await osserva;
   for (const { k, d } of tutte) {
     if (d.invii.some((x) => x > k.confermata)) guai.push(`${d.n}: invio dopo la conferma`); if (d.uscite.some((x) => x > k.confermata)) guai.push(`${d.n}: consegna dopo la conferma`);
-    if (d.invii.filter((x) => x > k.chiesta).length > 1) guai.push(`${d.n}: più di un invio dopo la richiesta`); if (d.uscite.length > 1 || (d.uscite.length && !d.si)) guai.push(`${d.n}: consegna senza un sì`); if (d.richieste > 10) guai.push(`${d.n}: ${d.richieste} richieste`);
+    if ([...d.invii, ...d.uscite].filter((x) => x > k.registrata).length > 1) guai.push(`${d.n}: più di una uscita, fra invii e consegna, dopo l’annullamento`); if (d.concessi.some((x) => x > k.registrata)) guai.push(`${d.n}: autorizzata dopo l’annullamento`); if (d.invii.length + d.uscite.length > d.concessi.length) guai.push(`${d.n}: più uscite che sì`); if (d.uscite.length > 1 || (d.uscite.length && !d.si)) guai.push(`${d.n}: consegna senza un sì`); if (d.richieste > 10) guai.push(`${d.n}: ${d.richieste} richieste`);
   }
   // Ogni turno accanto alla sua domanda e alla sua riga dell'uso, anche se la riga mancasse.
   const righe = (await occhio.sql(`select concat_ws(' ',t.id,t.utente,t.secondi,t.chiuso,t.finito,coalesce(u.secondi,-1)) from turni_api t left join uso_giornaliero u on u.utente=t.utente and u.giorno=t.giorno where t.utente in (${persone.map((x) => `'${x}'`).join(',')})`)).split('\n').filter(Boolean).map((x) => x.split(' '));
@@ -101,20 +105,52 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
 }, 180_000);
 
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {
-  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0; attesaAi = () => caso(60);
+  const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, inviate = 0, fermate = 0; attesaAi = () => caso(60);
   await Promise.all([...Array(12)].map(async (_, i) => {
     const u = await persona(), chiavi: Chiave[] = [await crea(u) as Chiave], mie: Domanda[] = []; let fine = Infinity, avviata = Infinity, vai = true;
     const nasci = async () => { while (vai) { const k = await crea(u, altre[i % 4]).catch(() => 'errore'); if (typeof k === 'object') { create++; chiavi.push(k); if (performance.now() > fine) guai.push('chiave nata dopo'); } else if (k === 'eliminazione') respinte++; await pausa(caso(25)); } };
     const usa = async () => { while (vai) { const { d, r } = await chiedi(chiavi[Math.floor(caso(chiavi.length))], Math.random() < 0.5); mie.push(d); await pausa(caso(80)); await r.text().catch(() => ''); } };
-    const lavori = [nasci(), usa(), usa()]; await pausa(caso(400));
+    // La chat dell'app, con le funzioni vere della rotta: apre il turno, risponde, consegna.
+    const chatta = async () => { while (vai) { const t = new Turno(); try { await iniziaChat(u, 30, 'cultura', [], null, t); await pausa(caso(60)); await (await consegnaApp(t, new Response(`persona ${u}`))).text(); inviate++; } catch { fermate++; } await pausa(caso(80)); } };
+    const lavori = [nasci(), usa(), usa(), chatta()]; await pausa(caso(400));
     for (let t = 0; t < 200; t++) { const e = await eliminaDi(u, async () => { avviata = performance.now(); await pausa(caso(200)); await altre[3].sql(`delete from auth.users where id='${u}'`); return Response.json({}); }); if (!e) { fine = performance.now(); eliminati++; break; } rimandati++; await pausa(15); }
     await pausa(300); vai = false; await Promise.all(lavori); if (fine === Infinity) guai.push('mai eliminato');
+    if ((chat.get(u) ?? []).some((x) => x > avviata)) guai.push('chat consegnata mentre Auth eliminava');
     for (const d of mie) { if (d.invii.some((x) => x > avviata)) guai.push('invio mentre Auth eliminava'); if (d.uscite.some((x) => x > avviata)) guai.push('consegna mentre Auth eliminava'); }
   }));
   const resti = await occhio.sql(`select (select count(*) from eliminazioni_account e where not exists (select 1 from auth.users u where u.id=e.utente))`);
-  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create}, respinte ${respinte}, guai ${guai.length}\n`);
-  expect(guai).toEqual([]); expect(eliminati).toBe(12); expect(respinte).toBeGreaterThan(5); expect(resti).toBe('0');
+  process.stderr.write(`\nPostgreSQL, eliminazioni: ${eliminati} su 12, rimandate ${rimandati}, chiavi create ${create}, respinte ${respinte}, risposte di chat ${inviate}, chat rifiutate ${fermate}, guai ${guai.length}\n`);
+  expect(guai).toEqual([]); expect(eliminati).toBe(12); expect(respinte).toBeGreaterThan(5); expect(inviate).toBeGreaterThan(10); expect(resti).toBe('0');
 }, 120_000);
 const cancella = new Map<string, () => Promise<Response>>();
 /** Vero = rimandata o non riuscita. */
 async function eliminaDi(u: string, come: () => Promise<Response>): Promise<boolean> { cancella.set(u, come); auth = (id) => cancella.get(id)!(); return eliminaUtente(u).then(() => false, () => true); }
+
+it.skipIf(!PG)('server che tace: l’account non si elimina, e nulla esce dopo. Con la fine vera si elimina', async () => {
+  // Le prove prima hanno consumato le quote vere del giorno.
+  await altre[0].sql('delete from uso_modelli');
+  for (const tipo of ['programma', 'sse', 'chat'] as const) {
+    const u = await persona(); let aAuth = 0, r: Response; const via = () => eliminaUtente(u).then(() => 'ok', (e) => e.codice); auth = async () => { aAuth++; await altre[3].sql(`delete from auth.users where id='${u}'`); return Response.json({}); };
+    if (tipo === 'chat') { const t = new Turno(); await iniziaChat(u, 30, 'cultura', [], null, t); r = await consegnaApp(t, new Response(`persona ${u}`)); } else for (;;) { r = (await chiedi(await crea(u) as Chiave, tipo === 'sse')).r; if (r.status === 200) break; await altre[2].sql(`delete from chiavi_api where utente='${u}'`); }
+    expect(await via(), tipo).toBe('attesa'); await altre[2].sql(`update turni_api set visto_il=clock_timestamp()-interval '11 minutes' where utente='${u}'`); expect(await via(), tipo).toBe('muta'); await altre[2].sql(`update turni_api set visto_il=clock_timestamp()-interval '400 days' where utente='${u}'`); expect(await via(), tipo).toBe('muta');
+    expect(aAuth, tipo).toBe(0); expect((await occhio.sql(`select count(*) from eliminazioni_account where utente='${u}'`)), tipo).toBe('0'); expect((await r!.text()).length, tipo).toBeGreaterThan(5); expect(await via(), tipo).toBe('ok'); expect(aAuth, tipo).toBe(1);
+  }
+}, 60_000);
+
+it.skipIf(!PG)('apertura e rinuncia dello stesso turno in gara su due sessioni: mai un turno orfano, mai un secondo addebitato', async () => {
+  await altre[0].sql('delete from uso_modelli'); const u = await persona(), k = await crea(u) as Chiave; let prima = 0, dopoDi = 0; const guai: string[] = [];
+  for (let i = 0; i < 120; i++) {
+    const id = crypto.randomUUID(), apre: [string, Record<string, unknown>] = i % 2 ? ['apri_chiave', { p_turno: id, p_impronta: k.impronta, p_massimo: 100_000, p_secondi: 30, p_argomento: 'cultura' }] : ['inizia_chat', { p_utente: u, p_secondi: 30, p_argomento: 'cultura', p_esiti: [], p_testo: null, p_turno: id }];
+    const attesa = caso(6) - 3; const [a] = await Promise.all([pausa(Math.max(0, attesa)).then(() => gruppo[0].rpc(...apre)), pausa(Math.max(0, -attesa)).then(() => gruppo[1].rpc('fine_turno', { p_turno: id }))]); if (a.corpo?.esito === 'ok') prima++; else if (a.corpo?.esito === 'rinunciato') dopoDi++; else guai.push(JSON.stringify(a));
+  }
+  expect(await occhio.sql(`select count(*) from turni_api where utente='${u}' and not finito`)).toBe('0'); expect(await occhio.sql(`select coalesce(sum(secondi),0) from uso_giornaliero where utente='${u}'`)).toBe('0'); expect(guai).toEqual([]); expect(prima).toBeGreaterThan(5); expect(dopoDi).toBeGreaterThan(5);
+  // Dal server: l'apertura è ferma in viaggio, il server rinuncia, poi arriva.
+  const t = new Turno(); dopo = () => { throw new Error('rete'); }; await expect(chiaveAperta(t, k.impronta, 100_000, 30, 'cultura')).rejects.toThrow(); dopo = () => {}; await fineTurno(t); expect(await annulla(k)).toBe('confermata');
+  process.stderr.write(`\nPostgreSQL, apertura e rinuncia in gara: aperte e chiuse ${prima}, rifiutate ${dopoDi}\n`);
+}, 60_000);
+
+it.skipIf(!PG)('annullamento arrivato al server e non ancora al database: una domanda nuova non comincia, una in corso conclude al massimo ciò che aveva già', async () => {
+  const k = await crea(await persona()) as Chiave; ferma(k.id); const { d, r } = await chiedi(k); expect(r.status).toBe(401); expect(d.invii.length + d.uscite.length).toBe(0); azzeraFerme();
+  await altre[0].sql('delete from uso_modelli'); attesaAi = () => 120; const p = chiedi(k); await pausa(60); ferma(k.id); const due = await p; expect(due.r.status).toBe(401); expect(due.d.uscite).toEqual([]); expect(due.d.invii.length).toBeLessThanOrEqual(1); expect(await annulla(k)).toBe('confermata');
+  expect(await occhio.sql(`select coalesce(sum(secondi),0) from uso_giornaliero where utente='${k.utente}'`)).toBe('0');
+}, 30_000);

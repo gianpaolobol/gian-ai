@@ -63,6 +63,8 @@ export type Opzioni = {
   attesaMs?: number;
   /** Richieste esterne ancora concesse da EAS Hosting (10 in tutto con il piano gratuito). */
   esterne?: number;
+  /** Riceve le pause non ancora scritte: chi chiama le manda con la sua ultima richiesta, senza farne una in più. */
+  ultime?: (pause: Pause) => void;
   totaleMs?: number;
 };
 /** `web` = la risposta viene da una ricerca. `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
@@ -237,6 +239,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const letti: Esito[] = [];
   let riletta = false;
   const chiudi = async (r: Risposta): Promise<Risposta> => {
+    o.ultime?.(pause);
     if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
     return letti.length ? { ...r, esiti: letti } : r;
   };
@@ -433,18 +436,14 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */
     const escludi = () => { restanti = restanti.filter((x) => x.fornitore !== m.fornitore); };
 
-    if (m.fornitore === 'openrouter' && o.esterna) {
-      // Per un programma il conto si controlla prima di cominciare: una richiesta qui cadrebbe fra il sì del database e l'invio. Se quel controllo è scaduto non si spedisce.
-      if (!contoRecente(env)) { segnala('controllo del conto scaduto'); escludi(); continue; }
-    } else if (m.fornitore === 'openrouter') {
+    // Per un programma il conto si controlla prima di cominciare: una richiesta qui cadrebbe fra il sì del database e l'invio. Se quel controllo è scaduto non si spedisce.
+    if (m.fornitore === 'openrouter' && !o.esterna && !contoRecente(env)) {
       if (esterne < 2) break;
       esterne--;
-      if (!(await contoGratuito(m.fornitore, env, chiama, 0, (p) => { pause = { ...pause, ...p }; }))) {
-        segnala('conto gratuito non confermato');
-        escludi();
-        continue;
-      }
+      await contoGratuito(m.fornitore, env, chiama, 0, (p) => { pause = { ...pause, ...p }; });
     }
+    // Uguale per tutti e senza attese in mezzo: il sì deve valere adesso, un passo prima dell'invio.
+    if (m.fornitore === 'openrouter' && !contoRecente(env)) { segnala('conto gratuito non confermato'); escludi(); continue; }
 
     let r: Response;
     let corpo: any;
@@ -544,11 +543,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   }
   const ricalco = diScorta && opera && sbaglio && !o.vocale ? ripiego(ricevuti.at(-1)?.testo ?? '', allegato, opera) : null;
   if (ricalco) return chiudi({ testo: ricalco, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
-  if (diScorta && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
+  if (diScorta && !o.ultime && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
   if (diScorta) return chiudi((letti.length || sbaglio) && !opera && !o.vocale ? { ...diScorta, testo: `${diScorta.testo}\n\n_Ho ricontrollato questa risposta e potrebbe non bastare, ma ora non riesco a ottenerne una migliore._` } : diScorta);
   // Le pagine sono state trovate ma nessuna AI è riuscita a leggerle: meglio i collegamenti di un errore. Solo gli indirizzi, mai i testi dei siti.
   if (trovati.length && !opera && !o.vocale && !o.fonti) {
-    if (Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
+    if (!o.ultime && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
     return chiudi({ testo: conFonti('Ho trovato queste pagine, ma in questo momento nessuna AI libera riesce a leggerle. Aprile, oppure rifammi la domanda tra un minuto.', trovati.map((x) => x.url)), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: true, ricordi: [] });
   }
   throw new Esaurito(pause);

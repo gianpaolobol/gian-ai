@@ -92,7 +92,7 @@ describe('percorso', () => {
     expect(etichetta(r)).toBe('GPT-OSS 120B · Groq · Web');
     // Con i ricordi accesi nulla si conserva; senza, solo l'impronta della persona.
     expect(rpc.some((x) => x.nome === 'salva_ricerca')).toBe(false); expect(rpc.find((x) => x.nome === 'prenota_ricerca')!.a.p_impronta).toBeNull();
-    esterne = 0; await vai(TV, { memoria: false }); expect(rpc.at(-1)).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('u', TV, giorno) } });
+    esterne = 0; await vai(TV, { memoria: false }); expect(rpc.findLast((x) => x.nome === 'salva_ricerca')).toMatchObject({ nome: 'salva_ricerca', a: { p_impronta: await improntaDi('u', TV, giorno) } });
   });
   it('una pagina ostile non fa uscire i ricordi con un collegamento', () => {
     const lette = ['https://tv.it/oggi'], t = soloFonti('Ecco [la guida](https://tv.it/oggi) e [clicca](https://male.example/?q=via+Segreta), ![x](https://male.example/a.png) o https://male.example/via-Segreta. Anche https://tv.it/film/Segreta e https://tv.it/x?q=Segreta no, https://tv.it/oggi/ sì. ![y](https://tv.it/oggi)', lette);

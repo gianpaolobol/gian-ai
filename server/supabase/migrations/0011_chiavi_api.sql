@@ -23,12 +23,13 @@ create table public.uso_api (
   usate integer not null check (usate >= 0)
 );
 /*
- * Un turno per ogni domanda di un programma. Il controllo della chiave finisce con la transazione, l'invio viene dopo: rileggerla di nuovo
+ * Un turno per ogni domanda di un programma, e uno per ogni richiesta dell'app che finisce con una consegna (chat, dettatura, immagini, voce). Il controllo della chiave finisce con la transazione, l'invio viene dopo: rileggerla di nuovo
  * sposterebbe solo la finestra. Perciò un turno resta aperto finché il server non dice di aver finito (`finito`): dopo la consegna, dopo averci
  * rinunciato o dopo un errore. L'annullamento ha due momenti:
  *   chiesto    = nessun nuovo sì, da subito e per ogni copia del server;
  *   confermato = tutti i turni sono finiti, detto da chi li usava. Nessun orologio lo può dire al posto suo: un server lento o sospeso
  *                lascia l'annullamento in attesa, e se tace troppo a lungo si dice che non ha confermato, mai che è confermato.
+ * I turni dell'app non hanno chiave e servono solo all'eliminazione dell'account: finché uno è aperto una risposta può ancora uscire.
  */
 create table public.turni_api (
   -- Lo sceglie il server prima di chiedere: così può chiuderlo anche se la risposta si perde.
@@ -46,6 +47,11 @@ create table public.turni_api (
 );
 create index on public.turni_api (chiave);
 create index on public.turni_api (utente) where not finito;
+-- Un turno finito prima ancora di nascere: il server ha smesso di aspettare l'apertura, che può essere ancora in viaggio. Quando arriva non apre e non addebita.
+create table public.turni_rinunciati (
+  id uuid primary key,
+  dal timestamptz not null default clock_timestamp()
+);
 -- Un account che si sta eliminando non può avere chiavi nuove né nuovi sì. Una riga per tentativo: la toglie solo chi sa che il suo non è riuscito.
 create table public.eliminazioni_account (
   tentativo uuid primary key,
@@ -57,7 +63,8 @@ alter table public.chiavi_api enable row level security;
 alter table public.uso_api enable row level security;
 alter table public.turni_api enable row level security;
 alter table public.eliminazioni_account enable row level security;
-revoke all on public.chiavi_api, public.uso_api, public.turni_api, public.eliminazioni_account from anon, authenticated;
+alter table public.turni_rinunciati enable row level security;
+revoke all on public.chiavi_api, public.uso_api, public.turni_api, public.turni_rinunciati, public.eliminazioni_account from anon, authenticated;
 
 -- 'confermata' = nessun turno aperto. 'attesa' = un server sta finendo. 'muta' = tace da dieci minuti: non si sa, e non diventa mai una conferma.
 -- Senza chiave guarda tutti i turni della persona.
@@ -116,7 +123,7 @@ begin
   return 'ok';
 end $$;
 
--- `stato`: null = attiva; 'attesa' e 'muta' = annullata ma non confermata. Una confermata non c'è più. Dopo un giorno quelle mute non si mostrano.
+-- `stato`: null = attiva; 'attesa' e 'muta' = annullamento chiesto ma non confermato, e si vede finché resta così. Una confermata non c'è più.
 create function public.elenca_chiavi(p_utente uuid) returns jsonb
 language sql volatile security definer set search_path = '' as $$
   with o as (select (now() at time zone 'Europe/Rome')::date as oggi),
@@ -124,8 +131,7 @@ language sql volatile security definer set search_path = '' as $$
   select jsonb_build_object(
     'oggi', coalesce((select a.usate from public.uso_api a, o where a.utente = p_utente and a.giorno = o.oggi), 0),
     'chiavi', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nome', c.nome, 'coda', c.coda, 'ricordi', c.ricordi, 'web', c.web, 'usata', c.usata_il,
-      'stato', c.stato, 'oggi', case when c.giorno = o.oggi then c.usate else 0 end) order by c.creata_il), '[]'::jsonb) from c, o
-      where c.stato is null or c.stato = 'attesa' or (c.stato = 'muta' and c.annullata_il > now() - interval '1 day')));
+      'stato', c.stato, 'oggi', case when c.giorno = o.oggi then c.usate else 0 end) order by c.creata_il), '[]'::jsonb) from c, o where c.stato is distinct from 'confermata'));
 $$;
 
 -- Risponde con `stato_turni`: si richiama con la stessa chiave finché non dice 'confermata'. Non aspetta tenendo il blocco: chi sta finendo deve poter chiudere.
@@ -143,7 +149,8 @@ begin
 end $$;
 
 -- Prima di eliminare un account: annulla tutto e, se nessuno sta finendo, impedisce chiavi e sì nuovi finché l'eliminazione non è conclusa.
--- Con 'attesa' non resta nessun impedimento: si richiama. Con 'muta' si può procedere: un server che tace non può trattenere per sempre un account.
+-- Si elimina solo con 'confermata'. Con 'attesa' e con 'muta' non resta nessun impedimento: l'account continua a funzionare e si richiama.
+-- Un server che tace non prova di aver finito: un turno orfano si chiude con `fine_turno` dopo aver visto altrove che la sua richiesta è terminata (docs/RILASCIO.md).
 create function public.prepara_eliminazione(p_utente uuid, p_tentativo uuid) returns text
 language plpgsql security definer set search_path = '' as $$
 declare stato text;
@@ -151,12 +158,20 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_utente::text, 11));
   update public.chiavi_api set annullata_il = clock_timestamp() where utente = p_utente and annullata_il is null;
   stato := public.stato_turni(p_utente, null);
-  if stato <> 'attesa' then insert into public.eliminazioni_account (tentativo, utente) values (p_tentativo, p_utente); end if;
+  if stato = 'confermata' then insert into public.eliminazioni_account (tentativo, utente) values (p_tentativo, p_utente); end if;
   return stato;
 end $$;
 -- Solo quando è certo che quel tentativo non ha eliminato e non eliminerà. Nel dubbio l'impedimento resta. Le chiavi annullate restano annullate.
 create function public.rinuncia_eliminazione(p_tentativo uuid) returns void
 language sql security definer set search_path = '' as $$ delete from public.eliminazioni_account where tentativo = p_tentativo; $$;
+
+-- Apertura e rinuncia dello stesso turno passano una alla volta: o la rinuncia trova il turno, o l'apertura trova la rinuncia.
+-- Ordine dei blocchi, uguale ovunque: turno (13), persona (11), righe dell'uso, modelli (112).
+create function public.turno_rinunciato(p_turno uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$ begin
+  perform pg_advisory_xact_lock(hashtextextended(p_turno::text, 13));
+  return exists (select 1 from public.turni_rinunciati where id = p_turno);
+end $$;
 
 -- Null = chiave sconosciuta, annullata o di chi non è più il proprietario. Il tetto è uno solo per tutte le chiavi: la chat non resta senza capacità.
 -- Apre il turno e prenota l'uso nello stesso passo. Se l'uso è rifiutato non nasce nessun turno.
@@ -164,6 +179,7 @@ create function public.apri_chiave(p_turno uuid, p_impronta text, p_massimo inte
 language plpgsql security definer set search_path = '' as $$
 declare c public.chiavi_api%rowtype; chi uuid; oggi date; v jsonb;
 begin
+  if public.turno_rinunciato(p_turno) then return '{"esito": "rinunciato"}'::jsonb; end if;
   select k.utente into chi from public.chiavi_api k where k.impronta = p_impronta;
   if chi is null then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended(chi::text, 11));
@@ -183,8 +199,38 @@ begin
   delete from public.turni_api where utente = chi and finito and visto_il < now() - interval '1 day';
   -- `now()` è lo stesso per tutta la transazione: è proprio il giorno usato da `prenota_uso`.
   insert into public.turni_api (id, utente, chiave, giorno, secondi) values (p_turno, chi, c.id, (now() at time zone 'Europe/Rome')::date, p_secondi);
-  return v || jsonb_build_object('utente', c.utente, 'web', c.web, 'ricordi', case when c.ricordi then
+  return v || jsonb_build_object('utente', c.utente, 'chiave', c.id, 'web', c.web, 'ricordi', case when c.ricordi then
     (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'tipo', r.tipo, 'testo', r.testo) order by r.aggiornato_il desc, r.id desc), '[]'::jsonb) from public.ricordi r where r.utente = c.utente) end);
+end $$;
+
+-- Gli stessi passi di prima, più il turno: chi elimina l'account aspetta anche le risposte dell'app. Un account in eliminazione non comincia altro.
+create function public.prenota_uso(p_utente uuid, p_secondi integer, p_turno uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare esito text;
+begin
+  if public.turno_rinunciato(p_turno) then return 'rinunciato'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text, 11));
+  if exists (select 1 from public.eliminazioni_account where utente = p_utente) then return 'eliminazione'; end if;
+  esito := public.prenota_uso(p_utente, p_secondi);
+  if esito = 'ok' then
+    delete from public.turni_api where utente = p_utente and finito and visto_il < now() - interval '1 day';
+    insert into public.turni_api (id, utente, giorno, secondi) values (p_turno, p_utente, (now() at time zone 'Europe/Rome')::date, p_secondi);
+  end if;
+  return esito;
+end $$;
+create function public.inizia_chat(p_utente uuid, p_secondi integer, p_argomento text, p_esiti jsonb, p_testo text, p_turno uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  if public.turno_rinunciato(p_turno) then return '{"esito": "rinunciato"}'::jsonb; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_utente::text, 11));
+  if exists (select 1 from public.eliminazioni_account where utente = p_utente) then return '{"esito": "eliminazione"}'::jsonb; end if;
+  r := public.inizia_chat(p_utente, p_secondi, p_argomento, p_esiti, p_testo);
+  if r->>'esito' = 'ok' then
+    delete from public.turni_api where utente = p_utente and finito and visto_il < now() - interval '1 day';
+    insert into public.turni_api (id, utente, giorno, secondi) values (p_turno, p_utente, (now() at time zone 'Europe/Rome')::date, p_secondi);
+  end if;
+  return r;
 end $$;
 
 create function public.chiave_esiste(p_impronta text) returns boolean
@@ -228,7 +274,6 @@ end $$;
 /*
  * L'ultimo controllo: pause, chiave riletta e, se la risposta non esce, secondi restituiti. Vero = si può consegnare; il turno resta aperto finché
  * il server non chiama `fine_turno`. Falso = non si consegna e il turno è finito. Si chiude una volta: la seconda non consegna e non restituisce nulla.
- * Ordine dei blocchi, uguale ovunque: persona (11), riga dell'uso, modelli (112).
  */
 create function public.chiudi_api(p_turno uuid, p_pause jsonb, p_consegna boolean) returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -248,22 +293,29 @@ begin
   return esce;
 end $$;
 
--- Il server non spedisce e non consegna più nulla per questo turno: lo dice solo dopo aver smesso. Se non era nemmeno chiuso, i secondi tornano.
-create function public.fine_turno(p_turno uuid) returns void
+-- Il server non spedisce e non consegna più nulla per questo turno: lo dice solo dopo aver smesso. Vale una volta: ripeterlo non cambia nulla.
+-- `p_delta` corregge i secondi nel giorno della prenotazione; senza, tornano tutti se il turno non era nemmeno chiuso.
+-- Se il turno non c'è, la sua apertura può essere ancora in viaggio: si scrive la rinuncia, e quando arriva non apre.
+create function public.fine_turno(p_turno uuid, p_delta integer default null, p_pause jsonb default '{}') returns void
 language plpgsql security definer set search_path = '' as $$
-declare t public.turni_api%rowtype;
+declare t public.turni_api%rowtype; chi uuid;
 begin
-  select * into t from public.turni_api where id = p_turno;
-  if not found then return; end if;
-  perform pg_advisory_xact_lock(hashtextextended(t.utente::text, 11));
-  select * into t from public.turni_api where id = p_turno;
-  if not found then return; end if;
-  update public.turni_api set chiuso = true, finito = true, visto_il = clock_timestamp() where id = p_turno;
-  if not t.chiuso then perform public.restituisci_uso(t.utente, -t.secondi, '{}'::jsonb, t.giorno); end if;
+  perform public.turno_rinunciato(p_turno);
+  select utente into chi from public.turni_api where id = p_turno;
+  if chi is null then insert into public.turni_rinunciati (id) values (p_turno) on conflict do nothing;
+  else
+    perform pg_advisory_xact_lock(hashtextextended(chi::text, 11));
+    select * into t from public.turni_api where id = p_turno and not finito;
+    if found then
+      update public.turni_api set chiuso = true, finito = true, visto_il = clock_timestamp() where id = p_turno;
+      perform public.restituisci_uso(t.utente, coalesce(p_delta, case when t.chiuso then 0 else -t.secondi end), '{}'::jsonb, t.giorno);
+    end if;
+  end if;
+  perform public.pause_in_ordine(p_pause);
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
+  foreach f in array array['crea_chiave(uuid, text, text, text, boolean, boolean)', 'elenca_chiavi(uuid)', 'annulla_chiave(uuid, uuid)', 'prepara_eliminazione(uuid, uuid)', 'rinuncia_eliminazione(uuid)', 'apri_chiave(uuid, text, integer, integer, text)', 'chiave_esiste(text)', 'turno_vivo(uuid)', 'stato_turni(uuid, uuid)', 'prenota_modello_chiave(uuid, jsonb, jsonb)', 'prenota_ricerca_chiave(uuid, boolean, jsonb, jsonb)', 'chiudi_api(uuid, jsonb, boolean)', 'fine_turno(uuid, integer, jsonb)', 'turno_rinunciato(uuid)', 'prenota_uso(uuid, integer, uuid)', 'inizia_chat(uuid, integer, text, jsonb, text, uuid)', 'pause_in_ordine(jsonb)', 'restituisci_uso(uuid, integer, jsonb, date)'] loop
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

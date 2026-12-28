@@ -2,7 +2,7 @@ import type { Ricordo } from '@/lib/ricordi-formato';
 import type { Messaggio } from './orchestratore';
 import type { Argomento } from './argomenti';
 import { ErroreApi, chiaveAperta, chiaveEsiste } from './contesto';
-import { TurnoScaduto, type Turno } from './turno';
+import { corpoNelTurno, type Turno } from './turno';
 
 /**
  * Gian AI usata da altri programmi, nel formato di OpenAI. Solo testo: niente file, mappe, foto o strumenti del programma.
@@ -98,25 +98,6 @@ export function leggiRichiesta(c: any): { messaggi: Messaggio[]; istruzioni: str
   if (istruzioni.length > ISTRUZIONI_MAX) throw new ErroreApi(413, 'context_length_exceeded', `Le istruzioni del programma sono troppo lunghe: massimo ${ISTRUZIONI_MAX.toLocaleString('it-IT', { useGrouping: 'always' } as Intl.NumberFormatOptions)} caratteri in tutto.`);
   const recenti = messaggi.slice(-TURNI); while (recenti[0].ruolo !== 'user') recenti.shift();
   return { messaggi: recenti.map((m) => ({ ...m, testo: innocuo(m.testo) })), istruzioni: innocuo(istruzioni), flusso: c.stream === true, uso: c.stream_options?.include_usage === true };
-}
-
-/**
- * Il testo esce solo quando chi trasporta la risposta lo chiede, una volta sola. Poi, prima di chiudere, il server dice di aver finito: così chi annulla
- * sa che è già uscito. Se nessuno lo preleva in tempo, o chi l'aveva chiesto se ne va, il testo si butta e anche questo si dice.
- */
-function corpoNelTurno(testo: string, turno: Turno, fine: () => Promise<void>): ReadableStream<Uint8Array> {
-  let attesa: ReturnType<typeof setTimeout> | undefined;
-  return new ReadableStream<Uint8Array>({
-    start(c) { attesa = setTimeout(() => { turno.butta(); c.error(new TurnoScaduto()); void fine(); }, Math.max(1, turno.resta)); },
-    async pull(c) {
-      clearTimeout(attesa);
-      try { turno.prendi(); } catch (e) { c.error(e); await fine(); return; }
-      c.enqueue(new TextEncoder().encode(testo));
-      await fine();
-      try { c.close(); } catch { /* chi leggeva se n'è già andato */ }
-    },
-    async cancel() { clearTimeout(attesa); turno.butta(); await fine(); },
-  }, { highWaterMark: 0 });
 }
 
 /** Il formato di OpenAI, intero o a pezzi. Il testo arriva in un pezzo solo: prima di consegnarlo Gian AI lo controlla. */

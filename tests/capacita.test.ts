@@ -40,7 +40,7 @@ beforeEach(() => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.includes('/ai/run/')) { richieste.push([url, init?.body]); return img(url); }
     const a = init?.body ? JSON.parse(String(init.body)) : {};
-    if (url.endsWith('leggi_consenso')) return Response.json(permessi); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (url.endsWith('correggi_uso')) uso += a.p_delta;
+    if (url.endsWith('leggi_consenso')) return Response.json(permessi); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI }); if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); } if (/(correggi_uso|fine_turno)$/.test(url)) uso += a.p_delta;
     if (url.endsWith('prenota_modello')) return Response.json(a.p_candidati[0]?.id ?? null);
     if (url.startsWith('http://db')) return url.includes('/rpc/') ? new Response(null, { status: 204 }) : Response.json([]);
     richieste.push(a); return Response.json({ choices: [{ message: { content: (ai.shift() ?? (() => 'ok'))(a) } }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });

@@ -1,5 +1,5 @@
 import { NESSUNO } from '@/lib/consenso';
-import { autentica, eliminaUtente, leggiConsenso, rotta } from '@/server/contesto';
+import { autentica, eliminaUtente, leggiConsenso, ripetiFini, rotta } from '@/server/contesto';
 import { githubAttivo } from '@/server/github';
 import { sculturaAttiva } from '@/server/scultura';
 import { disponibili, sceltePer } from '@/server/orchestratore';
@@ -21,6 +21,7 @@ export const GET = rotta(async (req) => {
 /** Elimina l'account e, a cascata, chat e contatori. */
 export const DELETE = rotta(async (req) => {
   const utente = await autentica(req);
+  await ripetiFini(utente.id);
   await eliminaUtente(utente.id);
   return Response.json({ ok: true });
 });

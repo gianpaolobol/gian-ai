@@ -87,10 +87,19 @@ export default function Impostazioni() {
     setParlando(false);
   };
 
+  /** Accanto al tasto: in cima alla pagina, dal telefono, non si vedrebbe. */
+  const [notaElimina, setNotaElimina] = useState('');
   const elimina = async () => {
-    setAttesa('elimina'); setErrore('');
-    try { await chiama('account', { method: 'DELETE' }); svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' }); }
-    catch (e) { setErrore(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
+    setAttesa('elimina'); setErrore(''); setNotaElimina('');
+    try {
+      // Se una risposta sta ancora arrivando si aspetta: l'account si elimina solo quando non può più uscire nulla.
+      for (let i = 0; ; i++) {
+        try { await chiama('account', { method: 'DELETE' }); break; }
+        catch (e) { if (i >= 30 || (e as { codice?: string }).codice !== 'attesa') throw e; setNotaElimina('Una risposta sta ancora arrivando: aspetto che finisca, poi elimino.'); await new Promise((r) => setTimeout(r, 2_000)); }
+      }
+      svuotaImmagini(); svuotaMappe(); await supabase().auth.signOut({ scope: 'local' });
+    }
+    catch (e) { setNotaElimina(e instanceof Error ? e.message : 'Eliminazione non riuscita.'); setAttesa(null); }
   };
   const collauda = async () => {
     setAttesa('collaudo'); setErrore('');
@@ -163,8 +172,9 @@ export default function Impostazioni() {
         {conferma ? (
           <>
             <Testo>Account, chat, memoria e contatori verranno cancellati per sempre.</Testo>
+            {notaElimina ? <Testo role="status" style={attesa === 'elimina' ? undefined : { color: colori.errore }}>{notaElimina}</Testo> : null}
             <Bottone testo="Elimina definitivamente" variante="pericolo" onPress={elimina} attesa={attesa === 'elimina'} />
-            <Bottone testo="Annulla" variante="testo" onPress={() => setConferma(false)} />
+            <Bottone testo="Annulla" variante="testo" onPress={() => { setConferma(false); setNotaElimina(''); }} />
           </>
         ) : <Riga testo="Elimina account" tinta={colori.errore} onPress={() => setConferma(true)} />}
       </Sezione>

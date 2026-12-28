@@ -86,6 +86,6 @@ describe('abilità nella chat', () => {
     abil = []; expect((await chiedi()).abilita).toBeUndefined(); senza0006 = true; expect((await chiedi()).testo).toContain('salvia'); expect(JSON.stringify(viste)).not.toContain('<abilita');
   });
   it('nelle chat di GitHub e nei disegni non entrano', async () => {
-    await chiedi({ fonti: 'x' }); expect(db.at(-1)![1].p_testo).toBeUndefined(); await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Crea un DXF di una piastra per il mio orto' }] }); expect(JSON.stringify(viste)).not.toContain('<abilita');
+    await chiedi({ fonti: 'x' }); expect(db.findLast((x) => x[0] === 'inizia_chat')![1].p_testo ?? null).toBeNull(); await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Crea un DXF di una piastra per il mio orto' }] }); expect(JSON.stringify(viste)).not.toContain('<abilita');
   });
 });

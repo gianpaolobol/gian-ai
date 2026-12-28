@@ -29,7 +29,7 @@ beforeEach(() => {
     if (url.includes('/ricordi?')) return Response.json(ricordi);
     if (url.endsWith('inizia_chat')) { uso += a.p_secondi; return Response.json({ esito: 'ok', classifica, abilita: abil, ...(senza0009 ? {} : { consenso: db }) }); }
     if (url.endsWith('leggi_consenso')) return senza0009 ? Response.json({}, { status: 404 }) : Response.json(db);
-    if (url.endsWith('correggi_uso')) { uso += a.p_delta; return new Response(null, { status: 204 }); }
+    if (/(correggi_uso|fine_turno)$/.test(url)) { uso += a.p_delta; return new Response(null, { status: 204 }); }
     // Come la funzione SQL: se la versione è cambiata si riparte da zero.
     if (url.endsWith('cambia_consenso')) { if (senza0010 && a.p_base) return Response.json({}, { status: 404 }); const prima = db.versione === a.p_versione ? db.permessi ?? [] : a.p_base ?? []; db = { permessi: [...new Set([...prima, ...a.p_concedi])].filter((x: any) => !a.p_togli.includes(x)), versione: a.p_versione }; return Response.json(db); }
     if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); }

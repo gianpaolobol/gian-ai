@@ -4,7 +4,7 @@ import type { Ricordo } from '@/lib/ricordi-formato';
 import { type Classifica, type Esito } from './apprendimento';
 import type { Argomento } from './argomenti';
 import type { Pause, Quote } from './orchestratore';
-import { CONSEGNA, Turno } from './turno';
+import { CONSEGNA, Turno, corpoNelTurno, ferma, registrata } from './turno';
 import { Revocata, type EsitoPrenotazione, type Ricerca } from './ricerca';
 
 /** Errore con messaggio sicuro da mostrare all'utente. */
@@ -63,9 +63,10 @@ function comeServer(percorso: string, init: RequestInit = {}, altre: Record<stri
 }
 
 async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise<T> {
-  const r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify(argomenti) });
+  // Un silenzio vale come un errore: chi chiama sa solo che non lo sa.
+  const r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify(argomenti) }).catch(() => null);
   // Se i contatori non rispondono ci si ferma: senza contatori non c'è garanzia sui costi.
-  if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+  if (!r?.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
   const t = await r.text();
   return (t ? JSON.parse(t) : null) as T;
 }
@@ -75,18 +76,35 @@ const RIFIUTI: Record<string, [number, string]> = {
   spento: [503, 'Gian AI è temporaneamente in pausa.'],
   limite_minuto: [429, 'Troppe richieste ravvicinate: riprova tra un minuto.'],
   limite_giorno: [429, 'Hai raggiunto il limite di oggi. Si azzera a mezzanotte.'],
+  eliminazione: [409, 'Hai chiesto di eliminare l’account e non è ancora concluso. Riprova a eliminarlo.'],
   limite_globale: [429, 'La capacità gratuita di oggi è finita per tutti. Si azzera a mezzanotte.'],
 };
 
-/** Il giorno dei conti, quello di Roma. */
-export const giornoRoma = (quando = Date.now()) => new Date(quando).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
-/** Il giorno in cui è caduta una prenotazione. Null = proprio a mezzanotte, non si può sapere: allora non si restituisce nulla, per non toccare il conto sbagliato. Un consumo in più si segna comunque. */
-const giornoFra = (prima: number) => { const a = giornoRoma(prima - 2_000); return a === giornoRoma(Date.now() + 2_000) ? a : null; };
-/** Restituisce il giorno della prenotazione: serve a `correggiUso`. */
-export async function prenotaUso(utente: string, secondi: number): Promise<string | null> {
-  const prima = Date.now();
-  accetta(await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi }));
-  return giornoFra(prima);
+/**
+ * Apre il turno insieme alla prenotazione. Chi elimina l'account aspetta che finisca, e il database sa in quale giorno restituire i secondi.
+ * Senza la migrazione 0011 si prenota come prima, con una richiesta in più. Se la risposta si perde il turno può essere nato, o nascere fra poco:
+ * si dice subito che è finito, e un'apertura in ritardo non apre più.
+ */
+async function apri<T>(turno: Turno, nome: string, a: { p_utente: string } & Record<string, unknown>, secondi: number): Promise<{ v: T | null; stato: number }> {
+  // Nell'app le richieste non passano tutte dal turno: qui non si sa quante ne restano, quindi alla fine non si ripete.
+  turno.richieste = 10; turno.utente = a.p_utente;
+  let r: Response | null = null;
+  // Serve a ritrovare nei registri di Expo la richiesta di un turno rimasto aperto (docs/RILASCIO.md). È un numero a caso: non dice nulla della persona.
+  console.info(`[turno] ${turno.id}`);
+  try { r = await comeServer(`/rest/v1/rpc/${nome}`, { method: 'POST', body: JSON.stringify({ ...a, p_turno: turno.id }) }); if (r.ok) return { v: (await r.json()) as T, stato: 200 }; } catch { r = null; }
+  if (r?.status === 404) { turno.senza = true; return { v: null, stato: 404 }; }
+  // Siamo all'inizio: al massimo quattro richieste fatte.
+  turno.richieste = 4;
+  await fineTurno(turno, -secondi);
+  throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+}
+/** Restituisce le richieste esterne fatte. Un rifiuto non apre nessun turno. */
+export async function prenotaUso(utente: string, secondi: number, turno: Turno): Promise<number> {
+  const a = { p_utente: utente, p_secondi: secondi }; let { v, stato } = await apri<string>(turno, 'prenota_uso', a, secondi);
+  if (stato === 404) v = await rpc<string>('prenota_uso', a);
+  if (v !== 'ok') turno.concludi();
+  accetta(v ?? '');
+  return stato === 404 ? 2 : 1;
 }
 function accetta(esito: string): void {
   if (esito === 'ok') return;
@@ -95,19 +113,30 @@ function accetta(esito: string): void {
 }
 
 /**
- * Prenota l'uso e legge ciò che l'orchestratore ha imparato, in una sola richiesta.
- * Senza la migrazione 0005 torna a prenotare e basta: la chat funziona come prima, `classifica` è null.
+ * Prenota l'uso, apre il turno e legge ciò che l'orchestratore ha imparato, in una sola richiesta. Senza le migrazioni più recenti si torna un passo
+ * alla volta: senza la 0011 manca il turno, senza la 0006 le abilità, senza la 0005 si prenota e basta e `classifica` è null.
  */
-export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null = null): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[]; consenso: Consenso; giorno: string | null }> {
-  const prima = Date.now(), base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti }, chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
-  let r = await chiedi(testo ? { ...base, p_testo: testo } : base), richieste = 1;
-  // Senza la migrazione 0006 le abilità mancano e il resto funziona.
-  if (r.status === 404 && testo) { r = await chiedi(base); richieste++; }
-  if (r.status === 404) { const giorno = await prenotaUso(utente, secondi); return { classifica: null, richieste: richieste + 1, abilita: [], consenso: NESSUNO, giorno }; }
-  if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
-  const v = (await r.json().catch(() => null)) as { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[]; consenso?: unknown } | null;
+export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null, turno: Turno): Promise<{ classifica: Classifica | null; richieste: number; abilita: AbilitaScelta[]; consenso: Consenso }> {
+  type Inizio = { esito?: string; classifica?: Classifica; abilita?: AbilitaScelta[]; consenso?: unknown };
+  const base = { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti };
+  let { v, stato } = await apri<Inizio>(turno, 'inizia_chat', { ...base, p_testo: testo }, secondi), richieste = 1;
+  if (stato === 404) {
+    const chiedi = (c: object) => comeServer('/rest/v1/rpc/inizia_chat', { method: 'POST', body: JSON.stringify(c) });
+    let r = await chiedi(testo ? { ...base, p_testo: testo } : base); richieste++;
+    if (r.status === 404 && testo) { r = await chiedi(base); richieste++; }
+    if (r.status === 404) { accetta(await rpc<string>('prenota_uso', { p_utente: utente, p_secondi: secondi })); return { classifica: null, richieste: richieste + 1, abilita: [], consenso: NESSUNO }; }
+    if (!r.ok) throw new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
+    v = (await r.json().catch(() => null)) as Inizio | null;
+  }
+  if (v?.esito !== 'ok') turno.concludi();
   accetta(v?.esito ?? '');
-  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso), giorno: giornoFra(prima) };
+  return { classifica: Array.isArray(v?.classifica) ? v.classifica : [], richieste, abilita: Array.isArray(v?.abilita) ? v.abilita : [], consenso: capisciConsenso(v?.consenso) };
+}
+/** La risposta di una rotta dell'app, consegnata dentro il suo turno: `delta` e `pause` partono con la fine, dopo che è uscita. */
+export async function consegnaApp(turno: Turno, r: Response, delta = 0, pause: Pause = {}): Promise<Response> {
+  const corpo = new Uint8Array(await r.arrayBuffer());
+  await turno.chiedi(async () => true, Boolean, CONSEGNA);
+  return new Response(corpoNelTurno(corpo, turno, () => fineTurno(turno, delta, pause)), { status: r.status, headers: r.headers });
 }
 /**
  * `{}` = la persona non ha mai scelto: vale ciò che è acceso di partenza. Una scelta scritta con questa versione vale alla lettera.
@@ -142,11 +171,16 @@ export const prenotaGiudizio = (impronta: string, candidati: { id: string; forni
   rpc<string | null>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati });
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export async function chiaveAperta(turno: Turno, impronta: string, massimo: number, secondi: number, argomento: Argomento): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean; classifica: Classifica; consenso: Consenso } | 'limite' | null> {
-  const v = await turno.chiedi(() => rpc<{ utente?: string; ricordi?: Ricordo[] | null; web?: boolean; limite?: boolean; esito?: string; classifica?: Classifica; consenso?: unknown } | null>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => x?.esito === 'ok');
+  console.info(`[turno] ${turno.id}`);
+  const v = await turno.chiedi(() => rpc<{ utente?: string; chiave?: string; ricordi?: Ricordo[] | null; web?: boolean; limite?: boolean; esito?: string; classifica?: Classifica; consenso?: unknown } | null>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => x?.esito === 'ok');
+  if (v?.limite || !v || v.esito !== 'ok' || !v.utente) turno.concludi();
   if (v?.limite) return 'limite';
   if (!v) return null;
   accetta(v.esito ?? '');
   if (!v.utente) return null;
+  turno.utente = v.utente; turno.di = [v.utente, ...(v.chiave ? [v.chiave] : [])];
+  // L'annullamento è già arrivato a questo server: la domanda nuova non comincia, anche se il database ha detto sì prima di saperlo.
+  if (turno.fermato) { await fineTurno(turno, -secondi); return null; }
   return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
 }
 const solo = (x: { id: string; fornitore: string; minuto: number; giorno: number }[]) => x.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno }));
@@ -157,7 +191,7 @@ const solo = (x: { id: string; fornitore: string; minuto: number; giorno: number
 export const quotePer = (turno: Turno, daScrivere: Pause): Quote => ({
   prenota: async (candidati, pause) => {
     const id = await turno.chiedi(() => rpc<string | null>('prenota_modello_chiave', { p_turno: turno.id, p_candidati: solo(candidati), p_pause: pause }), (x) => Boolean(x) && x !== 'annullata');
-    if (id === 'annullata') throw new Revocata();
+    if (id === 'annullata' || turno.fermato) throw new Revocata();
     return id;
   },
   pausa: async (pause) => { Object.assign(daScrivere, pause); },
@@ -166,21 +200,39 @@ export const ricercaConChiave = (turno: Turno, utente: string): Ricerca => ({
   ...ricercaPer(utente, false),
   prenota: async (motori, pause, _, prima) => {
     const r = await turno.chiedi(() => rpc<EsitoPrenotazione & { annullata?: boolean }>('prenota_ricerca_chiave', { p_turno: turno.id, p_prima: prima, p_candidati: solo(motori), p_pause: pause }), (x) => Boolean(x?.id) && !x.annullata);
-    if (r?.annullata) throw new Revocata();
+    if (r?.annullata || turno.fermato) throw new Revocata();
     return r;
   },
 });
 /**
  * L'ultimo controllo, riuscita o no la domanda: scrive le pause, rilegge la chiave e, se la risposta non può uscire, restituisce i secondi.
  * Falso = non si consegna e il turno è finito. Vero = si può consegnare, poi si chiama `fineTurno`. Un errore vale come falso, ma il turno va finito.
+ * Un sì arrivato dopo che qui era giunto un annullamento non si usa: il turno va finito restituendo i secondi.
  */
-export const chiudiApi = async (turno: Turno, pause: Pause, consegna: boolean) =>
-  (await turno.chiedi(() => rpc<boolean>('chiudi_api', { p_turno: turno.id, p_pause: pause, p_consegna: consegna }), (x) => x === true, CONSEGNA)) === true;
-/** L'ultima richiesta di una domanda. Prima questo server smette davvero, poi lo dice. Se non arriva, chi annulla resta in attesa: mai una conferma falsa. */
-export async function fineTurno(turno: Turno): Promise<void> {
-  turno.butta();
-  await rpc('fine_turno', { p_turno: turno.id }).catch(() => console.warn('[api esterna] fine non registrata'));
+export async function chiudiApi(turno: Turno, pause: Pause, consegna: boolean): Promise<boolean> {
+  const si = (await turno.chiedi(() => rpc<boolean>('chiudi_api', { p_turno: turno.id, p_pause: pause, p_consegna: consegna && !turno.fermato }), (x) => x === true, CONSEGNA)) === true;
+  if (!si) turno.concludi(); else if (turno.fermato) throw new Revocata();
+  return si;
 }
+/** Ciò che questo server ha finito senza riuscire a dirlo. Lo sa solo lui: lo ripete quando qualcuno guarda le chiavi o elimina l'account. */
+const nonDetti = new Map<string, { utente: string; delta: number | null; pause: Pause }>();
+const di = async (id: string, delta: number | null, pause: Pause) => { await rpc('fine_turno', { p_turno: id, p_delta: delta === null ? null : Math.round(delta), p_pause: pause }); nonDetti.delete(id); };
+/**
+ * L'ultima richiesta di una domanda. Prima questo server smette davvero, poi lo dice. Se non arriva si ripete una volta, se c'è ancora spazio nelle dieci
+ * richieste, e poi alla prima occasione: intanto chi annulla resta in attesa, mai una conferma falsa. `delta` corregge i secondi nel giorno della prenotazione.
+ */
+export const fineTurno = (turno: Turno, delta: number | null = null, pause: Pause = {}): Promise<void> => (turno.fine ??= finisci(turno, delta, pause));
+async function finisci(turno: Turno, delta: number | null, pause: Pause): Promise<void> {
+  turno.butta();
+  try {
+    if (turno.senza) { if (delta || Object.keys(pause).length) await rpc('correggi_uso', { p_utente: turno.utente, p_delta: Math.round(delta ?? 0), p_pause: pause }).catch(() => null); return; }
+    nonDetti.set(turno.id, { utente: turno.utente, delta, pause }); if (nonDetti.size > 200) nonDetti.delete(nonDetti.keys().next().value!);
+    turno.richieste++;
+    await di(turno.id, delta, pause).catch(() => (turno.richieste < 10 ? di(turno.id, delta, pause) : Promise.reject())).catch(() => console.warn(`[turno] ${turno.id}: fine non registrata`));
+  } finally { turno.concludi(); }
+}
+/** Quelle di una persona, e quelle di cui non si era ancora saputo di chi fossero. Al massimo due per volta: chi chiama ha poche richieste. */
+export async function ripetiFini(utente: string): Promise<void> { for (const [id, x] of [...nonDetti].filter(([, x]) => !x.utente || x.utente === utente).slice(-2)) await di(id, x.delta, x.pause).catch(() => null); }
 export const chiaveEsiste = (impronta: string) => rpc<boolean>('chiave_esiste', { p_impronta: impronta });
 export const creaChiave = (utente: string, nome: string, impronta: string, coda: string, ricordi: boolean, web: boolean) => rpc<string>('crea_chiave', { p_utente: utente, p_nome: nome, p_impronta: impronta, p_coda: coda, p_ricordi: ricordi, p_web: web });
 export const elencaChiavi = (utente: string) => rpc<{ chiavi: object[]; oggi: number }>('elenca_chiavi', { p_utente: utente });
@@ -188,18 +240,15 @@ export type StatoAnnullo = 'confermata' | 'attesa' | 'muta';
 /** Una risposta vuota, strana o di una funzione che manca non è mai una conferma. */
 const leggiStato = (v: unknown): StatoAnnullo => { if (v === 'confermata' || v === 'attesa' || v === 'muta') return v; throw new ErroreApi(503, 'contatori', 'Annullamento non confermato. Riprova.'); };
 /** 'confermata' = ogni server ha detto di aver finito: non esce più nulla. 'attesa' = si richiama. 'muta' = un server non risponde: non si può sapere. */
-export const annullaChiave = async (utente: string, id: string) => leggiStato(await rpc('annulla_chiave', { p_utente: utente, p_id: id }));
+export async function annullaChiave(utente: string, id: string): Promise<StatoAnnullo> {
+  // Da questo istante, prima ancora che il database lo sappia, questo server non usa più nessun sì per quella chiave.
+  ferma(id);
+  const stato = leggiStato(await rpc('annulla_chiave', { p_utente: utente, p_id: id }));
+  registrata(id);
+  return stato;
+}
 export const leggiClassifica = () => rpc<(Classifica[number] & { volte: number })[]>('leggi_classifica', { p_argomento: null });
 export const segretoServer = () => config().segreta;
-
-/**
- * I secondi tornano nel giorno in cui erano stati prenotati, anche se nel frattempo è passata la mezzanotte. Una richiesta sola in ogni caso.
- * Lontano da mezzanotte si usa la funzione di sempre, che non chiede la migrazione 0011.
- */
-export const correggiUso = (utente: string, delta: number, pause: Pause, giorno: string | null) =>
-  giorno && giorno === giornoRoma() && giorno === giornoRoma(Date.now() + 60_000)
-    ? rpc<null>('correggi_uso', { p_utente: utente, p_delta: Math.round(delta), p_pause: pause })
-    : rpc<null>('restituisci_uso', { p_utente: utente, p_delta: giorno || delta > 0 ? Math.round(delta) : 0, p_pause: pause, p_giorno: giorno ?? giornoRoma() });
 
 export const quote: Quote = {
   prenota: (candidati, pause) => rpc<string | null>('prenota_modello', {
@@ -227,9 +276,13 @@ export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
 });
 
 export async function eliminaUtente(id: string): Promise<void> {
-  // Prima si annullano le chiavi e si impedisce di crearne altre, nello stesso passo. Senza una risposta chiara del database non si elimina: anche se la funzione manca.
+  // Prima si annullano le chiavi e si impedisce di crearne altre, nello stesso passo. Si va avanti solo se nessuna risposta può più uscire:
+  // un'attesa, un silenzio, una risposta strana o una funzione che manca non bastano mai.
+  ferma(id);
   const tentativo = crypto.randomUUID(), stato = leggiStato(await rpc('prepara_eliminazione', { p_utente: id, p_tentativo: tentativo }));
-  if (stato === 'attesa') throw new ErroreApi(409, 'eliminazione', 'Un programma sta finendo una risposta. Le chiavi sono già ferme: riprova fra qualche secondo.');
+  registrata(id);
+  if (stato === 'attesa') throw new ErroreApi(409, 'attesa', 'Una risposta sta ancora arrivando. Riprova fra qualche secondo.');
+  if (stato === 'muta') throw new ErroreApi(409, 'muta', 'Non ho eliminato nulla: un server non ha confermato di aver finito una risposta, e potrebbe ancora consegnarla. Riprova più tardi. Se resta così serve una verifica di chi gestisce Gian AI.');
   const r = await comeServer(`/auth/v1/admin/users/${id}`, { method: 'DELETE' }).catch(() => null);
   if (r?.ok) return;
   // Un rifiuto certo libera l'account. Con un errore o un silenzio potrebbe essere stato eliminato o esserlo fra poco: l'impedimento resta, e si può ripetere.

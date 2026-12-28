@@ -9,7 +9,7 @@ export class DbApi {
     this.ora = adesso; this.n = 0;
     this.persone = new Map(); /* id → { proprietario: true | false | null } ; null = senza invito */
     this.permessi = new Map(); this.ricordi = new Map();
-    this.chiavi = []; this.turni = new Map(); this.usoApi = new Map(); this.eliminazioni = new Map(); /* tentativo → persona */ this.uso = new Map(); this.modelli = new Map();
+    this.chiavi = []; this.turni = new Map(); this.usoApi = new Map(); this.eliminazioni = new Map(); /* tentativo → persona */ this.rinunciati = new Set(); this.uso = new Map(); this.modelli = new Map();
     this.imp = { attivo: true, giornoMax: 300, minutoMax: 12, giorno: '', richieste: 0 }; this.piano = 7_200;
   }
   uuid() { return `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`; }
@@ -36,7 +36,7 @@ export class DbApi {
   }
   elenca_chiavi(a) {
     const u = this.usoApi.get(a.p_utente);
-    return { oggi: u?.giorno === this.oggi() ? u.usate : 0, chiavi: this.chiavi.filter((k) => k.utente === a.p_utente).map((k) => ({ k, stato: k.annullata === null ? null : this.stato(k.utente, k.id) })).filter(({ k, stato }) => stato === null || stato === 'attesa' || (stato === 'muta' && k.annullata > this.ora() - 86_400 * S)).map(({ k, stato }) => ({ id: k.id, nome: k.nome, coda: k.coda, ricordi: k.ricordi, web: k.web, stato, oggi: k.giorno === this.oggi() ? k.usate : 0 })) };
+    return { oggi: u?.giorno === this.oggi() ? u.usate : 0, chiavi: this.chiavi.filter((k) => k.utente === a.p_utente).map((k) => ({ k, stato: k.annullata === null ? null : this.stato(k.utente, k.id) })).filter(({ stato }) => stato !== 'confermata').map(({ k, stato }) => ({ id: k.id, nome: k.nome, coda: k.coda, ricordi: k.ricordi, web: k.web, stato, oggi: k.giorno === this.oggi() ? k.usate : 0 })) };
   }
   annulla_chiave(a) {
     if (a.p_id === null) throw new Error('manca la chiave');
@@ -45,13 +45,14 @@ export class DbApi {
   }
   prepara_eliminazione(a) {
     for (const k of this.chiavi) if (k.utente === a.p_utente && k.annullata === null) k.annullata = this.ora();
-    const stato = this.stato(a.p_utente, null); if (stato !== 'attesa') { if (!this.persone.has(a.p_utente) || this.eliminazioni.has(a.p_tentativo)) throw new Error('vincolo'); this.eliminazioni.set(a.p_tentativo, a.p_utente); } return stato;
+    const stato = this.stato(a.p_utente, null); if (stato === 'confermata') { if (!this.persone.has(a.p_utente) || this.eliminazioni.has(a.p_tentativo)) throw new Error('vincolo'); this.eliminazioni.set(a.p_tentativo, a.p_utente); } return stato;
   }
   rinuncia_eliminazione(a) { this.eliminazioni.delete(a.p_tentativo); return null; }
   /** La cancellazione dell'account come la fa Auth: a cascata su tutto. */
   cascata(u) { this.persone.delete(u); this.chiavi = this.chiavi.filter((k) => k.utente !== u); for (const [k, t] of this.turni) if (t.utente === u) this.turni.delete(k); for (const [k, x] of this.eliminazioni) if (x === u) this.eliminazioni.delete(k); this.usoApi.delete(u); for (const k of [...this.uso.keys()]) if (k.startsWith(`${u}|`)) this.uso.delete(k); }
   chiave_esiste(a) { return this.chiavi.some((k) => k.impronta === a.p_impronta && k.annullata === null && this.padrone(k.utente)); }
   apri_chiave(a) {
+    if (this.rinunciati.has(a.p_turno)) return { esito: 'rinunciato' };
     const k = this.chiavi.find((x) => x.impronta === a.p_impronta); if (!k || k.annullata !== null || !this.padrone(k.utente) || this.elimina(k.utente)) return null;
     const oggi = this.oggi(), u = this.usoApi.get(k.utente), fatte = u?.giorno === oggi ? u.usate : 0; if (a.p_massimo <= 0 || fatte >= a.p_massimo) return { limite: true };
     this.usoApi.set(k.utente, { giorno: oggi, usate: fatte + 1 }); k.usate = k.giorno === oggi ? k.usate + 1 : 1; k.giorno = oggi;
@@ -59,9 +60,19 @@ export class DbApi {
     for (const [id, t] of this.turni) if (t.utente === k.utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
     if (this.turni.has(a.p_turno)) throw new Error('turno già aperto');
     this.turni.set(a.p_turno, { utente: k.utente, chiave: k.id, giorno: oggi, secondi: a.p_secondi, chiuso: false, finito: false, visto: this.ora() });
-    return { esito, classifica: [], consenso: this.permessi.get(k.utente) ?? {}, utente: k.utente, web: k.web, ricordi: k.ricordi ? this.ricordi.get(k.utente) ?? [] : null };
+    return { esito, classifica: [], consenso: this.permessi.get(k.utente) ?? {}, utente: k.utente, chiave: k.id, web: k.web, ricordi: k.ricordi ? this.ricordi.get(k.utente) ?? [] : null };
   }
+  /** Con `p_turno`: la prenotazione dell'app, che apre anche il turno. */
   prenota_uso(a) {
+    if (a.p_turno !== undefined) {
+      if (this.rinunciati.has(a.p_turno)) return 'rinunciato'; if (this.elimina(a.p_utente)) return 'eliminazione';
+      const { p_turno, ...b } = a, esito = this.prenota_uso(b); if (esito === 'ok') {
+        for (const [id, t] of this.turni) if (t.utente === a.p_utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
+        if (this.turni.has(p_turno)) throw new Error('turno già aperto');
+        this.turni.set(p_turno, { utente: a.p_utente, chiave: null, giorno: this.oggi(), secondi: a.p_secondi, chiuso: false, finito: false, visto: this.ora() });
+      }
+      return esito;
+    }
     if (a.p_secondi < 1) throw new Error('secondi non validi');
     const p = this.persone.get(a.p_utente), oggi = this.oggi(), i = this.imp; if (!p || p.proprietario === null) return 'non_invitato'; if (!i.attivo) return 'spento';
     const tutte = i.giorno === oggi ? i.richieste : 0; if (tutte >= i.giornoMax - (p.proprietario ? 0 : 100)) return 'limite_globale';
@@ -69,6 +80,7 @@ export class DbApi {
     const r = this.uso.get(chi), min = this.minuto(), nel = r.minuto === min ? r.delMinuto : 0; if (nel >= i.minutoMax) return 'limite_minuto'; if (r.secondi + a.p_secondi > this.piano) return 'limite_giorno';
     r.secondi += a.p_secondi; r.richieste++; r.minuto = min; r.delMinuto = nel + 1; i.giorno = oggi; i.richieste = tutte + 1; return 'ok';
   }
+  inizia_chat(a) { const esito = this.prenota_uso({ p_utente: a.p_utente, p_secondi: a.p_secondi, ...(a.p_turno !== undefined ? { p_turno: a.p_turno } : {}) }); return esito === 'ok' ? { esito, classifica: [], consenso: this.permessi.get(a.p_utente) ?? {} } : { esito }; }
   prenota_modello(a) {
     this.pause(a.p_pause); const g = this.utc(), min = this.minuto(), ora = this.ora();
     for (const c of a.p_candidati) {
@@ -104,20 +116,23 @@ export class DbApi {
     }
     this.pause(a.p_pause); return esce;
   }
-  fine_turno(a) {
-    const t = this.turni.get(a.p_turno); if (!t) return null; const aperto = !t.chiuso; Object.assign(t, { chiuso: true, finito: true, visto: this.ora() });
-    if (aperto) this.restituisci_uso({ p_utente: t.utente, p_delta: -t.secondi, p_pause: {}, p_giorno: t.giorno }); return null;
+  fine_turno({ p_turno, p_delta = null, p_pause = {} }) {
+    const t = this.turni.get(p_turno); if (!t) this.rinunciati.add(p_turno);
+    else if (!t.finito) { const delta = p_delta ?? (t.chiuso ? 0 : -t.secondi); Object.assign(t, { chiuso: true, finito: true, visto: this.ora() }); this.restituisci_uso({ p_utente: t.utente, p_delta: delta, p_pause: {}, p_giorno: t.giorno }); }
+    this.pause(p_pause); return null;
   }
   /** Come PostgREST: funzione sconosciuta o argomenti con nomi diversi = 404; errore della funzione = 400, senza cambiare nulla. */
   chiama(nome, a) {
-    const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x))) return { stato: 404, corpo: null };
-    const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni]);
-    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni] = prima; return { stato: 400, corpo: { message: e.message } }; }
+    const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
+    const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati]);
+    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati] = prima; return { stato: 400, corpo: { message: e.message } }; }
   }
 }
 export const FIRME = {
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
   prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
-  prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno'],
+  prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
+  prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
+  prenota_modello: ['p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
   restituisci_uso: ['p_utente', 'p_delta', 'p_pause', 'p_giorno'], correggi_uso: ['p_utente', 'p_delta', 'p_pause'], registra_esiti: ['p_esiti'],
 };

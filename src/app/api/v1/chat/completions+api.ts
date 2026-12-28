@@ -30,11 +30,10 @@ export const POST = rottaApi(async (req) => {
   const impronta = await presenta(req), r = leggiRichiesta(await leggiJson(req, 1_000_000));
   const tipo = riconosci(r.messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), ordine = vuoleWeb(r.messaggi.at(-1)!.testo);
   const turno = new Turno(), pause: Pause = {};
-  let finito: Promise<void> | null = null;
-  const fine = () => (finito ??= fineTurno(turno));
+  const fine = (delta: number | null = null) => fineTurno(turno, delta);
   let chi: Awaited<ReturnType<typeof entra>>;
   // Con un rifiuto non è nato nessun turno. Con un errore non si sa: si chiude comunque.
-  try { chi = await entra(turno, impronta, SECONDI_MESSAGGIO, tipo.argomento); } catch (e) { if (!(e instanceof ErroreApi) || e.codice === 'contatori') await fine(); throw e; }
+  try { chi = await entra(turno, impronta, SECONDI_MESSAGGIO, tipo.argomento); } catch (e) { if (!(e instanceof ErroreApi) || e.codice === 'contatori') await fine(); else turno.concludi(); throw e; }
   let testo: string;
   try {
     const consenso = chi.consenso.filter((x) => x !== 'gemini'), perimetro = { proprietario: false, consenso, chiuso: true, soloMemoria: false };
@@ -45,9 +44,9 @@ export const POST = rottaApi(async (req) => {
     const v = await rispondi(r.messaggi, quotePer(turno, pause), {
       fetch: turno.fetch,
       // La chiave è del proprietario, ma le eccezioni decise per la sua chat non valgono per testi mandati da un programma.
-      proprietario: false, consenso, env, esterne, esterna: { istruzioni: r.istruzioni, web: chi.web, ordine },
+      proprietario: false, consenso, env, esterne, ultime: (p) => Object.assign(pause, p), esterna: { istruzioni: r.istruzioni, web: chi.web, ordine },
       ricordi: chi.ricordi ?? undefined, riservata: true, soloMemoria: false, soloSeChiesta: true, soloUltima: true,
-      impara: { ...tipo, classifica: unisci(chi.classifica, ESAME), registra: registraEsiti, rileggi: true },
+      impara: { ...tipo, classifica: unisci(chi.classifica, ESAME), registra: (e) => { turno.richieste++; return registraEsiti(e); }, rileggi: true },
       ricerca: ordine && chi.web ? ricercaConChiave(turno, chi.utente) : undefined,
     });
     if (v.chiediWeb) throw new ErroreApi(403, 'permission_denied', 'Per rispondere servirebbe cercare sul web, ma il permesso è spento in Gian AI, Impostazioni.');
@@ -60,9 +59,11 @@ export const POST = rottaApi(async (req) => {
     throw e;
   }
   let si: boolean;
-  try { si = await chiudiApi(turno, pause, true); } catch (e) { await fine(); throw e; }
+  // Se il sì si è perso, o è arrivato dopo un annullamento giunto qui, la risposta non esce: i secondi tornano.
+  try { si = await chiudiApi(turno, pause, true); } catch (e) { await fine(-SECONDI_MESSAGGIO); if (e instanceof Revocata) throw ANNULLATA(); throw e; }
   // Annullata mentre l'AI scriveva: la risposta non esce, e il database sa già che il turno è finito.
   if (!si) throw ANNULLATA();
-  try { return consegna(turno, fine, testo, r); } catch (e) { await fine(); throw e; }
+  // Pronta troppo tardi: non esce e non si addebita.
+  try { return consegna(turno, () => fine(), testo, r); } catch (e) { await fine(-SECONDI_MESSAGGIO); throw e; }
 });
 export const OPTIONS = nienteAltriSiti;

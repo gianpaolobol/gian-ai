@@ -56,6 +56,8 @@ export const server = createServer(async (req, res) => {
   if (p.startsWith('/rest/v1/rpc/')) {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
+    // Il turno dell'app sta nello stesso modello dei programmi: chi elimina l'account lo aspetta.
+    if (a.p_turno && /(prenota_uso|inizia_chat)$/.test(p)) { const r = apiDi(stato, utente.id).chiama('prenota_uso', { p_utente: utente.id, p_secondi: a.p_secondi, p_turno: a.p_turno }); if (r.corpo !== 'ok') return dai(p.endsWith('prenota_uso') ? r.corpo : { esito: r.corpo }, r.stato); }
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
@@ -64,6 +66,9 @@ export const server = createServer(async (req, res) => {
     const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
     if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione'].includes(nome)) {
       if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
+      if (nome === 'fine_turno' && a.p_delta && !api.turni.get(a.p_turno)?.finito) stato.uso += a.p_delta;
+      if (nome === 'fine_turno') Object.assign(stato.pause, a.p_pause);
+      if (nome === 'annulla_chiave' && stato.annulloLento) await new Promise((r) => setTimeout(r, stato.annulloLento));
       if (nome === 'apri_chiave') api.permessi.set(utente.id, stato.consenso);
       const r = api.chiama(nome, a); return dai(r.corpo, r.stato);
     }

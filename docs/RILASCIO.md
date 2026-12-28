@@ -43,3 +43,13 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 1. Prima si esegue la `0011`, poi si pubblica: senza, restano chiuse l'API **e l'eliminazione dell'account**.
 2. Ritorno: prima si ripubblica un commit che non usa la `0011`, poi si esegue `ritorno/0011.sql`. Si perdono chiavi, turni e conto del giorno.
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
+4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
+
+### Un turno rimasto aperto
+Succede solo se un server muore a metà. L'app dice «Annullamento non confermato», oppure non elimina l'account: il silenzio non prova che abbia finito.
+1. Supabase, SQL: `select id, visto_il from turni_api where not finito and visto_il < now() - interval '10 minutes';`
+2. Expo, registri della pubblicazione: cercare quel codice (`[turno] <codice>`) e aprire la richiesta. Si prosegue **solo se risulta terminata** (conclusa, interrotta o in errore). Se non si trova o è in corso, si aspetta.
+3. Supabase, SQL: `select fine_turno('<codice>');`. Poi nell'app si preme di nuovo «Verifica» o «Elimina definitivamente».
+
+### Eliminazione con esito incerto
+Se Supabase Auth non risponde, l'account resta bloccato e l'app chiede di ripetere: di solito basta. Se la persona cambia idea e l'account esiste ancora, si controlla nei registri di Auth che la richiesta di eliminazione sia finita con un errore, poi `delete from eliminazioni_account where utente = '<id>';`. Le chiavi annullate restano annullate.
