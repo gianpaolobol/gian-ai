@@ -479,11 +479,11 @@ Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Preval
 
 ## [Claude] Rettifica: AI del computer di Gian — 2026-12-28
 
-Dai rilievi L1–L4 di ChatGPT sulla PR 39, corretti su richiesta di Gian. Prevale sulla sezione del 27/12.
+Dai rilievi L1–L4 di ChatGPT e L5 di Dot sulla PR 39, corretti su richiesta di Gian. Prevale sulla sezione del 27/12.
 
 - **Chiave.** Sta solo nella memoria della scheda (`src/lib/locale.ts`), legata alla persona: mai in `localStorage` o altrove. Ricaricare, uscire, cambiare account, anche da un'altra scheda, o mezz'ora di silenzio la cancellano e fermano ciò che è in viaggio. `stato.tsx` chiama `accessoCambiato` a ogni evento di accesso.
-- **Servizio.** Prima della chiave vera Strata deve rispondere 401 senza chiave e con una inventata. Riceve domande solo `qwen4-35b-a3b…`, caricato, uno solo, la stessa istanza del collegamento; la risposta deve nominarlo.
-- **Ricordi.** Spenti di partenza e separati dalla memoria della chat. Si leggono online una volta per collegamento. Partono solo i fatti che c'entrano con la domanda, accanto alla domanda e mai fra le istruzioni. Non chiamare questa modalità «offline».
+- **Servizio.** Prima della chiave vera Strata deve rispondere 401 senza chiave e con una inventata. Riceve domande solo `qwen4-35b-a3b…`, il solo modello caricato, la stessa istanza del collegamento; la risposta deve nominarlo.
+- **Ricordi.** Spenti di partenza e separati dalla memoria della chat. Non se ne tiene una copia: si rileggono online prima di ogni invio, anche del secondo tentativo, e vale l'ultimo gesto (`passo`). Spegnerli ferma la domanda in corso; se un ricordo già usato è spento, cambiato o cancellato, le risposte che ne sono nate non tornano a Strata finché non si cancella la chat. Partono solo i fatti che c'entrano con la domanda, accanto alla domanda e mai fra le istruzioni. Non chiamare questa modalità «offline».
 - **Temi.** `esamina` decide: salute, leggi, natura e dubbio non partono, neanche dentro un blocco di codice; una risposta che li tocca non si mostra. I collegamenti scritti da questa AI restano testo. Non è infallibile: una frase sfuggita si aggiunge a `tests/locale.test.ts`.
 - **Account.** `account` di `useStato` vale solo per chi è collegato adesso: mentre si legge quello nuovo è null.
 - **Fuori da qui (GIA-115):** programma intermedio sul PC, blocco delle uscite di rete di Strata, uso da iPhone. Una pagina non può riconoscere un programma che imita Strata sulla stessa porta.

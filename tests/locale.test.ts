@@ -34,7 +34,8 @@ describe('L1: solo un servizio che chiede la chiave, solo Qwen4', () => {
   it('chiave sbagliata: non collega', async () => { await expect(collega(A, `${CHIAVE}x`)).rejects.toThrow('rifiuta la chiave'); expect(vistaLocale()).toBeNull(); await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('chiuso'); expect(domande()).toEqual([]); });
   it('un altro modello, uno stato che manca, un nome alternativo, due insieme: no', () => {
     for (const v of [null, {}, { data: {} }, { data: [] }, { data: [caricato('gpt-9')] }, { data: [{ ...caricato(), status: undefined }] }, { data: [caricato(ID, { status: { value: 'loading' } })] }, { data: [caricato(ID, { alias_of: 'altro' })] }, { data: [caricato(ID, { meta: {} })] }, { data: [caricato('finto-qwen4-35b-a3b')] }, { data: [caricato(), caricato(`${ID}--2`)] }]) expect(() => scegliModello(v), JSON.stringify(v)).toThrow();
-    expect(scegliModello({ data: [caricato('altro'), caricato(), caricato('sinonimo', { alias_of: ID })] }).id).toBe(ID);
+    expect(() => scegliModello({ data: [caricato('altro'), caricato()] })).toThrow('anche un altro modello');
+    expect(scegliModello({ data: [caricato(), caricato('sinonimo', { alias_of: ID }), caricato('altro', { status: { value: 'unloaded' } })] }).id).toBe(ID);
   });
   it('modello cambiato o ricaricato dopo il collegamento: la domanda non parte e si scollega', async () => {
     for (const m of [caricato('qwen4-35b-a3b-ultra'), caricato(ID, { meta: { instanceId: 'i2' } })]) { modelli = { data: [caricato()] }; await collega(A, CHIAVE); modelli = { data: [m] }; await expect(rispondiLocale(A, [u(D)])).rejects.toThrow('è cambiato'); expect(domande()).toEqual([]); expect(vistaLocale()).toBeNull(); }
@@ -48,9 +49,9 @@ describe('L1: solo un servizio che chiede la chiave, solo Qwen4', () => {
 });
 
 describe('L2: i ricordi', () => {
-  it('spenti di partenza; accesi si leggono una volta, e stanno con la domanda, mai fra le istruzioni', async () => {
+  it('spenti di partenza; accesi si rileggono a ogni domanda, e stanno con la domanda, mai fra le istruzioni', async () => {
     await collega(A, CHIAVE); await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(JSON.stringify(domande().at(-1)!.corpo)).not.toContain('Argo');
-    const leggi = vi.fn(async () => R); await accendiRicordi(A, leggi); expect(vistaLocale()!.ricordi).toBe(true); for (let i = 0; i < 3; i++) await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(leggi).toHaveBeenCalledTimes(1);
+    const leggi = vi.fn(async () => R); await accendiRicordi(A, leggi); expect(vistaLocale()!.ricordi).toBe(true); for (let i = 0; i < 3; i++) await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(leggi).toHaveBeenCalledTimes(4);
     const m = domande().at(-1)!.corpo.messages; expect(m[0].content).not.toContain('Argo'); expect(m[0].content).not.toContain('risposte brevi'); expect(m.at(-1).role).toBe('user'); expect(m.at(-1).content).toContain('Argo'); expect(m.at(-1).content).not.toContain('violoncello'); expect(m.at(-1).content.endsWith('Come si chiama il mio cane?')).toBe(true);
     spegniRicordi(A); await rispondiLocale(A, [u('Come si chiama il mio cane?')]); expect(JSON.stringify(domande().at(-1)!.corpo)).not.toContain('Argo');
   });
@@ -58,6 +59,21 @@ describe('L2: i ricordi', () => {
     expect(ricordiUtili(R, 'Ciao').map((r) => r.id)).toEqual([2]); expect(ricordiUtili([{ id: 9, tipo: 'fatto', testo: 'Quando piove prende questo ombrello' }], 'Quando finisce questo film?')).toEqual([]);
     const tanti = [...Array.from({ length: 200 }, (_, i) => ({ id: i + 10, tipo: 'fatto' as const, testo: `Appunto ${i} sul cane del vicino` })), ...Array.from({ length: 20 }, (_, i) => ({ id: i + 300, tipo: 'regola' as const, testo: `Regola ${i}` })), ...R], s = ricordiUtili(tanti, 'Come si chiama il mio cane?'); expect(s.filter((r) => r.tipo === 'regola')).toHaveLength(5); expect(s.map((r) => r.testo).join('\n- ').length).toBeLessThanOrEqual(1_500);
     expect(ricordiUtili([{ id: 1, tipo: 'fatto', testo: 'Il cane prende un antibiotico' }], 'Come si chiama il mio cane?')).toEqual([]);
+  });
+});
+
+describe('L5: i ricordi si possono togliere davvero', () => {
+  const CANE = 'Come si chiama il mio cane?', dette = () => JSON.stringify(domande().map((x) => x.corpo)), attesa = () => { let ok!: (r: typeof R) => void; const p = new Promise<typeof R>((r) => { ok = r; }); return { ok, leggi: () => p }; };
+  it('spenti mentre si leggono: la risposta tardiva non li riaccende', async () => { await collega(A, CHIAVE); const l = attesa(), p = accendiRicordi(A, l.leggi); spegniRicordi(A); l.ok(R); await p; expect(vistaLocale()!.ricordi).toBe(false); await rispondiLocale(A, [u(CANE)]); expect(dette()).not.toContain('Argo'); });
+  it('due letture che finiscono al contrario: vale l’ultima chiesta', async () => { await collega(A, CHIAVE); const x = attesa(), y = attesa(), p = accendiRicordi(A, x.leggi), q = accendiRicordi(A, y.leggi); y.ok([{ ...R[0], testo: 'Ha un cane di nome Birba' }] as typeof R); await q; x.ok(R); await p; await rispondiLocale(A, [u(CANE)]); expect(dette()).toContain('Birba'); expect(dette()).not.toContain('Argo'); });
+  it('accendi, spegni, accendi: la prima lettura non conta', async () => { await collega(A, CHIAVE); const x = attesa(), p = accendiRicordi(A, x.leggi); spegniRicordi(A); const q = accendiRicordi(A, async () => []); await q; x.ok(R); await p; await rispondiLocale(A, [u(CANE)]); expect(dette()).not.toContain('Argo'); });
+  it('un ricordo cancellato o cambiato vale dalla domanda dopo', async () => { let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); await rispondiLocale(A, [u(CANE)]); expect(dette()).toContain('Argo'); inviate = []; ci = R.slice(1); await rispondiLocale(A, [u(CANE)]); expect(dette()).not.toContain('Argo'); });
+  it('se l’archivio non si legge la domanda non parte', async () => { let va = true; await collega(A, CHIAVE); await accendiRicordi(A, async () => { if (!va) throw new Error('Non riesco a leggere la memoria.'); return R; }); va = false; await expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('Non riesco'); expect(domande()).toEqual([]); });
+  it('cancellato durante la prima risposta: il secondo tentativo non lo contiene', async () => { let ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); risposte = ['', 'Non lo so.']; const x = sospesa(); let n = 0; tieni = (d) => (d === '/chat/completions' && ++n === 1 ? x.passo() : undefined); const p = rispondiLocale(A, [u(CANE)]); await x.arrivata; ci = R.slice(1); x.libera(); expect((await p).testo).toBe('Non lo so.'); expect(domande()).toHaveLength(2); expect(JSON.stringify(domande()[0].corpo)).toContain('Argo'); expect(JSON.stringify(domande()[1].corpo)).not.toContain('Argo'); });
+  for (const [dove, n] of [['/models', 4], ['/chat/completions', 5]] as const) it(`spenti durante ${dove}: si interrompe, non riprova e resta collegata`, async () => { await collega(A, CHIAVE); await accendiRicordi(A, async () => R); risposte = ['', 'Argo']; const x = sospesa(); tieni = (d, i) => (d === dove && i === n ? x.passo() : undefined); const p = expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('Hai spento i ricordi'); await x.arrivata; spegniRicordi(A); expect(inviate.at(-1)!.init.signal.aborted).toBe(true); x.libera(); await p; await new Promise((r) => setTimeout(r, 5)); expect(inviate).toHaveLength(n); expect(vistaLocale()).toMatchObject({ utente: A, ricordi: false }); });
+  it('spenti mentre si rileggono per una domanda: non parte', async () => { const x = attesa(); let prima = true; await collega(A, CHIAVE); await accendiRicordi(A, async () => { if (prima) { prima = false; return R; } return x.leggi(); }); const p = expect(rispondiLocale(A, [u(CANE)])).rejects.toThrow('Hai spento i ricordi'); await new Promise((r) => setTimeout(r, 5)); spegniRicordi(A); x.ok(R); await p; expect(domande()).toEqual([]); });
+  it('le risposte nate da un ricordo tolto non tornano a Strata; con una chat nuova si riparte', async () => {
+    for (const togli of [() => spegniRicordi(A), () => { ci = R.slice(1); }]) { var ci = R; await collega(A, CHIAVE); await accendiRicordi(A, async () => ci); await rispondiLocale(A, [u(CANE)]); const chat = [u(CANE), a('Si chiama Argo.'), u('Scrivi una mail a un cliente: la bici è pronta')]; await rispondiLocale(A, chat); inviate = []; togli(); await expect(rispondiLocale(A, chat)).rejects.toThrow('Cancella tutto'); expect(domande()).toEqual([]); await rispondiLocale(A, [u(D)]); await rispondiLocale(A, [u(D), a('Ecco.'), u('Riscrivi in modo più cordiale la mail')]); expect(dette()).not.toContain('Argo'); }
   });
 });
 

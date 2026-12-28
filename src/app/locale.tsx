@@ -52,7 +52,7 @@ function Chat({ utente, ricordi }: { utente: string; ricordi: boolean }) {
 
   return (
     <Pagina titolo="AI di questo computer" indietro="/chat">
-      <Testo tipo="nota">Domande e risposte vanno solo a Strata, su questo computer, e qui non si salvano. Strata può tenere un suo registro. {ricordi ? 'I ricordi sono accesi: li ho letti dal tuo archivio online.' : 'I ricordi sono spenti.'} La pagina e l’accesso arrivano da internet: senza rete non funziona. Non cerca sul web e può sbagliare.</Testo>
+      <Testo tipo="nota">Domande e risposte vanno solo a Strata, su questo computer, e qui non si salvano. Strata può tenere un suo registro. {ricordi ? 'I ricordi sono accesi: li rileggo dal tuo archivio online a ogni domanda.' : 'I ricordi sono spenti.'} La pagina e l’accesso arrivano da internet: senza rete non funziona. Non cerca sul web e può sbagliare.</Testo>
       {turni.map((t, i) => t.ruolo === 'user' ? <Sezione key={i} titolo="Tu"><Testo selectable>{t.testo}</Testo></Sezione> : <View key={i} style={{ gap: 8 }}><Markdown testo={t.testo} /><Testo tipo="nota">{t.da}</Testo></View>)}
       {attesa ? <Testo tipo="nota" role="status">Sto pensando su questo computer…</Testo> : null}
       {errore ? <Avviso>{errore}</Avviso> : null}
