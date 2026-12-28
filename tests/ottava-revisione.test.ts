@@ -34,7 +34,7 @@ const invii = () => ordine.filter((x) => x.startsWith('→'));
 beforeEach(async () => {
   azzeraFreno(); azzeraControlli(); azzeraFerme(); chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); m.k.id = ID; uscite = []; ordine = []; tieni = () => {}; casa = 'RUNNING'; scultura = 'nuovo'; motore = { stato: 'lavoro', secondi: 1 };
   vi.restoreAllMocks(); orologi(() => m); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'info').mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: '', TAVILY_KEY: 't', PROPRIETARIO_EMAIL: 'io@x.it', DESTINATARI_RISERVATI: '', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'hf', HF_SPAZIO_3D: 'io/officina',
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: '', TAVILY_KEY: 't', PROPRIETARIO_EMAIL: 'io@x.it', DESTINATARI_RISERVATI: '', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'hf', HF_SPAZIO_3D: 'io/officina',
     FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'openrouter', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
   vi.unstubAllGlobals(); osservaUscite((t) => uscite.push(t));
   vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => {

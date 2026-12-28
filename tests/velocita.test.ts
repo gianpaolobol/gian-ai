@@ -20,7 +20,7 @@ const N = async (via: string) => (await import(`@/app/api/${via}+api`)) as any;
 beforeEach(() => {
   SCALA = 10; giro++; chiamate = []; rami = new Set(); pr = []; scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } }; stato = 200; dopo = () => {}; perdi = () => false; abilita = []; db = new DbApi(); inVolo = 0; resti = []; perRichiesta = []; contesti = 0;
   vi.restoreAllMocks(); for (const x of ['warn', 'info'] as const) vi.spyOn(console, x).mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab' })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab' })) vi.stubEnv(k, v);
   let presi = 0;
   vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => {
     const metodo = i.method ?? 'GET';

@@ -12,7 +12,7 @@ let schede: Record<string, object> = {};
 beforeEach(() => {
   chiamate = []; email = 'io@x.it'; stati = {}; corse = [];
   schede = { 'gianpaolobol/orto': MIA, 'gianpaolobol/segreta': { ...MIA, id: 51, private: true }, 'gianpaolobol/altra': { ...MIA, id: 52, description: 'Lavoro serio' }, 'estraneo/orto': { ...MIA, id: 53, owner: { login: 'estraneo' } }, 'gianpaolobol/gian-ai': { ...MIA, id: 54 } };
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET', via = url.replace('https://api.github.com', '');
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });

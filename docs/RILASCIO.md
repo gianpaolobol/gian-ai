@@ -31,12 +31,13 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 | Funzione | Come |
 |---|---|
 | Oggetti 3D interi da foto | `MOTORE_3D` diversa da `acceso`: 503 prima di qualunque richiesta a Hugging Face, anche con le chiavi presenti |
+| GitHub: lettura, modifiche, nuove repo, pubblicazione dei siti, aggiornamento delle abilità | `GITHUB_CONNETTORE` diversa da `acceso`: 503 prima di qualunque richiesta a GitHub, anche con le chiavi presenti. Le chiavi e i permessi non si toccano |
 | Rilettura delle chat riservate con un'AI | `RILETTURA_RISERVATA` vuota |
 | Gemini, che addestra sulle chat | spento per tutti tranne il proprietario, che l'ha scelto. Gli altri permessi sono accesi di partenza e si spengono in Impostazioni |
 
 ## Funzioni del proprietario che restano accese
-- **GitHub**: legge, propone e, solo dopo «Approva», apre una pull request su un ramo nuovo. Mai sul ramo principale. I permessi reali delle chiavi si controllano su GitHub prima di pubblicare: il codice non li può vedere tutti.
-- **Creare e pubblicare repo**: solo dopo il tasto, solo repo pubbliche per la pubblicazione.
+- **GitHub**: nel primo rilascio della PR 44 è spento (K1, sotto). Quando sarà acceso: legge, propone e, solo dopo «Approva», apre una pull request su un ramo nuovo. Mai sul ramo principale. I permessi reali delle chiavi si controllano su GitHub prima di pubblicare: il codice non li può vedere tutti.
+- **Creare e pubblicare repo** (spento anch'esso): solo dopo il tasto, solo repo pubbliche per la pubblicazione.
 - **Compilare i siti**: lo strumento non preme mai Salva e blocca l'invio dei moduli. Un sito che salva da solo mentre si scrive può registrare la modifica: è scritto nell'app e non si può impedire.
 
 ## API per altri programmi (PR 40 e 44) [Claude] — 2026-12-28
@@ -45,7 +46,7 @@ La versione online di oggi continua a funzionare anche con il database già aggi
 3. Da provare online con dati inventati: `OPTIONS` rifiutata, `x-real-ip`, risposta intera e a pezzi, chiave annullata durante una risposta (deve passare da «in corso» ad «annullata»), programma chiuso a metà risposta.
 4. Da provare online anche: `runTask` tiene viva la richiesta se si chiude l'app a metà risposta (in Supabase il turno deve risultare finito).
 
-5. Da provare online anche, con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Cronometrare: dovrebbero essere più rapide di prima. Premere Approva due volte, chiudere la rete a metà e riprovare: deve nascere una pull request sola, dal ramo `gian-ai/` seguito da 24 lettere e numeri.
+5. **Non nel primo rilascio**: vale quando GitHub sarà acceso. Da provare con una repo di prova: leggere una repo, proporre e approvare una modifica, aggiornare un'abilità. Cronometrare: dovrebbero essere più rapide di prima. Premere Approva due volte, chiudere la rete a metà e riprovare: deve nascere una pull request sola, dal ramo `gian-ai/` seguito da 24 lettere e numeri.
 6. Una pagina aperta prima della pubblicazione usa ancora il codice vecchio: per GitHub, modifiche e abilità va ricaricata.
 
 ### Un turno rimasto aperto
@@ -60,3 +61,20 @@ Se Supabase Auth non risponde, l'account resta bloccato e l'app chiede di ripete
 
 ### Le rinunce
 `turni_rinunciati` cresce solo quando si perde la risposta di un'apertura: poche righe, senza dati della persona. Non serve pulirla. Se un giorno servisse, si tolgono solo le righe nate prima di una pubblicazione ormai sostituita e spenta su Expo: nessun server di allora può più spedire un'apertura. `delete from turni_rinunciati where dal < '<data di quella nuova>';`
+
+## Primo rilascio limitato della PR 44 [Claude] — 2026-12-29
+Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): GitHub e motore 3D spenti. Nulla di ciò che segue è stato eseguito: ogni passo chiede il sì di Gian.
+
+### Prima
+1. `GITHUB_CONNETTORE` e `MOTORE_3D` non devono esistere su Expo. Le chiavi di GitHub possono restare dove sono.
+2. Qualifica della `0011` in un database separato, mai quello vero: `0010`, `0011`, `verifica-0011.sql`, ritorno, di nuovo `0011`. In locale lo fa `npm run test:sql` su PostgreSQL 16, con sessioni insieme; su un progetto Supabase di prova (gratuito) resta da fare, perché ruoli e API lì sono quelli veri.
+3. Prova minima nell'ambiente di prova, con due ospiti inventati: ognuno vede solo le sue chat e i suoi ricordi; una chiave annullata durante una risposta; un account eliminato durante una risposta, con più copie del server; app chiusa a metà (`runTask`); nessun fornitore a pagamento quando i gratuiti sono esauriti; Safari e Chrome.
+
+### Database vero, con l'app online ancora vecchia
+1. `rilascio/copia-0011.sql`. 2. `0010`, poi `0011`, in una sola transazione. 3. `rilascio/verifica-0011.sql`: sei righe, tutte `true`. 4. Solo dopo si pubblica.
+
+### Ritorno
+Prima si ripubblica `35b10e4`, poi `ritorno/0011.sql` e `ritorno/0010.sql`. Si perdono chiavi dei programmi, conti dell'API, turni e legami delle proposte. Chat e ricordi restano. `riserva_0011` si toglie entro 7 giorni.
+
+### Per accendere GitHub (dopo)
+Le repo oggi si chiedono per nome: fra controllo e operazione il nome può passare a un'altra. Serve legare letture e scritture all'identificativo della repo, con prove e revisione. Nello schema GraphQL pubblicato da GitHub ci sono `createRef(repositoryId)`, `createCommitOnBranch(branch.id)` e `createPullRequest(repositoryId)`. L'avvio di un workflow non c'è: la pubblicazione dei siti resta per nome e va decisa a parte. Prima di accendere serve anche una prova vera su una repo vuota.

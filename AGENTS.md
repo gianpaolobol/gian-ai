@@ -585,3 +585,13 @@ Dalla decima revisione di ChatGPT sulla PR 40 (`eb77aa39`, API40J-1…4), presa 
 - **Proposte riaperte.** Si approvano solo se il server le aveva già legate; le altre si leggono e basta.
 - **Corpi.** Ogni risposta esterna si legge fino in fondo, anche quando è un errore, con `intera` e lo stesso segnale della richiesta: allo scadere o oltre 12 MB si annulla davvero. Ci passano `comeServer`, `autentica`, `leggiRicordi`, `github` e `turno.fetch`. Mai `fetch` senza leggere o annullare il corpo.
 - **Prove a caso.** In `esterna-limiti.test.ts` ogni domanda ha il suo conto, riconosciuto dal turno: una fine che parte tardi resta di chi l'ha aperta.
+
+## [Claude] Rettifica: GitHub spento nel primo rilascio — 2026-12-29
+
+Dall'undicesima revisione di ChatGPT sulla PR 40 (`fe44a7a2`, K1), presa in carico su richiesta di Gian. Prevale su ogni sezione che descrive GitHub, cantiere e aggiornamento delle abilità come accesi.
+
+- **Motivo.** La scheda controlla l'ID, ma le operazioni dopo nominano la repo: se il nome passa a un'altra repo in mezzo, si legge o si scrive lì. Un controllo in più accorcia la finestra e non la chiude.
+- **Interruttore.** `GITHUB_CONNETTORE=acceso` (`src/server/connettore.ts`). Senza, 503 dopo l'accesso e prima del turno, del database e di GitHub. `esigiGithub` sta nelle rotte e anche in `github()` e `prendi()`, gli unici due punti che escono verso GitHub. Chi ne aggiunge un terzo fa fallire una prova.
+- Non si accende finché letture e scritture non usano l'identificativo della repo, con revisione. Un controllo in più prima di una scrittura non basta.
+- Le abilità già lette restano nel database e si usano; non si aggiornano.
+- **Dopo il rilascio, registrati e non corretti:** K2, un permesso tolto vale dalla domanda successiva e non per quella già aperta; K3, `prova` di `apri_chiave` non lega il contenuto dei ricordi né il loro permesso, quindi niente ricordi riservati ai programmi; K4, una tappa valida scrive anche se il messaggio è stato cancellato da un'altra scheda (non raggiungibile con GitHub spento).

@@ -43,7 +43,7 @@ beforeEach(() => {
   git = { 'registro-delle-idee/contents/abilita': () => Response.json([{ type: 'file', name: 'orto.json', sha: 'a'.repeat(40) }, { type: 'file', name: 'LEGGIMI.md', sha: 'b' }]), 'contents/abilita/orto.json': () => new Response(JSON.stringify(M)), 'orto/commits/main': () => new Response('c'.repeat(40)), 'contents/dati/piante.json': () => new Response(JSON.stringify(PIANTE)) };
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const oggi = new Date().toISOString().slice(0, 10);
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_ABILITA: 'chiave-ab', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_ABILITA: 'chiave-ab', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'k', FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++; const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: chi, email_confirmed_at: '2026-01-01' });

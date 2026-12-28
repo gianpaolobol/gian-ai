@@ -1,11 +1,12 @@
 import { ErroreAbilita, abilitaAttiva, elencoManifesti, fileDi, prendiManifesto, prendiVoci, sospetto, ultimoCommit, type Manifesto } from '@/server/abilita';
+import { githubAcceso } from '@/server/connettore';
 import { ErroreApi, autentica, conTurno, elencaAbilita, leggiJson, prossimaAbilita, rotta, salvaAbilita, segretoServer, trattieniAbilita } from '@/server/contesto';
 import { apriTappa, chiudiTappa } from '@/server/tappa';
 
 /** Cosa ha imparato dalle altre app e da quando. Solo per il proprietario. */
 export const GET = rotta(async (req) => {
   const utente = await autentica(req); if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
-  return conTurno(utente.id, async () => Response.json({ collegata: abilitaAttiva(), abilita: await elencaAbilita() }));
+  return conTurno(utente.id, async () => Response.json({ collegata: abilitaAttiva(), spento: !githubAcceso(), abilita: await elencaAbilita() }));
 });
 
 /** L'app è cambiata: ciò che serve per leggerne i file nella richiesta dopo. */

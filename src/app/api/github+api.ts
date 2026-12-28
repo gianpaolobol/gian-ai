@@ -1,9 +1,11 @@
+import { esigiGithub } from '@/server/connettore';
 import { ErroreApi, autentica, conTurno, leggiJson, rotta } from '@/server/contesto';
 import { elencaRepo, leggiFile, leggiStoria, riassumiRepo } from '@/server/github';
 import { redigi } from '@/server/invio';
 
 async function soloProprietario(req: Request) {
   const u = await autentica(req); if (!u.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  esigiGithub();
   return u.id;
 }
 

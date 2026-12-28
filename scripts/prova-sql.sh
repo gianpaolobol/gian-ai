@@ -414,5 +414,19 @@ tre | "${P[@]}" -1 >/dev/null
 uguale "la verifica dopo il rilascio è tutta vera" "$("${P[@]}" -f server/supabase/rilascio/verifica.sql | grep -c '|t$') $("${P[@]}" -f server/supabase/rilascio/verifica.sql | grep -vc '|t$')" "7 0"
 uguale "chi non ha ancora scelto non ha dato nulla nemmeno dopo il rilascio" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')")" "{}"
 "${P[@]}" -c "drop schema riserva cascade" 2>/dev/null
+# Il rilascio della PR 44: copia, 0010 e 0011 in una sola transazione, verifica, ritorno.
+"${P[@]}" -f server/supabase/rilascio/copia-0011.sql
+uguale "nemmeno la seconda copia si legge dall'app" "$(utente $A 'select count(*) from riserva_0011.messaggi' | grep -c 'permission denied')" 1
+due() { cat server/supabase/migrations/001[01]_*.sql; }
+{ due; echo "select 1/0;"; } | "${P[@]}" -1 >/dev/null 2>&1 && exit 1
+uguale "se la 0011 fallisce non resta nulla, nemmeno della 0010" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','approvazioni','turni_api')") $("${P[@]}" -c "select count(*) from pg_proc where proname='cambia_consenso' and pronargs=5")" "0 0"
+due | "${P[@]}" -1 >/dev/null
+V() { "${P[@]}" -f server/supabase/rilascio/verifica-0011.sql; }
+uguale "la verifica della 0011 è tutta vera" "$(V | grep -c '|t$') $(V | grep -vc '|t$')" "6 0"
+"${P[@]}" -c "grant execute on function public.fine_turno to authenticated" -c "grant insert on public.turni_api to authenticated"
+uguale "e si accorge di un permesso di troppo" "$(V | grep -c '|f$')" 2
+"${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -f server/supabase/ritorno/0010.sql
+uguale "dopo il ritorno chat e ricordi sono quelli della copia" "$("${P[@]}" -c "select (select count(*) from messaggi)=(select count(*) from riserva_0011.messaggi) and (select count(*) from ricordi)=(select count(*) from riserva_0011.ricordi)")" t
+"${P[@]}" -c "drop schema riserva_0011 cascade" 2>/dev/null
 uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='consensi'")" "1 t"
 echo "$n controlli superati"

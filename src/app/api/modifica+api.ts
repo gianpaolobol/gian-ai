@@ -1,3 +1,4 @@
+import { esigiGithub } from '@/server/connettore';
 import { ErroreApi, autentica, conTurno, leggiJson, rotta, segretoServer } from '@/server/contesto';
 import { apriPullRequest, controlla, valida, type Controllata } from '@/server/scrittura';
 import { apriTappa, chiudiTappa, improntaDi } from '@/server/tappa';
@@ -13,6 +14,7 @@ const VALE = 600_000;
  */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req); if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  esigiGithub();
   const c = await leggiJson(req, 300_000);
   if (typeof c?.repo !== 'string') throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
   const { approvazione, letta } = c; if (!Number.isSafeInteger(approvazione) || approvazione < 1 || (letta !== undefined && !Number.isSafeInteger(letta))) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');

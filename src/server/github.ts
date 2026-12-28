@@ -1,4 +1,5 @@
 import { senzaSegreti } from '@/lib/segreti';
+import { esigiGithub, githubAcceso } from './connettore';
 import { ErroreApi } from './contesto';
 import { insieme, intera } from './insieme';
 
@@ -46,7 +47,7 @@ type Scheda = { id: number; default_branch: string; private?: boolean; descripti
  */
 const ammessa = (x: Scheda) => typeof x.owner?.login === 'string' && x.owner.login.toLowerCase() === PROPRIETARIO && Number.isInteger(x.id)
   && (tutte() || ammessi().has(String(x.id)) || Boolean(x.description?.endsWith(MARCHIO)));
-export const githubAttivo = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_REPO) && (tutte(env) || ammessi(env).size > 0);
+export const githubAttivo = (env: Record<string, string | undefined> = process.env) => githubAcceso(env) && Boolean(env.GITHUB_TOKEN_REPO) && (tutte(env) || ammessi(env).size > 0);
 
 /** Da aspettare prima di chiedere qualunque altra cosa di quella repo, anche solo i nomi dei file o dei commit. Vale anche con «tutte». */
 export async function schedaAmmessa(repo: string): Promise<{ id: number; di: string; base: string; principale: string; privata: boolean }> {
@@ -56,6 +57,7 @@ export async function schedaAmmessa(repo: string): Promise<{ id: number; di: str
 }
 
 export async function github(percorso: string, o: { grezzo?: boolean; method?: 'GET' | 'POST' | 'PUT'; corpo?: object } = {}): Promise<Response> {
+  esigiGithub();
   const chiave = process.env.GITHUB_TOKEN_REPO;
   if (!chiave) throw new ErroreApi(503, 'github', 'GitHub non è ancora collegato.');
   let r: Response;

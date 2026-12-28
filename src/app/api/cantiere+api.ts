@@ -1,9 +1,11 @@
 import { creaRepo, pubblica, statoPubblicazione } from '@/server/cantiere';
+import { esigiGithub } from '@/server/connettore';
 import { ErroreApi, autentica, conTurno, leggiJson, rotta } from '@/server/contesto';
 
 /** Crea una repo o pubblica un sito. Nessuna AI chiama questa rotta: solo i tasti di approvazione. */
 export const POST = rotta(async (req) => {
   const utente = await autentica(req); if (!utente.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
+  esigiGithub();
   const c = await leggiJson(req, 5_000);
   if (c?.azione === 'crea' && typeof c.nome === 'string') {
     // Senza una scelta esplicita la repo nasce privata.

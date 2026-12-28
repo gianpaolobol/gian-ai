@@ -1,5 +1,6 @@
 import { leggiCostante } from '@/lib/costante';
 import { senzaSegreti } from '@/lib/segreti';
+import { esigiGithub, githubAcceso } from './connettore';
 import { insieme, intera } from './insieme';
 
 /**
@@ -89,8 +90,9 @@ export function testoAbilita(a: AbilitaScelta[]): string {
 const API = 'https://api.github.com';
 /** Il registro è privato: chi non ha la chiave non vede nulla. */
 export const REGISTRO = 'gianpaolobol/registro-delle-idee';
-export const abilitaAttiva = (env: Record<string, string | undefined> = process.env) => Boolean(env.GITHUB_TOKEN_ABILITA);
+export const abilitaAttiva = (env: Record<string, string | undefined> = process.env) => githubAcceso(env) && Boolean(env.GITHUB_TOKEN_ABILITA);
 export async function prendi(percorso: string, tipo: 'json' | 'raw' | 'sha'): Promise<Response> {
+  esigiGithub();
   let r: Response;
   try {
     r = await intera(await fetch(`${API}/repos/${percorso}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN_ABILITA}`, accept: tipo === 'json' ? 'application/vnd.github+json' : `application/vnd.github.${tipo}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'gian-ai' }, redirect: 'manual', signal: AbortSignal.timeout(10_000) }));

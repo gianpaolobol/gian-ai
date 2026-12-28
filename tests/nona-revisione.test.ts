@@ -28,7 +28,7 @@ beforeEach(async () => {
   azzeraFreno(); azzeraControlli(); azzeraFerme(); sessione.chi = A; sessione.sospesa = null; chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); m.k.id = K; ordine = []; inVolo = 0; resti = []; su = dopo = () => null; tieni = () => {}; rami = new Set(); pr = []; perdi = () => false; daApp = []; turniDaApp = [];
   scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } };
   vi.restoreAllMocks(); orologi(() => m); for (const x of ['warn', 'info'] as const) vi.spyOn(console, x).mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: '', TAVILY_KEY: 't', PROPRIETARIO_EMAIL: 'io@x.it', DESTINATARI_RISERVATI: '', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'hf', HF_SPAZIO_3D: 'io/officina',
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), OPENROUTER_APIKEY: '', TAVILY_KEY: 't', PROPRIETARIO_EMAIL: 'io@x.it', DESTINATARI_RISERVATI: '', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 'gh', GITHUB_REPO_AMMESSI: 'tutte', GITHUB_TOKEN_ABILITA: 'ab', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'hf', HF_SPAZIO_3D: 'io/officina',
     FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'openrouter', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => {
     const metodo = i.method ?? 'GET';
@@ -252,4 +252,34 @@ describe('J4: il corpo di ogni risposta del database, anche di errore, arriva pr
     const t = performance.now(); await expect(intera(new Response(new ReadableStream({ cancel: () => new Promise(() => {}) })), AbortSignal.abort(new Error('basta')))).rejects.toThrow('basta'); expect(performance.now() - t).toBeLessThan(3_000);
   });
   it('anche di un errore di un’AI o del conto di OpenRouter si legge tutto', async () => { corpoLento = () => aspetta(20) as Promise<void>; vi.stubEnv('OPENROUTER_APIKEY', 'o'); const scelta = () => manda('chat', { messaggi: [{ ruolo: 'user', testo: D }], memoria: false, web: false, riservata: false, modello: MODELLI.find((x) => x.fornitore === 'openrouter')!.id }); for (const via of [programma, scelta]) { azzeraControlli(); azzeraFreno(); m = new Mondo(m.impronta); ordine = []; resti = []; su = () => new Response('{"e":1}', { status: 500 }); await (await via()).text(); expect(invii().some((x) => x.endsWith('/key'))).toBe(true); expect(new Set(resti)).toEqual(new Set([0])); } });
+});
+
+/** Undicesima revisione: fra il controllo dell'identità e l'operazione, un nome può passare a un'altra repo. Il collegamento resta spento finché non si lega all'ID. */
+describe('K1: GitHub è spento se non lo si accende apposta', () => {
+  const LAVORI: Record<string, [string, () => object, string?]> = {
+    'elenco delle repo': ['github', () => ({}), 'GET'], riassunto: ['github', () => ({ repo: '*', domanda: 'x' })], file: ['github', () => ({ repo: R, domanda: 'come funziona?' })], storia: ['github', () => ({ repo: R, domanda: 'x', parte: 'storia' })],
+    'controllo di una modifica': ['modifica', () => ({ repo: R, modifiche: MODIFICA(2) })], 'nuova repo': ['cantiere', () => ({ azione: 'crea', nome: 'nuova' })], pubblicazione: ['cantiere', () => ({ azione: 'pubblica', repo: R })], 'stato di una pubblicazione': ['cantiere', () => ({ azione: 'stato', segno: '0123abcd' })],
+  };
+  const SPENTI = [undefined, '', 'spento', 'true', '1', 'Acceso', 'acceso?', 'non acceso'];
+  const spegni = (v?: string) => vi.stubEnv('GITHUB_CONNETTORE', v as string), soloAccesso = () => ordine.filter((x) => x !== 'ricordi');
+  for (const v of SPENTI) for (const [nome, [via, corpo, metodo]] of Object.entries(LAVORI)) it(`${nome}, con le chiavi presenti e l’interruttore ${JSON.stringify(v)}: né GitHub né database`, async () => {
+    spegni(v); const r = await manda(via, corpo(), metodo), t = await r.json(); expect(r.status).toBe(503); expect(t.codice).toBe('github_spento'); expect(soloAccesso()).toEqual([]); expect(m.db.stato(A, null)).toBe('confermata');
+  });
+  it('un controllo riuscito quando era acceso non scrive più dopo lo spegnimento', async () => {
+    const c = { repo: R, titolo: 'Prova', modifiche: MODIFICA(2) }, t = (await (await manda('modifica', c)).json()).continua; expect(t).toBeTruthy(); spegni(); ordine = []; const r = await manda('modifica', { ...c, continua: t }); expect(r.status).toBe(503); expect(ordine).toEqual([]); expect(pr).toEqual([]); expect(rami.size).toBe(0);
+  });
+  it('spento a metà di una scrittura: nessun invio nuovo', async () => {
+    const c = { repo: R, titolo: 'Prova', modifiche: MODIFICA(2) }, t = (await (await manda('modifica', c)).json()).continua; ordine = []; resti = []; dopo = (d) => { if (d.endsWith(R)) spegni(); }; const r = await manda('modifica', { ...c, continua: t }); await r.text(); expect(r.ok).toBe(false); expect(invii()).toEqual([`→GET /repos/${R}`]); expect(resti).toEqual([0]);
+  });
+  it('abilità: non si aggiornano, nemmeno con una tappa già pronta; quelle lette prima restano', async () => {
+    spegni(); expect(await (await manda('abilita', {})).json()).toEqual({ restano: 0 }); expect(await (await manda('abilita', { forza: 'orto' })).json()).toEqual({ restano: 0 }); expect(await (await manda('abilita', { continua: 'x' })).json()).toEqual({ restano: 0 }); expect(ordine).toEqual([]);
+    const { prendi } = await import('@/server/abilita'); await expect(prendi('gianpaolobol/registro-delle-idee/contents/abilita', 'json')).rejects.toThrow('spento'); expect(ordine).toEqual([]);
+  });
+  it('l’app non mostra GitHub, e la chat risponde come sempre', async () => {
+    const legge = async () => (await (await manda('account', {}, 'GET')).json()).github; expect(await legge()).toBe(true); spegni(); expect(await legge()).toBe(false); ordine = []; const r = await chat(); expect(r.status).toBe(200); await r.text(); expect(invii().some((x) => x.includes('/repos/') || x.includes('/user/repos'))).toBe(false); expect(speso()).toBeGreaterThanOrEqual(0);
+  });
+  it('sul server GitHub si raggiunge da due punti soli, entrambi dietro l’interruttore', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs'), file = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|tsx)$/.test(f) && readFileSync(`src/${f}`, 'utf8').includes('api.github.com')).sort(); expect(file).toEqual(['server/abilita.ts', 'server/github.ts']);
+    for (const f of file) { const t = readFileSync(`src/${f}`, 'utf8'), righe = t.split('\n').filter((x) => x.includes('fetch(`${API}')); expect(righe, f).toHaveLength(1); expect(t.slice(t.lastIndexOf('export async function', t.indexOf(righe[0])), t.indexOf(righe[0])), f).toContain('esigiGithub();'); }
+  });
 });
