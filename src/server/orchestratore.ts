@@ -1,3 +1,4 @@
+import type { Avanza } from '@/lib/flusso';
 import { cautela, giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
 import { TurnoScaduto } from './turno';
@@ -31,6 +32,8 @@ export type Quote = {
   pausa(pause: Pause): Promise<void>;
 };
 export type Opzioni = {
+  avanza?: Avanza;
+  stop?: AbortSignal;
   proprietario: boolean;
   /** Ciò che la persona ha permesso con il tasto. Mai dedotto dal ruolo. */
   consenso: Consenso;
@@ -215,7 +218,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   /** Questa AI riceve la foto? Conta se sa vederla e se è fra quelle del permesso. */
   const vedeFoto = (m: Modello) => vedenti && Boolean(m.vede) && (!o.lettori || o.lettori.includes(m.fornitore));
   const env = o.env ?? process.env;
-  const chiama = o.fetch ?? fetch;
+  const stop = o.stop, invia = o.fetch ?? fetch;
+  const chiama: typeof fetch = stop ? (url, init) => {
+    stop.throwIfAborted();
+    return invia(url, { ...init, signal: init?.signal ? AbortSignal.any([stop, init.signal]) : stop });
+  } : invia;
   const fine = Date.now() + (o.totaleMs ?? 50_000);
   // 10 meno accesso, prenotazione dell'uso e correzione finale
   let esterne = o.esterne ?? 7;
@@ -284,6 +291,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!liberi.length || !imp) return null;
     riletta = true;
     esterne--;
+    stop?.throwIfAborted();
     const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch((e) => { if (e instanceof Revocata) throw e; return null; });
     pause = {};
     const g = liberi.find((x) => x.id === id);
@@ -346,7 +354,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   });
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
   const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
+  let tentativi = 0;
   const cerca = async (chieste: string): Promise<Risposta | null> => {
+    stop?.throwIfAborted();
+    o.avanza?.('ricerca');
     cercato = true;
     const stretta = ristretta && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user' && !vitaPrivata(x.testo)).map((x) => recapitiDiLavoro(paroleDa(x.testo)));
     // Contano solo le sue ultime domande e, dove già deciso, i suoi ricordi personali: mai la memoria comune.
@@ -410,6 +421,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const usabili = motori.filter((m) => esterne >= (m.fornitore === 'groq' ? 2 : 4));
       if (!usabili.length || !web) return primaPassata.length ? conLePrime() : mirata ? nulla(avviso) : null;
       esterne--;
+      stop?.throwIfAborted();
       const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
       pause = {}; prima = false;
       if (esito?.risposta) return verifica(esito.risposta.testo) ? prudente() : { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
@@ -483,6 +495,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota o senza fonti`); continue; }
       if (verifica(testo)) { incoerente = true; continue; }
       const salvata = { testo, modello: ia!.etichetta, fornitore: 'Groq', id: ia!.id };
+      stop?.throwIfAborted();
       if (impronta && esterne > 0) { esterne--; await web.salva(impronta, salvata).catch(() => {}); }
       return { ...salvata, memoria: conRicordi ? scelti.length : 0, web: true, ricordi: [] };
     }
@@ -507,6 +520,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const tempo = Math.min(o.attesaMs ?? (lungo ? 35_000 : 22_000), fine - Date.now());
     if (tempo < 1_000 && !o.attesaMs) break;
     esterne--;
+    stop?.throwIfAborted();
     const id = await quote.prenota(restanti, pause);
     pause = {};
     const m = restanti.find((x) => x.id === id);
@@ -532,6 +546,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     let r: Response;
     let corpo: any;
     /** Ciò che questa AI riceve della conversazione: chi rilegge non può vedere di più. */
+    o.avanza?.(tentativi++ ? 'nuovo' : 'modello');
     const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero;
     esterne--;
     try {
@@ -557,6 +572,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       });
       corpo = await r.json().catch(() => null);
     } catch (e) {
+      stop?.throwIfAborted();
       segnala('nessuna risposta');
       if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
       continue;
@@ -621,6 +637,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
     if (daLeggere && imp && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
       && daRileggere(ultima, { contesto: conContesto, sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
+      o.avanza?.('verifica');
       const manca = await rileggi(m, inviati, daLeggere, visto.sospetto);
       if (manca) {
         segnala('risposta insufficiente: si rifà');

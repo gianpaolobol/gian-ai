@@ -1,3 +1,4 @@
+import { FORMATO, leggiFasi, type Avanza } from './flusso';
 import { identita, verifica } from './identita';
 import { VERSIONE, type Permesso } from './consenso';
 import { fetch as fetchExpo } from 'expo/fetch';
@@ -18,7 +19,7 @@ export class ErroreRete extends Error {
 
 /** Una richiesta che vale solo per quella persona e finché la vuole. `fermata` la blocca prima che parta; una già partita non si richiama. */
 export type SoloDi = { utente: string; fermata: AbortSignal; /** Chiamata un attimo prima dell'invio. */ partita: () => void };
-export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
+export async function chiama(percorso: string, init: { avanza?: Avanza; method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
   const chi = identita();
   const { data } = await supabase().auth.getSession();
   if (init.solo) {
@@ -41,10 +42,12 @@ export async function chiama(percorso: string, init: { method?: string; body?: s
       body: init.body as BodyInit | undefined,
       signal: limite.signal,
       headers: {
+        ...(init.avanza ? { accept: FORMATO } : {}),
         authorization: `Bearer ${data.session?.access_token ?? ''}`,
         ...(init.body ? { 'content-type': init.tipo ?? 'application/json' } : {}),
       },
     })) as Response;
+    if (init.avanza) r = await leggiFasi(r, init.avanza);
   } catch (e) {
     if (init.signal?.aborted) throw e;
     throw new ErroreRete(limite.signal.aborted ? 'La risposta non arriva. Controlla la rete e riprova.' : 'Connessione assente. Controlla la rete e riprova.');
@@ -69,9 +72,9 @@ export type Risposta = { /** Le app da cui vengono i dati usati. */ abilita?: st
 export const etichetta = (r: Risposta, repo?: string | null) =>
   [r.modello, r.fornitore, r.web && 'Web', r.memoria ? SEGNO_MEMORIA : r.memoriaPersa && 'senza memoria', r.abilita?.length && `${SEGNO_ABILITA}${r.abilita.join(', ')}`, repo && `${SEGNO_GITHUB}${nomeRepo(repo)}`].filter(Boolean).join(' · ').slice(0, 80);
 
-export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; /** Copia ridotta dell'immagine allegata, da far vedere all'AI. */ immagine?: string; /** Permesso firmato per una foto. */ guarda?: string; /** Impronta della foto per cui si chiede il permesso. */ permetti?: string; signal?: AbortSignal }): Promise<Risposta> {
+export async function chiedi(messaggi: Messaggio[], o: { avanza?: Avanza; modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; /** Copia ridotta dell'immagine allegata, da far vedere all'AI. */ immagine?: string; /** Permesso firmato per una foto. */ guarda?: string; /** Impronta della foto per cui si chiede il permesso. */ permetti?: string; signal?: AbortSignal }): Promise<Risposta> {
+  const { signal, avanza, ...resto } = o;
   const chi = identita();
-  const { signal, ...resto } = o;
   // Si taglia sempre dopo una risposta: la sua prova dice al server cosa c'era prima.
   let da = Math.max(0, messaggi.length - 40); while (da > 0 && da < messaggi.length - 1 && messaggi[da - 1].ruolo !== 'assistant') da++;
   const seme = da > 0 ? messaggi[da - 1].prova ?? '' : undefined;
@@ -79,7 +82,7 @@ export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocal
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
   const daGithub = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
   const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA) || m.modello?.includes(SEGNO_ABILITA));
-  const r = await leggiSubito<Risposta>(await chiama('chat', { body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: true, github: daGithub }), signal }));
+  const r = await leggiSubito<Risposta>(await chiama('chat', { avanza: Platform.OS === 'web' ? avanza : undefined, body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: true, github: daGithub }), signal }));
   // In disparte: se non riesce non cambia nulla per chi sta leggendo.
   verifica(chi);
   if (r.giudizio && !signal?.aborted) chiama('giudica', { body: JSON.stringify({ giudizio: r.giudizio, domanda: recenti.at(-1)?.testo, risposta: r.testo }) }).catch(() => {});
