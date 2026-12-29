@@ -104,6 +104,8 @@ const CARTELLE = /\b(cartell[ae]|sottocartell[ae]|director(y|ies)|struttur[ae])\
  * stessa risposta, quindi un nome passato ad altri in mezzo non cambia nulla. Se GitHub non risponde bene resta l'elenco di sempre.
  */
 async function cartelleRepo(): Promise<(Repo & { cartelle: string[] | null })[] | null> {
+  // Con un elenco ristretto la domanda porterebbe qui anche le cartelle di repo non ammesse, prima di scartarle: si resta all'elenco.
+  if (!tutte()) return null;
   const r = await github('/graphql', { method: 'POST', corpo: { query: 'query Cartelle{viewer{repositories(first:100,affiliations:OWNER,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{databaseId nameWithOwner isPrivate description pushedAt owner{login} object(expression:"HEAD:"){... on Tree{entries{name type}}}}}}}' } });
   const v = r.ok ? ((await r.json().catch(() => null)) as any) : null, nodi = v?.errors ? null : v?.data?.viewer?.repositories?.nodes;
   if (!Array.isArray(nodi)) return null;

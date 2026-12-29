@@ -107,9 +107,24 @@ const DI_CASA = /\b(mi[oaei]|miei|nostr[oaie]|di me|su di me|gian ai|quest[ao] (
 /** Le parole per creare qualcosa: nominare un ristorante mentre si scrive il suo menù non è una ricerca. */
 const parlaDiQualcuno = (t: string) => !DI_CASA.test(t) && !DA_CREARE.test(t) && SOGGETTO.some((r) => r.test(t));
 
-/** Dove abita o come raggiungere in privato una persona nominata: non si cerca, qualunque AI risponda. */
-const PRIVATO = /\b(dove (abita|vive|dorme)|(indirizzo|via|citofono) di casa|a che indirizzo (abita|vive)|(cellulare|numero (personale|privato|di cellulare)|targa|codice fiscale) (di|del|della)|(orari|spostamenti|abitudini) (personali )?di)(?!\p{L})/iu, PERSONA = /\p{Lu}\p{L}+\s+\p{Lu}\p{L}+/u;
-export const vitaPrivata = (testo: string) => testo.length < 600 && PRIVATO.test(testo) && PERSONA.test(testo.replace(PRIVATO, ' '));
+/**
+ * Casa, recapiti privati, spostamenti e salute di una persona: non si cercano, qualunque AI risponda e comunque sia scritto il nome (rilievo di Dot sulla PR 46).
+ * Nel dubbio si chiude: chi vuole il telefono di uno studio o di un'azienda lo dice e la ricerca parte.
+ */
+const PRIVATO = /\b(dov['’ ]?\s?e? ?(abita|vive|dorme|risiede|sta di casa)|(indirizzo|via|citofono) (di casa|privato|personale)|a che indirizzo|residenza di|domicilio di|(il |numero di |numero )?(cellulare|telefonino)( privato| personale)? di|(numero|telefono|email|mail|recapit[oi]|contatt[oi]) (privat[oiae]|personal[ei])|targa di|codice fiscale di|spostamenti di|abitudini di|a che ora (esce|torna|rientra)|dove si trova (adesso|ora|in questo momento)|(malatti[ae]|diagnosi|cartella clinica|stato di salute|salute|terapi[ae]) (di|ha|del|della)|di (cosa|che|quale)( malattia| patologia)? (è malat[oa]|soffre)|è incinta)(?!\p{L})/iu;
+/** Non è una persona: aziende, animali, prodotti, luoghi. Un articolo da solo («dove vive il panda») non è un nome. */
+const NON_PERSONA = /\b(aziend[ae]|ditta|societ[aà]|studio|negozio|ristorante|trattoria|osteria|pizzeria|hotel|albergo|farmacia|clinica|ospedale|comune|ufficio|assistenza|servizio clienti|srl|spa|marca|fascia|generazione|lavoro|auto|moto|animal[ei]|piant[ae]|fung[oh]i?|malattia di (alzheimer|parkinson|crohn|lyme))\b/i;
+const VICINO = /\b(vicin[oa]|ex|mogli?e|marito|fidanzat[oa]|ragazz[oa]|amic[oa]|colleg[ah]i?|capo|insegnante|prof(essore|essoressa)?|dottor(e|essa)?|signor[ae]?)\b/i;
+export function vitaPrivata(testo: string): boolean {
+  const m = testo.length < 2_000 ? PRIVATO.exec(testo) : null;
+  if (!m || NON_PERSONA.test(testo)) return false;
+  const resto = testo.slice(m.index + m[0].length).replace(/[?!.,;:]+/g, ' ').trim();
+  if (VICINO.test(resto) || /^(?:\S+\s+){0,3}\p{Lu}\p{L}+/u.test(resto)) return true;
+  // Tutto minuscolo, come si scrive in fretta o si detta: due parole senza articolo davanti sono un nome.
+  return /^(?!(il|lo|la|i|gli|le|l|un|uno|una|chi|cui|tutti|ogni)\b)\p{L}{2,}\s+\p{L}{2,}/iu.test(resto);
+}
+/** «Non cercare»: nessun motore parte, nemmeno se lo chiede l'AI. */
+export const senzaWeb = (testo: string) => /\b(non cercare|senza cercare|non (andare|guardare) (su|sul|in) (internet|web|rete)|senza (internet|web))\b/i.test(testo);
 
 /** L'AI ammette di non sapere senza aver cercato: invece di consegnarlo si cerca. */
 const NON_SO = /\bnon (ho|dispongo di|trovo|possiedo|ho trovato) .{0,30}(informazion|dat[io]|notizi|risultat|accesso (a|al|in)|dettagli|indicazion|riscontr)|\bnon (posso|riesco a|sono in grado di) (verificar|cercar|controllar|consultar|navigar|accedere (a|al) (internet|web)|confermar|fornir\w* informazioni (aggiornate|in tempo reale))|\bnon (conosco|sono a conoscenza|sono aggiornat|mi risulta|lo so)\b|\b(le mie|mie) (conoscenze|informazioni) (si fermano|arrivano|sono aggiornate)/i;

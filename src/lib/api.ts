@@ -133,6 +133,19 @@ export const leggiGithub = async (repo: string, domanda: string, signal?: AbortS
   return { ...file, fonti: `${file.fonti}\n\n${storia.fonti}` };
 };
 
+const NOMINA = /\b(apri|leggi|guarda|mostra(mi)?|aggiungi|togli|modifica|cambia|correggi|aggiorna|scrivi|crea|controlla|analizza|usa|cosa c|a che punto|stato|file|readme|cartell[ae]|codice)\b/;
+/**
+ * Con l'elenco aperto basta il nome, ma «facciamo un test senza aprire file» non sceglie la repo `test` (rilievo di Dot sulla PR 45). Una parola sola vale con un'azione
+ * e senza articolo davanti; un rifiuto o due repo diverse non scelgono nulla, e l'AI chiede quale.
+ */
+function soloNome(t: string, trovate: { repo: string; nome: string }[]): string | null {
+  const scelte = trovate.filter((a) => !trovate.some((b) => b !== a && b.nome.length > a.nome.length && b.nome.includes(a.nome)));
+  if (scelte.length !== 1 || /\b(non|senza|lascia stare|niente)\b/.test(t)) return null;
+  const { repo, nome } = scelte[0];
+  if (t === nome || nome.trim().includes(' ')) return repo;
+  return NOMINA.test(t) && !/\b(un|uno|una|il|lo|la|i|gli|le|l|del|dello|della|nel|al|questo|quel|ogni|altro|nuovo)$/.test(t.slice(0, t.indexOf(nome)).trim()) ? repo : null;
+}
+
 /** Se la domanda parla di repo o GitHub sceglie quale leggere: quella nominata, altrimenti l'elenco. */
 export function riconosciRepo(testo: string, repo: Repo[], gia = false): string | null {
   // `gia` = nella chat è aperto l'elenco di tutte: lì basta il nome, senza la parola «repo».
@@ -141,7 +154,8 @@ export function riconosciRepo(testo: string, repo: Repo[], gia = false): string 
   const piano = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
   const t = piano(testo);
   const nominate = repo.filter((r) => t.includes(piano(r.nome.split('/')[1])));
-  return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? (detto ? TUTTI : null);
+  if (!detto) return soloNome(t, nominate.map((r) => ({ repo: r.nome, nome: piano(r.nome.split('/')[1]) })));
+  return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? TUTTI;
 }
 
 let elenco: Promise<Repo[]> | null = null;
