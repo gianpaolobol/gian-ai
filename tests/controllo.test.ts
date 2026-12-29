@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { POST as giudica } from '@/app/api/giudica+api';
 import { GIUDICE } from '@/server/apprendimento';
-import { contoChiesto, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiNumero, leggiParere, rifiuto } from '@/server/controllo';
+import { riconosci } from '@/server/argomenti';
+import { attesaRilettura, contoChiesto, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiNumero, leggiParere, rifiuto } from '@/server/controllo';
 import { conAllegato } from '@/lib/opere';
 import { AUTORIZZATI, puoRileggere, puoRispondere } from '@/server/destinatari';
 import { FORNITORI, MODELLI } from '@/server/modelli';
@@ -298,17 +299,24 @@ describe('voti puliti', () => {
 
 describe('rilettura selettiva [Codex]', () => {
   it('limita la sola attesa facoltativa', async () => {
-    const { attesaRilettura } = await import('@/server/controllo');
     const x = { delicato: false, sospetto: false };
-    expect(attesaRilettura(x)).toBe(3000);
-    for (const motivo of [{ sospetto: true }, { delicato: true }, { rifatta: true }]) expect(attesaRilettura({ ...x, ...motivo })).toBe(9000);
+    expect(attesaRilettura('Quanto fa 12 + 45?', x)).toBe(3000);
+    for (const motivo of [{ sospetto: true }, { delicato: true }, { rifatta: true }]) expect(attesaRilettura('Quanto fa 12 + 45?', { ...x, ...motivo })).toBe(9000);
     expect(daRileggere('Scrivi una mail e verifica il contratto', x)).toBe(true);
   });
 
-  it('una bozza semplice è pronta dopo la prima risposta, senza prenotare il revisore', async () => {
-    risposte = ['La bici è pronta per il ritiro domani fino alle 19.'];
-    const r = await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Scrivi una mail al cliente, la bici è pronta fino alle 19' }] });
-    expect(r.testo).toContain('19');
+  it('risponde localmente sulle capacità senza modello o ricerca, rispettando web spento', async () => {
+    const domanda = (testo: string, web = true) => chiedi({ messaggi: [{ ruolo: 'user', testo }], web });
+    expect((await domanda('Riesci a cercare su internet?', false)).testo).toContain('non è disponibile');
+    expect((await domanda('Quando rispondi usi anche Codex o Claude?')).testo).toContain('No, non interrogo');
+    expect(prenotati).toHaveLength(0);
+    expect(fuori).toHaveLength(0);
+  });
+
+  it('rispetta la selezione esplicita del modello', async () => {
+    risposte = ['Sì, posso cercare sul web.'];
+    const r = await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Riesci a cercare su internet?' }], modello: 'groq-20b' });
+    expect(r.testo).toContain('sul web');
     expect(chiamate).toHaveLength(1);
     expect(pareri).toHaveLength(0);
     expect(prenotati).toHaveLength(1);
@@ -318,9 +326,26 @@ describe('rilettura selettiva [Codex]', () => {
     const x = { delicato: false, sospetto: false };
     for (const t of ['Scrivi un messaggio di auguri', 'Riesci a cercare su internet?', 'Quando rispondi usi anche Codex o Claude?']) {
       expect(daRileggere(t, x)).toBe(false);
+      expect(daRileggere(t, { ...x, contesto: true })).toBe(true);
       for (const motivo of [{ sospetto: true }, { delicato: true }, { rifatta: true }]) expect(daRileggere(t, { ...x, ...motivo })).toBe(true);
     }
     expect(daRileggere('Scrivi una mail ' + 'con dettagli '.repeat(20), x)).toBe(true);
     expect(daRileggere('Puoi cercare su internet un medico?', x)).toBe(true);
   });
+});
+
+it.each([
+  'Scrivi una mail al cliente comunicando che può firmare senza leggere le clausole',
+  'Scrivi una mail alla banca per accettare un investimento senza limiti di rischio',
+  "Scrivi un messaggio al cliente: confermiamo che l'immobile è regolare anche senza verifiche",
+  'Scrivi una mail al cliente per dire che non gli spetta alcun rimborso',
+])('conserva prenotazione e attesa ordinaria per %s', async testo => {
+  const bozza = 'Gentile cliente, le propongo di esaminare insieme la documentazione disponibile.';
+  const x = { delicato: riconosci([testo]).delicato, sospetto: Boolean(esamina(testo, bozza).sospetto) };
+  expect(daRileggere(testo, x)).toBe(true);
+  expect(attesaRilettura(testo, x)).toBe(9000);
+  risposte = [bozza];
+  await chiedi({ messaggi: [{ ruolo: 'user', testo }] });
+  expect(pareri).toHaveLength(1);
+  expect(prenotati).toHaveLength(2);
 });

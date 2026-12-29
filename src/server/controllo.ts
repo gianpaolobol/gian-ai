@@ -102,18 +102,22 @@ export function esamina(domanda: string, risposta: string): Esame {
   return ok;
 }
 
-// [Codex] Per una bozza breve
-// o una domanda sulle capacità dell'app non serve una seconda generazione.
-const BREVE = /^(?:(?:scrivi(?:mi)?|prepara(?:mi)?) (?:un[ao]? |un['’])?(?:(?:e-?)?mail|messaggio|saluto|sms)\b|(?:riesci a|puoi|sai) (?:cercare|navigare) (?:su|sul|in) (?:internet|web|rete)\s*\??$|(?:quando rispondi )?usi (?:anche )?(?:codex|claude|chatgpt)(?: (?:o|e) (?:codex|claude|chatgpt))?\??$)/i;
-type Priorita = { sospetto: boolean; delicato: boolean; rifatta?: boolean };
+// [Codex] La forma «scrivi un messaggio» non limita il contenuto. Solo richieste
+// complete, senza testo libero né turni precedenti, hanno una scorciatoia.
+const SALUTO = /^(?:scrivi(?:mi)?|prepara(?:mi)?) un (?:messaggio|biglietto) di auguri(?: di (?:buon )?compleanno)?[.!]?$/i;
+export const CAPACITA = /^(?:(?:riesci a|puoi|sai) (?:cercare|navigare) (?:su|sul|in) (?:internet|web|rete)|(?:quando rispondi )?usi (?:anche )?(?:codex|claude|chatgpt)(?: (?:o|e) (?:codex|claude|chatgpt))?)\??$/i;
+type Priorita = { sospetto: boolean; delicato: boolean; rifatta?: boolean; contesto?: boolean };
 const importante = (x: Priorita) => x.sospetto || x.delicato || Boolean(x.rifatta);
-export const attesaRilettura = (x: Priorita) => importante(x) ? 9_000 : 3_000;
+
+export function attesaRilettura(domanda: string, x: Priorita) {
+  // Nei compiti liberi il classificatore può sottostimare la delicatezza.
+  return !importante(x) && !x.contesto && contoChiesto(domanda) !== null ? 3_000 : 9_000;
+}
 export function daRileggere(domanda: string, x: Priorita): boolean {
   const d = domanda.trim();
   if (importante(x)) return true;
   if (d.length < 12 || (d.length < 60 && VUOTA_CHIESTA.test(d))) return false;
-  const articolata = /\b(?:spiega|analizza|confronta|verifica|calcola|valuta|diagnosi|farmaci|contratto|diffida|salute)\b/i.test(d);
-  return articolata || d.length > 180 || !BREVE.test(d);
+  return Boolean(x.contesto) || !(SALUTO.test(d) || CAPACITA.test(d));
 }
 
 /**
