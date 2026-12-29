@@ -45,6 +45,10 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
 - Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
 
+## Capacità dei fornitori
+
+[Codex] 2026-12-29 — Riprende la visualizzazione di #42, preservando il piano personale e i limiti già in vigore. Solo dopo verifica di 0013 impostare RICERCA_0013=applicata per mostrare il tetto di 62 anziché 40.
+
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 ## Fluidità della cronologia web

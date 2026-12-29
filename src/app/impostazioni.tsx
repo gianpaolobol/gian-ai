@@ -1,3 +1,4 @@
+import { UsoOggi } from '@/components/UsoOggi';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
@@ -152,6 +153,7 @@ export default function Impostazioni() {
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
       {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
+      {proprietario ? <Sezione titolo="Capacità dei fornitori"><UsoOggi /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
         {uso ? (
           <>
