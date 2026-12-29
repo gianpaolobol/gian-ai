@@ -33,7 +33,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 ## Fluidità della cronologia web
-[Codex] 2026-12-29 — Isolate la lista scorrevole e le risposte Markdown, eliminate le misure forzate delle righe. Stress anche sui push in main, con soglie invariate.
+[Codex] 2026-12-29 — Isolate la lista scorrevole e le risposte Markdown, sostituite le misure forzate delle righe con ResizeObserver sui testi lunghi. Stress anche sui push in main, con soglie invariate.
 
 
 ## Registro aggiornamenti

@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { caratteri, colori } from '@/lib/tema';
 import { Testo } from './Base';
@@ -67,8 +67,44 @@ function raggruppa(blocco: string): (string | string[])[] {
 
 /** Sottoinsieme di markdown usato dai modelli: titoli, elenchi, tabelle, link, grassetto, codice. */
 export function Markdown({ testo }: { testo: string }) {
+  const blocco = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || testo.length < 1500 || typeof ResizeObserver === 'undefined'
+        || typeof CSS === 'undefined' || !CSS.supports('content-visibility', 'auto')
+        || !CSS.supports('contain-intrinsic-block-size', 'auto 1px')) return;
+    const nodo = blocco.current as unknown as HTMLElement | null;
+    if (!nodo) return;
+    const stile = nodo.style;
+    const libera = () => {
+      stile.contentVisibility = '';
+      stile.containIntrinsicBlockSize = '';
+      stile.transform = '';
+    };
+    // Il browser comunica l’altezza dopo il layout. Al cambio di larghezza
+    // rendiamo di nuovo il testo prima di memorizzarne la nuova altezza.
+    let larghezza = 0;
+    const osservatore = new ResizeObserver(([voce]) => {
+      const { width, height } = voce.contentRect;
+      if (larghezza && larghezza !== width && stile.contentVisibility) {
+        libera();
+        larghezza = width;
+        osservatore.unobserve(nodo);
+        osservatore.observe(nodo);
+        return;
+      }
+      larghezza = width;
+      if (height <= 1000) { if (stile.contentVisibility) libera(); return; }
+      const misura = 'auto ' + height + 'px';
+      if (stile.containIntrinsicBlockSize === misura) return;
+      stile.containIntrinsicBlockSize = misura;
+      stile.contentVisibility = 'auto';
+      stile.transform = 'translateZ(0)';
+    });
+    osservatore.observe(nodo);
+    return () => { osservatore.disconnect(); libera(); };
+  }, [testo]);
   return (
-    <View style={[{ gap: 12 }, Platform.OS === 'web' && ({ contain: 'layout style' } as object)]}>
+    <View ref={blocco} style={[{ gap: 12 }, Platform.OS === 'web' && ({ contain: 'layout style' } as object)]}>
       {testo.split(/(```[\s\S]*?(?:```|$))/g).map((blocco, i) => {
         if (blocco.startsWith('```')) {
           return <Codice key={i} testo={blocco.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')} />;
