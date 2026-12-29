@@ -227,6 +227,19 @@ describe('J2 e J3: l’approvazione è il messaggio salvato, legata per sempre a
     let n = 0; const partenze: string[] = []; su = (d, i) => { if (d.endsWith('/commits')) return Response.json([{ sha: `c${++n}` }]); if (d.endsWith('/git/refs')) partenze.push(JSON.parse(String(i.body)).sha); }; const c = C(), altra = await nuova();
     await Promise.all([app.preparaModifica(R, c, N), altra.preparaModifica(R, c, N)]); expect(n).toBe(2); await Promise.all([app.inviaModifica(R, 'Prova', c, N), altra.inviaModifica(R, 'Prova', c, N)]); expect(pr).toHaveLength(1); expect(new Set(partenze).size).toBe(1); await (await nuova()).preparaModifica(R, c, N); expect(n).toBe(2);
   }, 15_000);
+  it('K4: una cancellazione dopo il controllo impedisce la scrittura anche con tappa valida', async () => {
+    m.db.messaggi = new Map([[N, A]]);
+    const corpo = { repo: R, modifiche: C(), approvazione: N, titolo: 'Prova' };
+    const prima = await manda('modifica', corpo);
+    const { continua } = await prima.json();
+    expect(continua).toBeTruthy();
+    m.db.messaggi.delete(N);
+    ordine = [];
+    const ultima = await manda('modifica', { ...corpo, continua });
+    expect(ultima.status).toBe(409);
+    expect(invii()).toEqual([]);
+    expect(rami.size).toBe(0);
+  });
   it('messaggio cancellato, di un’altra persona o con altre modifiche; numero mancante o strano: GitHub non sa nulla', async () => {
     m.db.messaggi = new Map([[N, A], [N + 1, B]]); await app.preparaModifica(R, C(), N); ordine = []; for (const id of [N + 1, N + 2]) await expect(app.inviaModifica(R, 'Prova', C(), id)).rejects.toThrow('non è più nella tua cronologia'); await expect(app.inviaModifica(R, 'Prova', MODIFICA(1), N)).rejects.toThrow('non è quella'); await expect(app.inviaModifica('gianpaolobol/altra', 'Prova', C(), N)).rejects.toThrow('non è quella');
     for (const approvazione of [undefined, null, 0, -1, 1.5, '41', 'x', 2 ** 60]) expect((await manda('modifica', { repo: R, modifiche: C(), approvazione })).status, String(approvazione)).toBe(400); expect(invii()).toEqual([]);
