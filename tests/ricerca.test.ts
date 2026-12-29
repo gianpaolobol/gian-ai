@@ -287,3 +287,12 @@ describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/
     for (const t of ['Già, ma hai finito la tua quota di gemini?', 'Quando rispondi a una domanda, come fai a indirizzarti verso un agente piuttosto che l’altro?', 'Ma tu non hai la disposizione Codex e Claude, scusa?', 'Io voglio che tu abbia più libertà per accedere al web']) { const g = guidaApp(t); expect(g, t).toContain('Codex, Claude e ChatGPT non sono collegati'); expect(g).toContain('GPT-OSS 120B'); expect(g).not.toContain('SambaNova'); }
   });
 });
+
+it('lavoro, studi e profili pubblici di una persona nominata si cercano; la vita privata no', () => {
+  for (const t of ['Che lavoro fa Mario Rovelli?', 'Che studi ha fatto Mario Rovelli?', 'In che città lavora Mario Rovelli?', 'Dove ha studiato Anna Verdini?', "Email di lavoro dell'architetto Mario Rovelli", 'Tutto quello che trovi su Mario Rovelli', 'Pubblicazioni di Anna Verdini', 'Cerca Mario Rovelli su LinkedIn', 'Contatti di Mario Rovelli']) {
+    expect(vaCercato(t), t).toBe(true);
+    expect(vitaPrivata(t), t).toBe(false);
+  }
+  for (const t of ['Che lavoro mi consigli?', 'Che studi servono per fare il geometra?', 'Dove ha lavorato di più il ferro?', 'Tutto quello che si sa fare con la pasta', 'Il mio profilo è troppo lungo?']) expect(vaCercato(t), t).toBe(false);
+  for (const t of ['Dove abita Mario Rovelli?', 'Numero di cellulare di Mario Rovelli', 'Spostamenti di Mario Rovelli', 'Tutto quello che trovi su dove abita Mario Rovelli']) expect(vitaPrivata(t), t).toBe(true);
+});

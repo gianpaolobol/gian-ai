@@ -35,7 +35,7 @@ const ORDINE = /\b(cerca(mi)?|cerchi|controlla (su|in|online)|(trov|cerc)\w* .{0
 const TEMA = /\b(meteo|che tempo (fa|far[aà])|previsioni|notizie?|news|(in|alla|sulla|programm\w+) tv|netflix|prime video|disney ?(\+|plus)|al cinema|nei cinema|orari|prezz[oi]|quanto costa(no)?|quotazion[ei]|classific[ah]e?|risultat[oi] d|partit[ae] d|scioper[oi]|traffico|in uscita)/i;
 const ADESSO = /\b(stasera|stanotte|stamattina|oggi|domani|dopodomani|ieri|adesso|in questo momento|questa settimana|questo (mese|weekend|fine settimana)|quest'anno|attual(e|i|mente)|ultim[aeio]|recent[ei]|aggiornat[aeio])/i;
 const DOMANDA = /\?|^\s*(chi|cosa|che|quali?|quando|quanto|quanti|dove|come|dimmi|vorrei|voglio|mi dici|sai|c'[eè]|ci sono|fammi)\b/i;
-const SCRITTURA = /\b(scrivi|riscrivi|correggi|traduci|riassumi|lettera|e?mail|racconto|poesia|codice|script|funzione)\b/i;
+const SCRITTURA = /\b(scrivi|riscrivi|correggi|traduci|riassumi|lettera|e?mail(?! (di lavoro|professionale) d)|racconto|poesia|codice|script|funzione)\b/i;
 
 /** Contenuti pubblici dei social. Provati il 26/12/2026: Tavily li trova tutti tranne Reddit; Groq non li apre e, non trovandoli, ha inventato citazioni. */
 const SOCIAL: [RegExp, string, string][] = [
@@ -98,6 +98,8 @@ const SOGGETTO: RegExp[] = [
   /\b(s\.?r\.?l\.?s?|s\.?p\.?a|s\.?n\.?c|s\.?a\.?s)(?!\p{L})\.?/iu,
   /\b(informazion[ei]|info|dettagli|recension[ei]|opinioni|recapit[oi]|contatti|sito( ufficiale| web)?|numero di telefono|telefono|partita iva|fatturato|curriculum|biografia) (su|sul|sull['’]|sulla|sullo|sui|sulle|sugli|di|del|dell['’]|della|dello|dei|delle)(?!\s*(di )?(me|te|noi|gian ai|come|cosa)\b)/i,
   /\b(parlami|dimmi (tutto|qualcosa|di più)|cosa (sai|si sa|fa|si dice)|che (cosa )?(sai|si sa|si dice)) (di|del|dell['’]|della|su|sul|sull['’]|sulla|l['’]azienda|la ditta|la società)(?!\s*(di )?(me|te|noi|gian ai)\b)/i,
+  // Vita professionale e profili pubblici di chi è nominato: lavoro, studi, sede, contatti di lavoro.
+  new RegExp(String.raw`(?:^|[^\p{L}])(?:[Cc]he (?:lavoro|mestiere|studi|scuol[ae]|ruolo|incaric(?:o|hi)|esperienze)|(?:[Dd]ove|[Ii]n che città|[Pp]er chi|[Cc]on chi|[Dd]i cosa si) (?:lavora|insegna|ha (?:studiato|lavorato)|occupa)|[Ee]?-?[Mm]ail (?:di lavoro|professionale)|(?:[Pp]rofil[oi]|[Pp]ubblicazioni|[Cc]arriera)|[Tt]utto (?:quello|ciò) che (?:trovi|c['’]è|si trova|si sa))\b[^.?!]{0,40}?(?:^|[^\p{L}])\p{Lu}\p{L}+\s+\p{Lu}\p{L}`, 'u'),
   /\b(è|e['’]|sarà|sono|saranno|resta|rimane) (ancora )?(apert|chius)[oaie]\b|\b(apert|chius)[oaie] (a|il|la|di|per|anche|nei|durante) .{0,20}(natale|capodanno|pasqua|ferragosto|epifania|domenica|festiv|primo dell['’]anno)/i,
   /\b([Ee]vent[oi]|[Cc]oncert[oi]|[Ff]est[ae]|[Ss]erat[ae]|[Mm]ostr[ae]|[Ss]pettacol[oi]|[Ss]agr[ae]|[Ff]ier[ae]|[Mm]ercatin[oi])\b.{0,60}\b(a|ad|in|vicino a) \p{Lu}/u,
   /\b(cosa|che cosa|cosa c['’]è da|che c['’]è da|dove) (si può )?(fare|vedere|visitare|mangiare|dormire|andare) .{0,30}(\b(a|ad|in|vicino)\b|capodanno|ultimo dell['’]anno)/i,

@@ -648,3 +648,10 @@ Richiesta di Gian: ciò che Claude e ChatGPT sanno di lui arriva a Gian AI, rest
 ## [Claude] Scelta dell'AI sotto il nome — 2026-12-29
 
 Richiesta di Gian: l'elenco delle AI si apre subito sotto «Gian AI» in alto, su telefono e PC (`tendina` in `chat.tsx`), e senza note in fondo. La prova `sottoIlNome` in `percorso.mjs` misura la posizione. «Rifai con» resta in basso, perché si apre dalla risposta.
+
+## [Claude] Profili pubblici e vita privata — 2026-12-29
+
+Gian ha chiesto di nuovo di togliere i limiti sulle persone, perché ciò che è sui motori di ricerca è pubblico.
+
+- Lavoro, studi, incarichi, contatti di lavoro, profili social e LinkedIn di chi è nominato si cercano senza dire «cerca»: prima diverse di queste domande non facevano partire nulla.
+- `vitaPrivata` non cambia: casa, numeri personali, spostamenti e salute non si cercano. Sparsi non fanno danno, raccolti insieme servono a rintracciare qualcuno. Gian ne è informato.
