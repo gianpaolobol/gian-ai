@@ -33,7 +33,7 @@ async function valuta(utente: Utente, vero: NonNullable<Awaited<ReturnType<typeo
     // La regola si applica adesso, non quando il permesso è stato dato: se nel frattempo è cambiata vale quella nuova.
     && puoRileggere(m.fornitore, (vero.presso || m.fornitore) as NomeFornitore, { proprietario: utente.proprietario, consenso, chiuso }));
   if (vero.ia === GIUDICE || !giudici.length) return niente();
-  const id = await prenotaGiudizio(vero.impronta, giudici.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, GIUDIZI_AL_GIORNO) })));
+  const id = await prenotaGiudizio(vero.impronta, giudici.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, GIUDIZI_AL_GIORNO) })), { p_utente: utente.id, p_consenso: consenso });
   const m = giudici.find((x) => x.id === id);
   if (!m) return niente();
   let r: Response, corpo: any;

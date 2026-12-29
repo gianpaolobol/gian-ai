@@ -20,6 +20,7 @@ beforeEach(() => {
     if (url.includes('/rpc/')) {
       const nome = url.split('/').at(-1)!;
       if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [], consenso: SI });
+      if (nome === 'consenso_ancora') return Response.json(false);
       if (nome === 'prenota_modello') return Response.json(a.p_candidati?.[0]?.id ?? null);
       if (nome === 'prenota_ricerca') return Response.json(a.p_candidati?.[0] ? { id: a.p_candidati[0].id } : {});
       return new Response(null, { status: 204 });
@@ -113,6 +114,13 @@ it('dieci risultati al motore, e insieme non superano ciò che le AI gratuite le
   expect(di(14)).toHaveLength(10); expect(di(14).reduce((s, f) => s + f.testo.length, 0)).toBeLessThanOrEqual(TESTO_RISULTATI);
 });
 
+it('K2 revoca web dopo lo snapshot, nessun invio all’archivio', async () => {
+  const r = await vai('Trova un audiolibro di Xantopo per il progetto inventato', { riservata: true });
+  expect(turni('consenso_ancora').length).toBeGreaterThan(0);
+  expect(fuori).toEqual([]);
+  expect(r.web).toBe(false);
+  expect(r.testo).toContain('permesso');
+});
 const richiestaFlusso = () => new Request('http://app/api/chat', { method: 'POST',
   headers: { authorization: 'Bearer t', accept: 'application/x-gian-chat' },
   body: JSON.stringify({ messaggi: [{ ruolo: 'user', testo: 'Scrivi un breve racconto su un abete.' }], web: false, memoria: false, riservata: false }),

@@ -1,3 +1,4 @@
+import { chiaveLocale } from '@/lib/identita';
 import { chiama } from './api';
 import type { Opera } from './opere';
 
@@ -12,7 +13,7 @@ export const attendi = <T,>(r: IDBRequest<T>) => new Promise<T | null>((ok) => {
 
 /** Stessa descrizione, stesso numero: rifacendola esce la stessa immagine. */
 function seme(t: string): number { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0) % 2_147_483_647; }
-const chiave = (o: Opera) => `${seme(o.corpo)}-${o.corpo.length}-${o.forma}`;
+const chiave = (o: Opera) => chiaveLocale(`${seme(o.corpo)}-${o.corpo.length}-${o.forma}`);
 
 export async function ritrova(o: Opera): Promise<Immagine | null> {
   const k = chiave(o), pronta = memoria.get(k); if (pronta) return pronta;

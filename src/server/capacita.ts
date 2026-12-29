@@ -232,7 +232,7 @@ export function operaGuasta(testo: string, attesa: TipoOpera | null = null, alle
     if (o.tipo === 'solido') {
       const doppio = [...o.corpo.matchAll(/^\s*module\s+(\w+)/gm)].find((m) => new RegExp(`^${m[1]}\\(`, 'm').test(ELENCO));
       if (doppio) return `modello non valido: ${doppio[1]} è un pezzo pronto, va richiamato e non riscritto`;
-      const e = erroreModello(o.corpo, allegato && allegato !== 'pagina' ? allegato : undefined); if (e) return `modello non valido: ${e}`;
+      const e = erroreModello(o.corpo, allegato && allegato !== 'pagina' && allegato !== 'lettura' ? allegato : undefined); if (e) return `modello non valido: ${e}`;
     }
     if (o.tipo === 'ritocco' && allegato !== 'disegno') return 'non c’è un disegno allegato da modificare: usa il blocco DISEGNO';
     if (o.tipo === 'disegno' && allegato === 'immagine' && /^\s*(alloggio|appartamento|casa)\s/im.test(o.corpo)) return 'disegno non valido: alloggio inventa la disposizione: per ridisegnare l’immagine scrivi una riga stanza "Nome" x,y larghezza profondità per ogni ambiente, nelle posizioni che vedi';
