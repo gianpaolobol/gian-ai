@@ -7,10 +7,10 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 `test interno`
 
 ## Dove è pubblicata
-Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
+Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ultimo [rilascio web riuscito](https://github.com/gianpaolobol/gian-ai/actions/runs/52425218420): `a28d5dc` (PR 44), schema Supabase fino alla `0011`.
 
 ## Prossimi passi
-1. Primo rilascio limitato della PR 44, con GitHub acceso e motore 3D spento (`docs/RILASCIO.md`), poi prova su iPhone, compreso il parlato. Subito dopo: K1, K2, K3 e K4.
+1. Provare su iPhone il parlato e il collegamento GitHub. Revisione indipendente della correzione sui link dopo la PR 55, confronto con `a28d5dc` prima del prossimo rilascio. Restano K1–K4 (`docs/RILASCIO.md`).
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
 3. Voce personale: per ora resta quella del dispositivo; Gian la sostituirà quando vorrà (`VOCE_URL`, `VOCE_TOKEN`).
 4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
@@ -18,8 +18,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Blocchi
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
-- GitHub: Gian ha deciso di pubblicare con il collegamento acceso (`GITHUB_CONNETTORE=acceso`, non ancora impostata), conoscendo il rischio K1, che si corregge subito dopo.
-- GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
+- GitHub: collegamento previsto acceso per decisione di Gian. Finché resta K1, non rinominare o sostituire le repo mentre Gian AI le usa. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
@@ -29,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Codex] Verificati sito Expo, ultimo workflow di pubblicazione e schema Supabase in sola lettura. Il registro delle migrazioni è vuoto, ma tabelle e funzioni confermano 0010 e 0011. La 0012 e la 0013 non risultano applicate. Sul ramo dopo la PR 55 i link di accesso restano locali anche con web spento e vengono oscurati nella cronologia inviata. Da revisionare e pubblicare.
 - 2026-12-29 [Claude] Sotto ogni modello 3D il proprietario può preparare una bozza per Claude 3D Builds, correggerla, copiarla e aprire Claude. Provato con una pagina finta; non pubblicato.
 - 2026-12-29 [Claude] Revisione di ChatGPT sulla PR 54: i link con una chiave si aprono solo se sono documenti condivisi riconosciuti; corretto un errore casuale del database finto a mezzanotte. Non pubblicato.
 - 2026-12-29 [Claude] Terzo giro di Dot sulla PR 54: le parole di ricerca scelte da un'AI valgono solo se vengono dall'utente. Non pubblicato.

@@ -92,7 +92,8 @@ export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g
 const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|session|sid|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(session|reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?(in|up)|sso|oauth|magic|activat|attiva|account|passwor|passwd|forgot|invit|redeem|riscat|accept|accett|unsubscribe|disiscri)/i;
 /** «%70assword» è «password»: si guarda il percorso come lo legge il sito. Illeggibile = accesso. */
 const percorso = (u: URL) => { try { let p = u.pathname; for (let i = 0; i < 3 && /%[0-9a-f]{2}/i.test(p); i++) p = decodeURIComponent(p); return p; } catch { return '/login'; } };
-export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && (u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(percorso(u)))); });
+const accesso = (u: URL) => Boolean(u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(percorso(u)));
+export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return u && accesso(u); });
 /**
  * Gli unici link con una chiave che si possono aprire: servizi noti E forma del percorso che apre un documento (rilievo R54-B1 di ChatGPT sulla PR 54).
  * Non si allarga con «sembra un documento»: altrove un «token» può cambiare una password o consumare un invito, e «Leggi» non basta a saperlo.
@@ -113,7 +114,7 @@ export const daLeggere = (testo: string) => { const t = senzaLink(testo); return
 /** Tutti i link con una chiave scritti qui sono documenti condivisi riconosciuti. Dire «Leggi» non basta. */
 export const linkRiconosciuto = (testo: string) => [...testo.matchAll(LINK)].every(([g]) => { const u = apri(g); return !u || !nascosto(u) || eDocumento(u); });
 /** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
-export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
+export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && (accesso(u) || nascosto(u)) ? `${u.origin}/[link privato tolto]` : g; });
 
 /** Chi ricopre oggi una carica: cambia, e nella prova del 27/12/2026 le AI chiedevano la ricerca quando non restavano più richieste per farla. */
 const CARICA = /\bchi\s+(è|e['’]|sono)\s+(oggi\s+|adesso\s+|ora\s+)?(il|la|lo|l['’]|i|gli|le)\s*(attual[ei]\s+|nuov[oaie]\s+)?(sindac[oahi]+|president[ei]|ministr[oaie]|premier|assessor[ei]|governator[ei]|papa|segretari[oa]|amministrat(ore|rice) delegat[oa]|ceo|allenator[ei]|commissari[oa]|rettor[ei]|rettrice)\b/i;

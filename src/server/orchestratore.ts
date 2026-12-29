@@ -194,6 +194,11 @@ Cambia il minimo indispensabile, al massimo 2 file. Per un file nuovo lascia vuo
 export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni): Promise<Risposta> {
   // La scheda del file sta a parte: resta visibile all'AI anche in una chat lunga e non finisce mai nelle parole di una ricerca.
   const chiesto = leggiAllegato(ricevuti.at(-1)?.testo ?? '').testo;
+  // Un accesso resta locale anche senza ricerca web e prima di scegliere un fornitore.
+  if (linkDiAccesso(chiesto)) return {
+    testo: 'Quel link contiene una chiave personale o serve per accedere. Non l’ho inviato a nessuno. Puoi incollare qui il testo della pagina.',
+    modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [],
+  };
   const allegato = allegatoDi(ricevuti.filter((m) => m.ruolo === 'user').map((m) => m.testo)), tipoAllegato = allegato?.tipo ?? null;
   // Chiavi e link privati spariscono subito, così non finiscono nemmeno nelle parole da cercare. `corpoSicuro` ripulisce di nuovo tutto ciò che esce.
   ricevuti = ricevuti.map((m) => ({ ...m, testo: redigi(m.testo) }));
@@ -323,13 +328,13 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const daCercare = stretta || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
     // Il link intero sta solo nella domanda appena arrivata: nella chat e per le AI è già oscurato.
-    const riservato = linkPrivato(chiesto) && o.aperto && !linkDiAccesso(chiesto) && linkRiconosciuto(chiesto) && linkDaLeggere(chiesto) ? linkIn(chiesto) : null, link = riservato ?? linkIn(ultima);
+    const riservato = linkPrivato(chiesto) && o.aperto && linkRiconosciuto(chiesto) && linkDaLeggere(chiesto) ? linkIn(chiesto) : null, link = riservato ?? linkIn(ultima);
     const social = link ? null : socialIn(`${ultima}\n${parole}`);
     const mirata = Boolean(link || social);
     /** Senza risultati si dice, senza passare la domanda a un'AI che riempirebbe il vuoto. */
     const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
     // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
-    if (linkPrivato(chiesto) && !riservato) return nulla(`Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.${o.aperto && !linkDiAccesso(chiesto) && !linkRiconosciuto(chiesto) ? ' Apro solo documenti condivisi da servizi che riconosco, come Google Drive, Dropbox o OneDrive.' : ''}`);
+    if (linkPrivato(chiesto) && !riservato) return nulla(`Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.${o.aperto && !linkRiconosciuto(chiesto) ? ' Apro solo documenti condivisi da servizi che riconosco, come Google Drive, Dropbox o OneDrive.' : ''}`);
     // Un punto solo per ogni strada: domanda, seguito («e il suo cellulare?»), parole scelte da un'AI.
     if ([ultima, chieste, conSeguito(chiesteDaLui)].some(vitaPrivata)) return nulla('Non cerco dove abita una persona, i suoi recapiti privati o i suoi spostamenti. Posso cercare ciò che è pubblico: lavoro, ruolo, aziende, pubblicazioni, incarichi. Se ti serve un recapito di lavoro, chiedimi i contatti di lavoro.');
     const passato = riservato ? null : passatoDi(ultima);

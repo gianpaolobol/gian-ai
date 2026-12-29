@@ -43,6 +43,25 @@ describe('web senza freni per il proprietario', () => {
     expect(r.web).toBe(true); expect(motore()).toHaveLength(1); expect(motore()[0].corpo.urls).toEqual([CHIAVE]);
     expect(alle().length).toBeGreaterThan(0); expect(JSON.stringify(alle())).not.toContain('SEGRETO');
   });
+  it.each(['session?sid=abc', 'a?sid=abc', 'a?session=abc'])('trattiene %s anche senza ricerca web', async (percorso) => {
+    for (const web of [true, false]) {
+      esterne = 0;
+      const r = await vai(`Leggi https://example.invalid/${percorso}`, { web });
+      expect(r.testo).toContain('chiave personale');
+      expect(r.web).toBe(false);
+      expect(fuori).toEqual([]);
+    }
+  });
+  it('non inoltra il link di accesso del turno precedente', async () => {
+    const testo = 'Spiegami la fotosintesi in due frasi.';
+    await vai(testo, { web: false, memoria: true, messaggi: [
+      { ruolo: 'user', testo: 'Leggi https://example.invalid/a?sid=abc' },
+      { ruolo: 'assistant', testo: 'Link trattenuto.' },
+      { ruolo: 'user', testo },
+    ] });
+    expect(alle().length).toBeGreaterThan(0);
+    expect(JSON.stringify(fuori)).not.toContain('sid=abc');
+  });
   it('un invitato no, e i link che aprono un account mai', async () => {
     email = 'amico@x.it'; expect((await vai(`Riassumi ${CHIAVE}`)).testo).toContain('chiave personale'); expect(fuori).toEqual([]);
     email = 'io@x.it';
