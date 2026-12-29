@@ -24,6 +24,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - GitHub: collegamento previsto acceso per decisione di Gian. Finché resta K1, non rinominare o sostituire le repo mentre Gian AI le usa. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
 ## Dettatura nelle app installate
+[Codex] 2026-12-29 — Se il misuratore si interrompe durante la dettatura a schermo bloccato e il parlato è incerto, la registrazione resta sul dispositivo fino a Riprova o Scarta. La scelta dello sfondo si azzera cambiando chat o schermata. Prove simulate, da verificare su dispositivi.
 
 [Codex] 2026-12-29 — Per provare la dettatura in background serve una build nativa con EXPO_PUBLIC_DETTATURA_SFONDO=accesa e la scelta per la singola dettatura. Verificare su iOS e Android blocco schermo, stop, telefonata e limite di 10 minuti. Nessun permesso nuovo attivo nella build ordinaria.
 

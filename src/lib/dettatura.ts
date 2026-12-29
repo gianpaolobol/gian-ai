@@ -58,11 +58,17 @@ export function useDettatura(memoria: boolean) {
     const breve = Date.now() - partenza.current < MINIMO_MS;
     vai('trascrive');
     try {
-      const { uri, livelli } = await microfono.ferma();
+      const { uri, livelli, misuraIncompleta } = await microfono.ferma();
       if (breve || !uri) { scarta(uri); throw new Error('Troppo breve: tocca il microfono, parla e tocca di nuovo.'); }
+      if (mio !== giro.current) { scarta(uri); return null; }
+      // Misurazione sospesa a schermo bloccato. Conserva localmente la presa
+      // dubbia senza trascriverla o spedirla finché la persona non conferma.
+      if (misuraIncompleta && (livelli.length < 5 || !haParlato(livelli))) {
+        tieni(uri);
+        throw new Error('Misura del volume interrotta. Tocca Riprova per trascrivere la registrazione o scartala.');
+      }
       // Sul silenzio Whisper inventa frasi come «Grazie»: non si manda.
       if (!haParlato(livelli)) { scarta(uri); throw new Error('Non ho sentito nulla. Controlla il microfono e riprova.'); }
-      if (mio !== giro.current) { scarta(uri); return null; }
       tieni(uri);
       return await leggi(uri, mio);
     } catch (e) {
