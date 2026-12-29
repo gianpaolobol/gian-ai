@@ -94,9 +94,12 @@ describe('link', () => {
     for (const t of ['Non aprire https://x.it/f?token=abc', 'Leggi il titolo ma non aprire https://x.it/f?token=abc']) expect(daLeggere(t), t).toBe(false);
     expect(daLeggere('Leggi https://x.it/f?token=abc e dimmi se non ci sono errori')).toBe(true);
   });
-  it('da solo si apre un servizio di condivisione noto; altrove basta «Leggi»', () => {
-    expect(linkRiconosciuto('https://drive.google.com/f?token=abcSEGRETO')).toBe(true); expect(linkRiconosciuto('https://x.it/f?token=abcSEGRETO')).toBe(false); expect(linkRiconosciuto('Leggi https://x.it/f?token=abcSEGRETO')).toBe(true);
-    expect(linkRiconosciuto('https://drive.google.com.x.it/f?token=abcSEGRETO')).toBe(false);
+  it('si aprono solo documenti condivisi riconosciuti; «Leggi» su un altro sito non basta', () => {
+    for (const l of ['https://drive.google.com/file/d/abcSEGRETO/view?usp=sharing', 'https://docs.google.com/document/d/abcSEGRETO/edit?usp=sharing', 'https://www.dropbox.com/scl/fi/abc/nota.pdf?rlkey=abc&st=x', 'https://1drv.ms/w/s!abc?e=x', 'https://prova.s3.eu-south-1.amazonaws.com/nota.pdf?X-Amz-Signature=abc']) { expect(linkRiconosciuto(l), l).toBe(true); expect(linkDiAccesso(l), l).toBe(false); }
+    for (const l of ['https://x.it/f?token=abcSEGRETO', 'https://drive.google.com.x.it/file/d/abc/view?usp=x', 'https://drive.google.com/altro?token=abc', 'http://drive.google.com/file/d/abc/view?usp=x', 'https://prova.s3.amazonaws.com/azione?X-Amz-Signature=abc', 'https://docs.google.com/url?q=https://x.it&sig=abc']) expect(linkRiconosciuto(`Leggi ${l}`), l).toBe(false);
+  });
+  it('password, inviti e recuperi non si aprono, nemmeno scritti in codice', () => {
+    for (const p of ['forgot-password', 'password/change', 'invite', 'inviti/accetta', '%70assword/change', '%2570assword/change', 'redeem']) { const l = `https://conto.example.org/${p}?token=abc`; expect(linkDiAccesso(l), l).toBe(true); expect(linkRiconosciuto(`Leggi ${l}`), l).toBe(false); }
   });
 });
 
@@ -120,4 +123,11 @@ it('una voce guasta della memoria comune non fa cadere la rotta con il turno ape
 
 it('lo strumento di prova con la chiave vera parla solo con Groq', () => {
   expect(() => execFileSync('node', ['tests/motori/prova.mjs'], { env: { ...process.env, GROQ_API_KEY: 'finta', GROQ_BASE: 'http://altro.it' }, stdio: 'pipe' })).toThrow(/127\.0\.0\.1/);
+});
+
+it('il database finto usa una sola ora per operazione, anche a cavallo della mezzanotte', async () => {
+  const { DbApi } = await import('./aiuti/db-api.mjs'); const U = '00000000-0000-4000-8000-0000000000aa', M = Date.parse('2026-12-29T23:00:00Z'); let letture = 0;
+  const db = new DbApi(() => M - 1 + letture++); db.persone.set(U, { proprietario: true });
+  expect(db.chiama('prenota_uso', { p_utente: U, p_secondi: 5, p_turno: 't' })).toEqual({ stato: 200, corpo: 'ok' }); expect(letture).toBe(1);
+  expect(db.turni.get('t').giorno).toBe('2026-12-29'); expect([...db.uso.keys()]).toEqual([`${U}|2026-12-29`]);
 });

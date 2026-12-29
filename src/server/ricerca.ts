@@ -89,17 +89,29 @@ export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g
  * Un link di condivisione apre un documento; questi aprono un account: password, sessioni, chiavi di servizi, accessi e recuperi.
  * Restano fermi anche per il proprietario: letti da un programma si consumano o consegnano l'accesso.
  */
-const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|session|sid|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(session|reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?in|sso|oauth|magic|activat|attiva|account|unsubscribe|disiscri)/i;
-export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && (u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(u.pathname))); });
-/** Servizi in cui quel codice è la condivisione di un documento, e gli archivi con indirizzo firmato. Altrove un «token» può essere qualunque cosa. */
-const DI_CONDIVISIONE = /(^|\.)(docs\.google\.com|drive\.google\.com|dropbox\.com|1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com|wetransfer\.com|we\.tl|notion\.(so|site)|canva\.com|figma\.com|s3[.\w-]*\.amazonaws\.com|storage\.googleapis\.com)$/i;
+const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|session|sid|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(session|reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?(in|up)|sso|oauth|magic|activat|attiva|account|passwor|passwd|forgot|invit|redeem|riscat|accept|accett|unsubscribe|disiscri)/i;
+/** «%70assword» è «password»: si guarda il percorso come lo legge il sito. Illeggibile = accesso. */
+const percorso = (u: URL) => { try { let p = u.pathname; for (let i = 0; i < 3 && /%[0-9a-f]{2}/i.test(p); i++) p = decodeURIComponent(p); return p; } catch { return '/login'; } };
+export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && (u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(percorso(u)))); });
+/**
+ * Gli unici link con una chiave che si possono aprire: servizi noti E forma del percorso che apre un documento (rilievo R54-B1 di ChatGPT sulla PR 54).
+ * Non si allarga con «sembra un documento»: altrove un «token» può cambiare una password o consumare un invito, e «Leggi» non basta a saperlo.
+ */
+const DOCUMENTI: [RegExp, RegExp][] = [
+  [/^docs\.google\.com$/, /^\/(document|spreadsheets|presentation|forms|drawings)\/d\/[\w-]+/], [/^drive\.google\.com$/, /^\/(file\/d\/[\w-]+|drive\/folders\/[\w-]+|open$|uc$)/],
+  [/^(www\.)?dropbox\.com$/, /^\/(s|sh|scl\/(fi|fo))\/[\w-]+/], [/^1drv\.ms$/, /^\/[a-z]\/[\w!/-]+/i], [/^[\w-]+\.sharepoint\.com$/, /^\/:[a-z]:\/[a-z]\//i],
+  [/^(www\.)?icloud\.com$/, /^\/(iclouddrive|pages|numbers|keynote|notes)\/[\w-]+/], [/^we\.tl$/, /^\/t-\w+$/], [/^([\w-]+\.)?wetransfer\.com$/, /^\/downloads\/\w+/],
+  [/^[\w-]+\.notion\.site$/, /^\/[\w-]*[0-9a-f]{32}$/i], [/^(www\.)?canva\.com$/, /^\/design\/[\w-]+\/[\w-]+\/(view|watch)$/], [/^(www\.)?figma\.com$/, /^\/(file|design|board|proto|slides)\/\w+/],
+  [/^([\w.-]+\.)?s3[.\w-]*\.amazonaws\.com$/, /\.(pdf|docx?|xlsx?|pptx?|txt|csv|md|html?)$/i], [/^storage\.googleapis\.com$/, /\.(pdf|docx?|xlsx?|pptx?|txt|csv|md|html?)$/i],
+];
+const eDocumento = (u: URL) => u.protocol === 'https:' && !u.port && DOCUMENTI.some(([sito, forma]) => sito.test(u.hostname) && forma.test(percorso(u)));
 /** «Leggi …», «Riassumi …»: un ordine esplicito su quel link. */
 const ORDINE_LINK = /^\W*(?:gian ai[, ]+)?(?:puoi |potresti |mi )?(legg|apri|riassum|riassunt|guard|analizz|controll|estra|spieg|cosa (dice|contiene|c['’]è)|che (cosa )?(dice|c['’]è)|di (che )?cosa parla)/i, NON_APRIRLO = /(?<!\p{L})(?:non|senza|mai|evita(?: di)?)\s+(?:\p{L}+\s+)?(?:apr|legg|guard|visit|consult|usar)/iu;
 const senzaLink = (testo: string) => testo.replace(LINK, ' ').trim();
 /** Ha incollato il link per farlo leggere? Dentro una mail da correggere è solo testo, e «non aprire» vuol dire non aprire. */
 export const daLeggere = (testo: string) => { const t = senzaLink(testo); return !NON_APRIRLO.test(t) && (!t || ORDINE_LINK.test(t)); };
-/** Incollato da solo si apre soltanto un link di condivisione riconosciuto; su un altro sito serve l'ordine esplicito. */
-export const linkRiconosciuto = (testo: string) => ORDINE_LINK.test(senzaLink(testo)) || [...testo.matchAll(LINK)].every(([g]) => { const u = apri(g); return !u || !nascosto(u) || DI_CONDIVISIONE.test(u.hostname); });
+/** Tutti i link con una chiave scritti qui sono documenti condivisi riconosciuti. Dire «Leggi» non basta. */
+export const linkRiconosciuto = (testo: string) => [...testo.matchAll(LINK)].every(([g]) => { const u = apri(g); return !u || !nascosto(u) || eDocumento(u); });
 /** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
 export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
 
@@ -158,8 +170,8 @@ export function vaCercato(testo: string): boolean {
   return CARICA.test(testo) || TEMA.test(testo) || parlaDiQualcuno(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
 }
 
-const LEGAMI = new Set('il lo la gli le un uno una di del dello della dei degli delle da dal dalla in nel nella su sul sulla per con tra fra ed al alla ai alle'.split(' '));
-const pezzi = (t: string) => (t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).filter((p) => (p.length > 1 || /\d/.test(p)) && !LEGAMI.has(p));
+const LEGAMI = new Set('a e i o l d dell nell all dall sull un il lo la gli le un uno una di del dello della dei degli delle da dal dalla in nel nella su sul sulla per con tra fra ed al alla ai alle'.split(' '));
+const pezzi = (t: string) => (t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).filter((p) => !LEGAMI.has(p));
 /**
  * Un'AI può dire che serve cercare, non cosa far uscire: le sue parole valgono solo se stanno tutte in ciò che è ammesso (rilievo di Dot sulla PR 54).
  * Una sola parola estranea, magari ripresa da una risposta di prima, e si usa la domanda dell'utente.

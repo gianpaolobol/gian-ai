@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] Revisione di ChatGPT sulla PR 54: i link con una chiave si aprono solo se sono documenti condivisi riconosciuti; corretto un errore casuale del database finto a mezzanotte. Non pubblicato.
 - 2026-12-29 [Claude] Terzo giro di Dot sulla PR 54: le parole di ricerca scelte da un'AI valgono solo se vengono dall'utente. Non pubblicato.
 - 2026-12-29 [Claude] Secondo giro di Dot sulla PR 54: memoria comune spenta di partenza, risposte precedenti mai inviate ai motori, scuola e famiglia riconosciute in minuscolo. Non pubblicato.
 - 2026-12-29 [Claude] Corretti insieme i rilievi di Dot sulle PR 45-53: persone, link con chiave, memoria comune, quote di GPT-OSS 20B, seconda ricerca, scelta della repo. Provato con servizi finti; in attesa di revisione, non pubblicato.

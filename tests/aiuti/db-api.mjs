@@ -137,7 +137,9 @@ export class DbApi {
   chiama(nome, a) {
     const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
     const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni]);
-    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni] = prima; return { stato: 400, corpo: { message: e.message } }; }
+    // Come now() in PostgreSQL: l'ora è una per tutta la transazione, anche a cavallo della mezzanotte.
+    const vera = this.ora, adesso = vera(); this.ora = () => adesso;
+    try { return { stato: 200, corpo: this[nome](a) }; } catch (e) { [this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni] = prima; return { stato: 400, corpo: { message: e.message } }; } finally { this.ora = vera; }
   }
 }
 export const FIRME = {

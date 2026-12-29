@@ -157,7 +157,7 @@ describe('percorso', () => {
   });
   it('le parole scelte da un’AI si usano solo se stanno tutte in ciò che è ammesso', () => {
     expect(soloAmmesse('orari farmacie Modena', ['Quali farmacie ci sono a Modena?', 'e gli orari?'])).toBe(true); expect(soloAmmesse('Marta Verdi architetto', ['cerca mia sorella'])).toBe(false); expect(soloAmmesse('Marta Verdi architetto', ['cerca Marta Verdi'])).toBe(false);
-    expect(soloAmmesse('FANTASÌA srl', ['x'])).toBe(false); expect(soloAmmesse('prezzo del burro 42', ['prezzo burro'])).toBe(false); expect(soloAmmesse('prezzo del burro', ['Prezzo burro?'])).toBe(true); expect(soloAmmesse('Zoë 北京', ['zoe'])).toBe(false); expect(soloAmmesse('…', ['x'])).toBe(false);
+    expect(soloAmmesse('FANTASÌA srl', ['x'])).toBe(false); expect(soloAmmesse('prezzo del burro 42', ['prezzo burro'])).toBe(false); expect(soloAmmesse('prezzo del burro', ['Prezzo burro?'])).toBe(true); expect(soloAmmesse('Zoë 北京', ['zoe'])).toBe(false); expect(soloAmmesse('…', ['x'])).toBe(false); expect(soloAmmesse('prezzo burro X Y Z', ['prezzo burro'])).toBe(false);
   });
   it('la stessa ricerca non passa da una persona all’altra e un link con una chiave non parte', async () => {
     expect(await improntaDi('00000000-0000-4000-8000-0000000000aa', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));

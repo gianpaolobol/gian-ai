@@ -718,3 +718,13 @@ Dal rilievo di Dot sulla PR 54 (`d9ada5b0`). Prevale sulle sezioni precedenti.
 
 - `<<<WEB` dice che serve cercare, non cosa far uscire. Le parole dell'AI partono solo se stanno tutte nelle ultime quattro domande dell'utente o, dove già deciso, nei ricordi personali del proprietario (`soloAmmesse`). Una sola parola estranea e parte la domanda dell'utente. `portaRicordi` non esiste più.
 - Con GitHub, file o dati di altre app vale solo l'ultima domanda dell'utente.
+
+## [Claude] Rettifica: link con una chiave, solo documenti riconosciuti — 2026-12-29
+
+Dal rilievo R54-B1 di ChatGPT sulla PR 54 (`70d1b60f`). Prevale sulle sezioni precedenti.
+
+- Un link con una chiave si apre solo se sito **e** forma del percorso sono in `DOCUMENTI` (`src/server/ricerca.ts`). «Leggi» su un altro sito non basta: con quella regola tre link inventati per cambiare password o accettare un invito arrivavano a Tavily.
+- Un servizio si aggiunge a `DOCUMENTI` solo con la forma esatta che apre un documento, mai con il solo nome del sito, e con un caso che resta fermo in `tests/rilievi-dot.test.ts`.
+- `linkDiAccesso` guarda il percorso decodificato e vince sempre.
+- `soloAmmesse` conta anche le lettere singole.
+- Nel database finto l'ora è una per tutta l'operazione, come `now()`.
