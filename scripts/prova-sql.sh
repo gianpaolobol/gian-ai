@@ -273,6 +273,8 @@ scade; R3=$(scu "$K" "$F1"); scade; uguale "scaduta non vale più" "$(rip "$(suo
 R4=$(scu "$K" "$F1"); segnaT avviato "$(suo "$R4")"; uguale "accettato: niente da riprendere" "$(rip "$(suo "$R4")") $(scu "$K" "$F1")" "f gia"
 "${P[@]}" -c "update sculture set stato='ignoto' where utente='$A'"; scade; R5=$(scu "$K" "$F1"); segnaT rifiutato "$(suo "$R5")"; segnaT rifiutato "$(suo "$R5")"; uguale "rifiutato: un solo rimborso, e la tappa non entra nella prenotazione nuova" "$(usati) $(N=$(scu "$K" "$F1"); echo "${N%%:*}") $(rip "$(suo "$R5")")" "0 nuovo f"
 rifiutato "il client non riprende lavori 3D" $A "select riprendi_scultura('$A','$K',gen_random_uuid())"; rifiutato "il client non segna esiti con un tentativo" $A "select segna_scultura('$A','$K','rifiutato',30,gen_random_uuid())"; "${P[@]}" -c "delete from sculture where utente='$A'"
+"${P[@]}" -f server/supabase/migrations/0015_ricordi.sql
+rifiutato "K3 firma riservata al servizio" $A "select apri_chiave(gen_random_uuid(),'x',1,1,'cultura',2)"
 # Una copia per i confronti che girano in Node: il modello in memoria contro PostgreSQL, e la rotta vera con più sessioni insieme.
 "${P[@]}" -c "create database confronto template postgres"
 PROVA_PG="$D:$PORTA:confronto" PATH="$BIN:$PATH" npx vitest run tests/conformita.test.ts tests/due-sessioni.test.ts --no-file-parallelism
@@ -415,6 +417,7 @@ uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (sele
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
 "${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
 "${P[@]}" -f server/supabase/ritorno/0013.sql
+"${P[@]}" -f server/supabase/ritorno/0015.sql
 "${P[@]}" -f server/supabase/ritorno/0011.sql
 uguale "il ritorno rimette identiche le funzioni della 0001 e della 0008, con gli stessi permessi" "$(impronte)" "$PRIMA"
 uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api','turni_api','turni_rinunciati','eliminazioni_account','approvazioni')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'approvazione|chiav|_api$|turn[oi]|pause_in|restituisci|eliminazione' or proargnames @> array['p_turno']") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
