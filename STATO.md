@@ -6,7 +6,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 [Codex] 2026-12-29 — K1. Dopo la scheda GitHub i file, la cronologia e le modifiche usano l’ID della repo. Verificare su repo di prova prima del rilascio.
 
 ## Fase
-[Codex] Collaudo cumulativo delle bozze 60–74. Usare le singole PR per le decisioni di integrazione. Nessun rilascio da questo ramo.
+[Codex] Collaudo cumulativo delle bozze 60–74 e 76 dopo C1. Usare le singole PR per le decisioni di integrazione. Nessun rilascio da questo ramo.
 [Codex] Verifica anche il cambio di larghezza 375, 620, 320, 375 px e lo scorrimento successivo con le stesse soglie.
 `test interno`
 
