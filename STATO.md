@@ -16,6 +16,9 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
 5. Risposte in tempo reale (streaming).
 
+## Tempi di risposta
+[Codex] 2026-12-29 — Solo per richieste esatte di auguri o capacità della chat senza storico si evita una seconda AI. Attesa facoltativa ridotta per conti semplici. Restano le revisioni per temi delicati, dubbi e rigenerazioni.
+
 ## Chat lunghe in collaudo
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 

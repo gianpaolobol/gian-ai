@@ -4,7 +4,7 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
-import { DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
+import { CAPACITA, attesaRilettura, DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
 import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
@@ -273,6 +273,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     return true;
   };
   /** Un'AI diversa da chi ha scritto dice se la risposta basta. Null = nessuna è libera: si consegna. Due richieste. */
+  const conContesto = messaggi.length !== 1 || Boolean(allegato || o.fonti || app || o.esterna || o.immagine);
   const rileggi = async (autore: Modello, inviati: Messaggio[], testo: string, sospetto: string | null): Promise<string | null> => {
     const dove = { ...perimetroDi(o), chiuso: privata };
     const liberi = disponibili({ ...o, soltanto: undefined }).filter((x) => puoRileggere(x.fornitore, autore.fornitore, dove, env) && x.etichetta !== autore.etichetta && RILETTORI.includes(x.etichetta))
@@ -290,7 +291,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       r = await chiama(`${baseDi(g.fornitore, env)}/chat/completions`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env[FORNITORI[g.fornitore].chiave]}` },
         body: corpoSicuro({ model: g.modello, messages: domandaAlRilettore(inviati, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
-        signal: AbortSignal.timeout(Math.max(1, Math.min(9_000, fine - Date.now()))),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(attesaRilettura(ultima, { contesto: conContesto, sospetto: Boolean(sospetto), delicato: imp.delicato, rifatta: imp.rifatta }), fine - Date.now()))),
       });
       corpo = await r.json().catch(() => null);
     } catch { console.warn(`[rilettura] ${g.id}: nessuna risposta`); return null; }
@@ -310,6 +311,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const trattenuta = Boolean(o.ricerca && (o.soloSeChiesta && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
   const web = (o.fonti && !o.aperto) || (allegato && opera) || o.soltanto || trattenuta || senzaWeb(domandaUtente) ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriSi : [];
+  // Per le due domande esatte sulle funzioni dell’app conosciamo già la risposta.
+  // Non dichiarare disponibile un motore se mancano permessi o verifica del piano.
+  if (!conContesto && !o.scelto && !o.soltanto && !o.vocale && !imp?.rifatta && CAPACITA.test(domandaUtente.trim())) {
+    const testo = /codex|claude|chatgpt/i.test(domandaUtente)
+      ? 'No, non interrogo Codex, Claude o ChatGPT per rispondere. Uso i modelli disponibili in Gian AI.'
+      : motori.length ? 'Sì, posso cercare sul web in questa chat, nei limiti delle quote disponibili.'
+        : 'Gian AI supporta la ricerca sul web. Per questo messaggio non è disponibile con i permessi e i motori attuali.';
+    return { testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
+  }
   let trovati: Fonte[] = [];
   /** Voci di una banca dati: nella risposta si mostrano una per una. */
   let voci: Voce[] = [];
@@ -569,7 +579,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // Prima di consegnarla la si fa rileggere, ma solo se resta di che rifarla: due richieste per rileggere, due per riprovare.
     const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
     if (daLeggere && imp && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
-      && daRileggere(ultima, { sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
+      && daRileggere(ultima, { contesto: conContesto, sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
       const manca = await rileggi(m, inviati, daLeggere, visto.sospetto);
       if (manca) {
         segnala('risposta insufficiente: si rifà');
