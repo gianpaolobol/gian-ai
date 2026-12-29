@@ -24,5 +24,7 @@ export const POST = rotta(async (req) => {
   if (!titolo) throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
   const t = await apriTappa<Controllata>(segretoServer(), scopo, utente.id, c.continua);
   if (!t) throw new ErroreApi(409, 'scaduta', 'Il controllo è scaduto: premi di nuovo Approva.');
-  return conTurno(utente.id, async () => Response.json(await apriPullRequest(c.repo, t, titolo, modifiche)));
+  return conTurno(utente.id, async () => Response.json(await apriPullRequest(c.repo, t, titolo, modifiche)), {
+    p_messaggio: approvazione, p_impronta: await improntaDi([c.repo, modifiche]),
+  });
 });

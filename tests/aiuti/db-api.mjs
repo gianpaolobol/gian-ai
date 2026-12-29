@@ -87,6 +87,11 @@ export class DbApi {
     r.secondi += a.p_secondi; r.richieste++; r.minuto = min; r.delMinuto = nel + 1; i.giorno = oggi; i.richieste = tutte + 1; return 'ok';
   }
   apri_lavoro(a) {
+    if ('p_messaggio' in a || 'p_impronta' in a) {
+      if (!this.padrone(a.p_utente)) return 'riservato';
+      const v = this.approvazioni.get(a.p_messaggio);
+      if (!v || v.utente !== a.p_utente || v.impronta !== a.p_impronta || (this.messaggi && this.messaggi.get(a.p_messaggio) !== a.p_utente)) return 'proposta';
+    }
     if (this.rinunciati.has(a.p_turno)) return 'rinunciato'; if (this.elimina(a.p_utente)) return 'eliminazione'; const p = this.persone.get(a.p_utente); if (!p || p.proprietario === null) return 'non_invitato';
     for (const [id, t] of this.turni) if (t.utente === a.p_utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
     if (this.turni.has(a.p_turno)) throw new Error('turno già aperto');
@@ -147,7 +152,7 @@ export const FIRME = {
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
   prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
   prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
-  apri_lavoro: ['p_utente', 'p_turno'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
+  apri_lavoro: ['p_utente', 'p_turno', 'p_messaggio?', 'p_impronta?'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
   prenota_modello: ['p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
   restituisci_uso: ['p_utente', 'p_delta', 'p_pause', 'p_giorno'], correggi_uso: ['p_utente', 'p_delta', 'p_pause'], registra_esiti: ['p_esiti'],
 };

@@ -75,6 +75,8 @@ async function rpc<T>(nome: string, argomenti: Record<string, unknown>): Promise
 const incerto = () => new ErroreApi(503, 'contatori', 'Servizio momentaneamente non disponibile.');
 
 const RIFIUTI: Record<string, [number, string]> = {
+  riservato: [403, 'Solo il proprietario può approvare questa modifica.'],
+  proposta: [409, 'Questa proposta non è più nella tua cronologia o è cambiata. Rifai la domanda.'],
   non_invitato: [403, 'Gian AI è su invito: questo indirizzo non è abilitato. Chiedi a chi te ne ha parlato.'],
   spento: [503, 'Gian AI è temporaneamente in pausa.'],
   limite_minuto: [429, 'Troppe richieste ravvicinate: riprova tra un minuto.'],
@@ -137,9 +139,9 @@ export async function iniziaChat(utente: string, secondi: number, argomento: Arg
  * Il turno di una rotta che non prenota l'uso ma spedisce, scrive o consegna: GitHub, modelli 3D, giudizi, abilità, inviti. Senza, un account eliminato
  * nel frattempo non fermerebbe nulla. Costa due delle dieci richieste, apertura e fine. Prima dell'apertura non si fa altro che `autentica`.
  */
-export async function conTurno(utente: string, lavoro: () => Promise<Response>): Promise<Response> {
+export async function conTurno(utente: string, lavoro: () => Promise<Response>, proposta?: { p_messaggio: number; p_impronta: string }): Promise<Response> {
   const turno = new Turno();
-  await apri(turno, 'apri_lavoro', { p_utente: utente }, 0, daStringa(LAVORO));
+  await apri(turno, 'apri_lavoro', { p_utente: utente, ...proposta }, 0, daStringa(proposta ? [...LAVORO, 'proposta', 'riservato'] : LAVORO));
   try { return await consegnaApp(turno, await lavoro()); } catch (e) { await fineTurno(turno); throw e; }
 }
 /** La risposta di una rotta dell'app, consegnata dentro il suo turno: `delta` e `pause` partono con la fine, dopo che è uscita. */
