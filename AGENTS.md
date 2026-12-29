@@ -657,3 +657,13 @@ Gian ha chiesto di nuovo di togliere i limiti sulle persone, perché ciò che è
 - `vitaPrivata` non cambia: casa, numeri personali, spostamenti e salute non si cercano. Sparsi non fanno danno, raccolti insieme servono a rintracciare qualcuno. Gian ne è informato.
 - Rilievi di Gian (29/12/2026): «cellulare di» e un nome si cerca comunque sia scritta la domanda, senza dire il mestiere. Al motore va «contatti di lavoro di» (`recapitiDiLavoro`) e si riporta solo un numero pubblicato per il lavoro: Gian ha chiesto di togliere anche questo, non fatto. Cellulare privato, di un ex, di un vicino o di un familiare: chiuso. Cambia una prova scritta dopo il rilievo `bd6cc38f` di Dot: va riguardata.
 - Codice fiscale di aziende ed enti si cerca; «targa di» seguito da una provincia non è una persona. Targa e codice fiscale di una persona restano chiusi (Gian ha chiesto di toglierli il 29/12/2026: non fatto).
+
+## [Claude] Web acceso anche con GitHub, file e link — 2026-12-29
+
+Decisione di Gian, solo per il proprietario (`aperto`). Prevale sulle sezioni precedenti dove dicono «mai ricerca nelle chat nate da GitHub» e «una chat con un allegato non cerca mai». Per gli invitati non cambia nulla: `dati.tsx` promette loro il contrario.
+
+- **GitHub.** Si cerca se l'utente lo chiede o se lo chiede l'AI. Al motore va solo l'ultima domanda dell'utente (`soloUltima`), mai parole scelte da un'AI che ha davanti il codice.
+- **File.** Si cerca senza dire «cerca sul web». Non partono né il contenuto né il nome del file. Mai mentre si crea o si ritocca un'opera.
+- **Con file o codice davanti** si usa solo Tavily: Groq risponderebbe senza vederli. I collegamenti verso pagine non lette si tolgono (`soloFonti`).
+- **Link di condivisione o firmati.** Partono solo se li ha incollati per farli leggere (`daLeggere`), solo verso Tavily (`corpoDelLink`), mai verso le AI. Restano fermi quelli che aprono un account: password, sessioni, chiavi di servizi, recuperi (`linkDiAccesso`).
+- Limite: Tavily può conservare l'indirizzo e la pagina e usarli per addestrare. Detto a Gian.

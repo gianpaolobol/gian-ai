@@ -523,7 +523,7 @@ export default function Chat() {
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo apro?</Testo>
-            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Una chat che legge GitHub non va mai a Gemini e non cerca sul web. Ogni modifica passa dalla tua approvazione.</Testo>
+            <Testo tipo="nota" style={{ paddingBottom: 8 }}>Una chat che legge GitHub non va mai a Gemini. Se cerchi sul web parte solo la tua domanda, mai il codice. Ogni modifica passa dalla tua approvazione.</Testo>
             {repo ? <ScrollView style={{ flexGrow: 0 }}>
               {[{ nome: TUTTI, privato: true, descrizione: 'L’elenco. Per leggerne o modificarne una basta nominarla', aggiornato: '' }, ...repo].map((r) => (
                 <Pressable key={r.nome} role="radio" aria-label={nomeRepo(r.nome)} aria-checked={r.nome === fonte} onPress={() => { setFonte(r.nome); setPannello(null); }} style={[s.voceMenu, { minHeight: 58 }]}>

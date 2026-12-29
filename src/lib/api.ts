@@ -73,7 +73,7 @@ export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocal
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
   const daGithub = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
   const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA) || m.modello?.includes(SEGNO_ABILITA));
-  const r = await leggiSubito<Risposta>(await chiama('chat', { body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: !daGithub }), signal }));
+  const r = await leggiSubito<Risposta>(await chiama('chat', { body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: true, github: daGithub }), signal }));
   // In disparte: se non riesce non cambia nulla per chi sta leggendo.
   if (r.giudizio && !signal?.aborted) chiama('giudica', { body: JSON.stringify({ giudizio: r.giudizio, domanda: recenti.at(-1)?.testo, risposta: r.testo }) }).catch(() => {});
   return r;

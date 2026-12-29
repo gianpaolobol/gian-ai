@@ -109,14 +109,16 @@ export const POST = rotta(async (req) => {
       abilita,
       ultime: (p) => Object.assign(pause, p),
       esterne: (conMemoria ? 6 : 7) - inPiu,
-      impara: { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true },
+      impara: { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g') && corpo.github !== true, rifatta: corpo.rifai === true },
       riservata: chiusa(prima),
       soloMemoria: [...prima].every((x) => x === 'm'),
       vocale: corpo.vocale === true,
       // Senza un sì esplicito dell'app la ricerca resta spenta: vale per le chat nate da GitHub.
-      soloSeChiesta: prima.has('f'),
-      soloUltima: prima.has('a') || prima.has('f'),
-      ricerca: corpo.web === true && !prima.has('g') && !allegato ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
+      // Il proprietario ha scelto, solo per sé, il web anche con GitHub e con i file (29/12/2026). Al motore va comunque solo la sua ultima domanda.
+      aperto: utente.proprietario,
+      soloSeChiesta: prima.has('f') && !utente.proprietario,
+      soloUltima: prima.has('a') || prima.has('f') || prima.has('g') || corpo.github === true,
+      ricerca: corpo.web === true && (utente.proprietario || (!prima.has('g') && corpo.github !== true && !allegato)) ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
     if (r.chiediWeb) return await consegnaApp(turno, await locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []), -SECONDI_MESSAGGIO, pause);
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
@@ -125,7 +127,7 @@ export const POST = rotta(async (req) => {
     const provata = classe(adesso, prima, r.web), 
       // Con i soli ricordi si valuta lo stesso: al giudice vanno domanda e risposta, presso chi riceve già i ricordi. Altrimenti chi usa la memoria non insegna nulla.
       libera = provata === 'ordinario' || provata === 'pubblico' || ([...adesso, ...prima].every((x) => x === 'm') && DATI.every((x) => consenso.includes(x)));
-    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.github !== true && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       // Il giudice vedrebbe un testo diverso da quello mandato a chi ha risposto: si rinuncia.
       && redigi(domanda) === domanda && redigi(r.testo) === r.testo
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
