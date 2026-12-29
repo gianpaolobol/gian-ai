@@ -1,5 +1,9 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFName, PDFString, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+// Un solo modulo caricato su richiesta per i PDF di testo e i disegni.
+// Due importazioni dinamiche diverse spostano le librerie nel bundle iniziale di Metro.
+export { PDFDocument, rgb, fontkit };
+export { degrees, LineCapStyle } from 'pdf-lib';
 import { leggiBlocchi, nudo, type Tratto } from './testo';
 
 export type Caratteri = Record<'normale' | 'grassetto' | 'corsivo', ArrayBuffer>;
