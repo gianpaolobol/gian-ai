@@ -329,6 +329,12 @@ describe('regressioni del confronto reale [Codex]', () => {
     expect(motori()).toContain('tavily');
   });
 
+  it("accetta il nome riscontrato nella fonte ufficiale", async () => {
+    tavily = () => Response.json({ results: [{ title: "Santa Sede", url: "https://www.vatican.va/", content: "Il Papa in carica è Leone XIV" }] });
+    ai = () => "Il papa è Leone XIV.";
+    expect((await vai("Chi è il papa?")).testo).toContain("Leone XIV");
+  });
+
   it('preferisce fonti vaticane e non consegna un predecessore neppure come riserva', async () => {
     ai = () => 'Il papa in carica è Francesco.';
     const r = await vai('Chi è il papa?');

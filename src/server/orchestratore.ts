@@ -1,4 +1,5 @@
 import type { Avanza } from '@/lib/flusso';
+import { confermaNome, soloConferma } from './attualita';
 import { cautela, giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
 import { TurnoScaduto } from './turno';
@@ -166,6 +167,7 @@ function istruzioni(vocale: boolean, web = ''): string {
   return [
     'Sei Gian AI, un assistente chiaro e concreto. Rispondi nella lingua dell’utente, di norma in italiano.',
     `Oggi è ${giorno(0)}, domani è ${giorno(1)}, dopodomani è ${giorno(2)}. Non proporre eventi di altre date. Rispetta le preferenze alimentari esplicite anche quando leggi fonti esterne.`,
+    web ? 'Usa solo fatti documentati con luogo e giorno richiesti. Per il meteo conserva la località nei seguiti e dai la previsione o dichiara che manca. Per le notizie riporta fatti specifici. Per i prezzi verifica unità, negozio, valuta e mercato. Non duplicare la sezione Fonti.' : '',
     web || 'Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo e spiega che qui non puoi cercarlo.',
     vocale
       ? 'La risposta verrà letta ad alta voce: massimo tre frasi brevi, niente elenchi, simboli, codice o markdown.'
@@ -341,7 +343,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const controlla = !opera && !allegato && !o.fonti && !o.soltanto && !o.esterna && !app;
   const veg = controlla && vegetariano(ultima, suoi);
   const pontefice = controlla && papaAttuale(ultima);
-  const verifica = (t: string) => controlla ? incongruenza(ultima, t, veg, ora) : null;
+  const verifica = (t: string) => {
+    if (!controlla) return null;
+    return incongruenza(ultima, t, veg, ora) ||
+      (pontefice && !confermaNome(t, trovati) ? 'Riporta soltanto il nome pontificale completo confermato dalle fonti vaticane attuali.' :
+        soloConferma(domande, t) ? 'Dai la previsione per la località già indicata o spiega quali dati mancano.' : null);
+  };
   const precisa = (r: Risposta): Risposta => {
     const nota = controlla && r.id && cautela(ultima, r.testo, veg, ora);
     return nota ? { ...r, testo: r.testo + '\n\n' + nota } : r;
@@ -406,7 +413,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Pagine già trovate con la prima ricerca, se si sta riprovando con parole diverse. */
     let primaPassata: Trovata[] = [], diverse = '', riprovata = false;
     /** Le parole che vanno al motore, già ripulite: anche quelle della seconda ricerca nascono da qui, mai dalla domanda grezza. */
-    const base = recapitiDiLavoro(conDate(parole, ora));
+    const base = recapitiDiLavoro(conDate(pontefice ? 'Papa in carica oggi Santa Sede biografia del pontefice' : parole, ora));
     /** La seconda ricerca non è riuscita: si risponde con ciò che aveva trovato la prima. */
     const conLePrime = () => { trovati = scegli(primaPassata, base); avviso = ''; return null; };
     const sola = messaggi.length === 1 && !o.vocale && !mirata;

@@ -62,7 +62,7 @@ export function incongruenza(q: string, risposta: string, veg: boolean, ora: Dat
     }
   }
   // Un predecessore può essere citato come tale. Non fissiamo il successore nel codice.
-  const predecessore = /(?:^|\b(?:papa|pontefice|santo padre)(?: (?:attuale|in carica))?\s*(?:è|si chiama|:)\s*(?:papa )?)(?:francesco|bergoglio|benedetto xvi)\b/i;
+  const predecessore = /(?:^|\b(?:papa|pontefice|santo padre)(?: (?:attuale|in carica))?\s*(?:è|si chiama|:|(?:della chiesa cattolica )?è (?:ricopert[oa]|rivestit[oa]) da)\s*(?:papa )?)(?:francesco|bergoglio|benedetto xvi)\b/i;
   if (papaAttuale(q) && t.split(/[.!?]/).some(frase => predecessore.test(frase.trim()) &&
       !/^(?:francesco|bergoglio|benedetto xvi)\b.{0,30}\b(?:predecessore|precedente|morto|era|fu|pontificato)\b/i.test(frase.trim())))
     return 'Verifica il pontefice in carica presso la Santa Sede, non un predecessore.';
