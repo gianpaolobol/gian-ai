@@ -179,8 +179,8 @@ export const salvaAbilita = (p: { id: string; nome: string; per_tutti: boolean; 
 export const trattieniAbilita = (id: string, nome: string, vista: string, motivo: string) => rpc<null>('trattieni_abilita', { p_id: id, p_nome: nome, p_vista: vista, p_motivo: motivo });
 export const elencaAbilita = () => rpc<{ id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number }[]>('elenca_abilita', {});
 /** Null = contrassegno già usato o giudice occupato. */
-export const prenotaGiudizio = async (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[]) =>
-  unoDi(await rpc<unknown>('prenota_giudizio', { p_impronta: impronta, p_candidati: candidati }), candidati);
+export const prenotaGiudizio = async (impronta: string, candidati: { id: string; fornitore: string; minuto: number; giorno: number }[], verifica?: { p_utente: string; p_consenso: Consenso }) =>
+  unoDi(await rpc<unknown>('prenota_giudizio', { ...verifica, p_impronta: impronta, p_candidati: candidati }), candidati);
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export async function chiaveAperta(turno: Turno, impronta: string, massimo: number, secondi: number, argomento: Argomento): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean; classifica: Classifica; consenso: Consenso } | 'limite' | null> {
   console.info(`[turno] ${turno.id}`);
@@ -219,19 +219,19 @@ const solo = (x: { id: string; fornitore: string; minuto: number; giorno: number
  * I contatori visti da un programma. Prima di ogni AI e di ogni motore di ricerca si rilegge la chiave, nello stesso passo
  * della prenotazione: un sì, un invio. `pausa` non fa richieste: le pause arrivano al database con `chiudiApi`, così il conto delle richieste esterne resta uno solo.
  */
-export const quotePer = (turno: Turno, daScrivere: Pause): Quote => ({
+export const quotePer = (turno: Turno, daScrivere: Pause, consenso: Consenso): Quote => ({
   prenota: async (candidati, pause) => {
-    const id = await turno.chiedi(() => rpc<string | null>('prenota_modello_chiave', { p_turno: turno.id, p_candidati: solo(candidati), p_pause: pause }), (x) => candidati.some((c) => c.id === x));
+    const id = await turno.chiedi(() => rpc<string | null>('prenota_modello_chiave', { p_consenso: consenso, p_turno: turno.id, p_candidati: solo(candidati), p_pause: pause }), (x) => candidati.some((c) => c.id === x));
     if (id === 'annullata' || turno.fermato) throw new Revocata();
     return unoDi(id, candidati);
   },
   pausa: async (pause) => { Object.assign(daScrivere, pause); },
 });
-export const ricercaConChiave = (turno: Turno, utente: string): Ricerca => ({
+export const ricercaConChiave = (turno: Turno, utente: string, consenso: Consenso): Ricerca => ({
   ...ricercaPer(utente, false), severa: true,
   prenota: async (motori, pause, _, prima) => {
     const motore = (x: unknown): x is { id: string } => oggetto(x) && soltanto(x, 'id') && motori.some((m) => m.id === x.id);
-    const r = await turno.chiedi(() => rpc<unknown>('prenota_ricerca_chiave', { p_turno: turno.id, p_prima: prima, p_candidati: solo(motori), p_pause: pause }), motore);
+    const r = await turno.chiedi(() => rpc<unknown>('prenota_ricerca_chiave', { p_consenso: consenso, p_turno: turno.id, p_prima: prima, p_candidati: solo(motori), p_pause: pause }), motore);
     if (turno.fermato) throw new Revocata();
     // Quattro risposte e nessun'altra. Una ricerca conservata qui non è prevista: per un programma non si riusa nulla.
     if (motore(r)) return r;
@@ -323,9 +323,19 @@ export async function prenotaScultura(utente: string, codice: string, impronta: 
 export const riprendiScultura = async (utente: string, codice: string, tentativo: string) => (await rpc<boolean>('riprendi_scultura', { p_utente: utente, p_codice: codice, p_tentativo: tentativo })) === true;
 export const segnaScultura = (utente: string, codice: string, esito: 'avviato' | 'ignoto' | 'rifiutato', secondi: number, tentativo: string) => rpc<null>('segna_scultura', { p_utente: utente, p_codice: codice, p_esito: esito, p_secondi: secondi, p_tentativo: tentativo });
 
-export const ricercaPer = (utente: string, riusa: boolean): Ricerca => ({
+export const quoteConConsenso = (utente: string, consenso: Consenso): Quote => ({
+  ...quote,
+  prenota: async (candidati, pause) => unoDi(await rpc<unknown>('prenota_modello', {
+    p_utente: utente, p_consenso: consenso, p_candidati: solo(candidati), p_pause: pause,
+  }), candidati),
+});
+
+export const ricercaPer = (utente: string, riusa: boolean, consenso?: Consenso): Ricerca => ({
   ambito: utente, riusa,
-  prenota: (motori, pause, impronta, prima) => rpc<EsitoPrenotazione>('prenota_ricerca', {
+  autorizzaArchivio: async () => consenso !== undefined && await rpc<unknown>('consenso_ancora', {
+    p_utente: utente, p_consenso: consenso,
+  }) === true,
+  prenota: (motori, pause, impronta, prima) => rpc<EsitoPrenotazione>('prenota_ricerca', { p_consenso: consenso,
     p_utente: utente, p_impronta: impronta, p_prima: prima, p_candidati: motori.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
   }),
   salva: async (impronta, r) => { await rpc('salva_ricerca', { p_impronta: impronta, p_risposta: r }); },

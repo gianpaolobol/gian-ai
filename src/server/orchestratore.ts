@@ -364,9 +364,19 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const trovato = passato || link ? null : temaDi(ultima);
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
     const tema = social && !['youtube', 'reti-aperte'].includes(trovato?.id ?? '') ? null : trovato;
-    if (archivi && (passato || tema?.fonti.length) && esterne >= 4) {
-      const r: Awaited<ReturnType<typeof sfoglia>> = passato ? await sfoglia(passato, chiama) : await interroga(tema!, ultima, chiama, env);
+    const autorizza = privata ? web?.autorizzaArchivio : undefined;
+    if (archivi && (passato || tema?.fonti.length) && esterne >= (autorizza ? 6 : 4)) {
+      // Ogni fonte, inclusa la seconda lettura Wayback, ottiene il proprio
+      // permesso immediatamente prima di ricevere la domanda.
+      let negata = false;
+      const consulta: typeof fetch = autorizza ? async (url, init) => {
+        esterne--;
+        if (!await autorizza().catch(() => false)) { negata = true; throw new Revocata(); }
+        return chiama(url, init);
+      } : chiama;
+      const r: Awaited<ReturnType<typeof sfoglia>> = passato ? await sfoglia(passato, consulta) : await interroga(tema!, ultima, consulta, env);
       esterne -= r.usate;
+      if (negata) return nulla('Non ho potuto confermare il permesso di consultare gli archivi. Controlla i permessi e riprova.');
       if (r.muta) return { ...nulla(o.vocale ? r.muta.replace(' Puoi aprirle da qui:', ' Apri la chat per i collegamenti.') : conVoci(r.muta, r.voci)), web: true };
       if (r.voci.length) { voci = r.voci; trovati = r.voci; avviso = ''; return null; }
       if (passato) return nulla(`La Wayback Machine non ha copie leggibili di ${passato.sito} o in questo momento non risponde. Puoi controllare qui: https://web.archive.org/web/*/${passato.sito}`);
