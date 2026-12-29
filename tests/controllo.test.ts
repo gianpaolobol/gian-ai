@@ -295,3 +295,32 @@ describe('voti puliti', () => {
     for (const c of ['{"voto": 99}', '{"voto": -3, "difetto": "errore"}', '{"voto": "dieci"}', '', '[]']) { parere = () => Response.json({ choices: [{ message: { content: c } }] }); chiamate = []; const r = await chiedi(); expect(r.testo).toBe(BUONA); expect(chiamate).toHaveLength(1); }
   });
 });
+
+describe('rilettura selettiva [Codex]', () => {
+  it('limita la sola attesa facoltativa', async () => {
+    const { attesaRilettura } = await import('@/server/controllo');
+    const x = { delicato: false, sospetto: false };
+    expect(attesaRilettura(x)).toBe(3000);
+    for (const motivo of [{ sospetto: true }, { delicato: true }, { rifatta: true }]) expect(attesaRilettura({ ...x, ...motivo })).toBe(9000);
+    expect(daRileggere('Scrivi una mail e verifica il contratto', x)).toBe(true);
+  });
+
+  it('una bozza semplice è pronta dopo la prima risposta, senza prenotare il revisore', async () => {
+    risposte = ['La bici è pronta per il ritiro domani fino alle 19.'];
+    const r = await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Scrivi una mail al cliente, la bici è pronta fino alle 19' }] });
+    expect(r.testo).toContain('19');
+    expect(chiamate).toHaveLength(1);
+    expect(pareri).toHaveLength(0);
+    expect(prenotati).toHaveLength(1);
+  });
+
+  it('non salta revisioni delicate, risposte sospette, richieste di rifare o compiti estesi', () => {
+    const x = { delicato: false, sospetto: false };
+    for (const t of ['Scrivi un messaggio di auguri', 'Riesci a cercare su internet?', 'Quando rispondi usi anche Codex o Claude?']) {
+      expect(daRileggere(t, x)).toBe(false);
+      for (const motivo of [{ sospetto: true }, { delicato: true }, { rifatta: true }]) expect(daRileggere(t, { ...x, ...motivo })).toBe(true);
+    }
+    expect(daRileggere('Scrivi una mail ' + 'con dettagli '.repeat(20), x)).toBe(true);
+    expect(daRileggere('Puoi cercare su internet un medico?', x)).toBe(true);
+  });
+});

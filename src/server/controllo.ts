@@ -102,10 +102,18 @@ export function esamina(domanda: string, risposta: string): Esame {
   return ok;
 }
 
-/** Un saluto no, una domanda vera sempre: anche l'AI migliore ogni tanto sbaglia. A fermarsi ci pensano le quote gratuite. */
-export function daRileggere(domanda: string, x: { sospetto: boolean; delicato: boolean; rifatta?: boolean }): boolean {
+// [Codex] Per una bozza breve
+// o una domanda sulle capacità dell'app non serve una seconda generazione.
+const BREVE = /^(?:(?:scrivi(?:mi)?|prepara(?:mi)?) (?:un[ao]? |un['’])?(?:(?:e-?)?mail|messaggio|saluto|sms)\b|(?:riesci a|puoi|sai) (?:cercare|navigare) (?:su|sul|in) (?:internet|web|rete)\s*\??$|(?:quando rispondi )?usi (?:anche )?(?:codex|claude|chatgpt)(?: (?:o|e) (?:codex|claude|chatgpt))?\??$)/i;
+type Priorita = { sospetto: boolean; delicato: boolean; rifatta?: boolean };
+const importante = (x: Priorita) => x.sospetto || x.delicato || Boolean(x.rifatta);
+export const attesaRilettura = (x: Priorita) => importante(x) ? 9_000 : 3_000;
+export function daRileggere(domanda: string, x: Priorita): boolean {
   const d = domanda.trim();
-  return x.sospetto || x.delicato || Boolean(x.rifatta) || !(d.length < 12 || (d.length < 60 && VUOTA_CHIESTA.test(d)));
+  if (importante(x)) return true;
+  if (d.length < 12 || (d.length < 60 && VUOTA_CHIESTA.test(d))) return false;
+  const articolata = /\b(?:spiega|analizza|confronta|verifica|calcola|valuta|diagnosi|farmaci|contratto|diffida|salute)\b/i.test(d);
+  return articolata || d.length > 180 || !BREVE.test(d);
 }
 
 /**

@@ -4,7 +4,7 @@ import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { DELICATI } from './argomenti';
-import { DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
+import { attesaRilettura, DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
 import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
@@ -290,7 +290,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       r = await chiama(`${baseDi(g.fornitore, env)}/chat/completions`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env[FORNITORI[g.fornitore].chiave]}` },
         body: corpoSicuro({ model: g.modello, messages: domandaAlRilettore(inviati, testo, sospetto), temperature: 0, [g.fornitore === 'groq' ? 'max_completion_tokens' : 'max_tokens']: 1_200, ...g.parametri }),
-        signal: AbortSignal.timeout(Math.max(1, Math.min(9_000, fine - Date.now()))),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(attesaRilettura({ sospetto: Boolean(sospetto), delicato: imp.delicato, rifatta: imp.rifatta }), fine - Date.now()))),
       });
       corpo = await r.json().catch(() => null);
     } catch { console.warn(`[rilettura] ${g.id}: nessuna risposta`); return null; }
