@@ -1,4 +1,4 @@
-import { ErroreApi, autentica, leggiConsenso, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
+import { ErroreApi, autentica, conTurno, leggiConsenso, leggiJson, quote, rotta, statoModelli } from '@/server/contesto';
 import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, type Modello } from '@/server/modelli';
 import { Esaurito, rispondi } from '@/server/orchestratore';
 
@@ -20,7 +20,7 @@ export const GET = rotta(async (req) => {
   return Response.json({ modelli: MODELLI.filter((m) => !FORNITORI[m.fornitore].sospeso).map(stato), contatori: await statoModelli() });
 });
 
-/** Una domanda vera a un solo modello, attraverso la stessa barriera dei costi della chat. */
+/** Una domanda vera a un solo modello, attraverso la stessa barriera dei costi della chat. Accesso, turno, permessi, fine e pause: ne restano cinque. */
 export const POST = rotta(async (req) => {
   const utente = await soloProprietario(req);
   const id = (await leggiJson(req, 1_000))?.modello;
@@ -28,13 +28,15 @@ export const POST = rotta(async (req) => {
   if (!m) throw new ErroreApi(400, 'formato', 'Modello sconosciuto.');
   const s = stato(m);
   if (!s.attivo) return Response.json(s);
+  return conTurno(utente.id, async () => {
   const inizio = Date.now();
   try {
-    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consenso: await leggiConsenso(utente.id), soltanto: m.id });
+    await rispondi([{ ruolo: 'user', testo: 'Rispondi solo: ok' }], quote, { proprietario: true, consenso: await leggiConsenso(utente.id), soltanto: m.id, esterne: 5 });
     return Response.json({ ...s, esito: 'funziona', ms: Date.now() - inizio });
   } catch (e) {
     if (!(e instanceof Esaurito)) throw e;
     await quote.pausa(e.pause);
     return Response.json({ ...s, esito: 'occupato o esaurito' });
   }
+  });
 });

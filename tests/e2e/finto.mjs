@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 // Supabase e fornitori AI finti, solo per le prove. Nessuna chiamata esce dal computer.
 import { createServer } from 'node:http';
+import { DbApi } from '../aiuti/db-api.mjs';
 
-const utente = { id: '00000000-0000-0000-0000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+const utente = { id: '00000000-0000-4000-8000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'prova@esempio.it', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: utente.id, exp: 4102444800, role: 'authenticated' })}.firma`;
 let contatore = 0;
-export const stato = { consenso: { permessi: ['gemini'], versione: 2 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
+/** Il database delle chiavi, uno per ogni giro di prove. */
+function apiDi(stato, id) { if (!stato.api) { stato.api = new DbApi(); stato.api.persone.set(id, { proprietario: true }); stato.api.piano = 1e9; Object.assign(stato.api.imp, { giornoMax: 1e9, minutoMax: 1e9 }); } return stato.api; }
+
+export const stato = { consenso: { permessi: ['gemini'], versione: 2 }, sculture: {}, hf: { sonno: true, conto: { name: 'prova', isPro: false, canPay: false }, lavori: {}, eventi: {}, foto: [], dura: 6000 }, create: [], conversazioni: [], messaggi: [], uso: 0, esiti: [], giudizi: [], riletture: [], viste: [], schede: [], compilazioni: 0, disegni: [], chiamate: [], pause: {}, tuttiEsauriti: false, eliminato: false, rami: [], pr: [], idRepo: 900000007, github: [], ricordi: [], richiesteAi: [], ricerche: [], trascrizioni: [], whisperRotto: false, groqWebEsaurito: false, inviti: ['amico@esempio.it'], account: {}, codici: [] };
 let attuale = 'prova@esempio.it';
 const sessione = () => ({ access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...utente, email: attuale } });
 const no = { 'x-supabase-api-version': '2024-01-01' };
@@ -30,6 +34,7 @@ export const server = createServer(async (req, res) => {
     stato.account[email] = { password, confermato: false }; return dai({ ...utente, email, identities: [{ id: '1' }] });
   }
   if (p === '/auth/v1/token') {
+    if (u.searchParams.get('grant_type') === 'refresh_token') return dai(sessione());
     const { email, password } = j(), a = stato.account[email];
     if (!a || a.password !== password) return dai({ code: 'invalid_credentials', message: 'x' }, 400, no);
     if (!a.confermato) return dai({ code: 'email_not_confirmed', message: 'x' }, 400, no);
@@ -52,24 +57,33 @@ export const server = createServer(async (req, res) => {
   if (p.startsWith('/rest/v1/rpc/')) {
     if (req.headers.apikey !== 'sb_secret_prova') return dai({}, 403);
     const a = j();
+    // Il turno dell'app sta nello stesso modello dei programmi: chi elimina l'account lo aspetta.
+    if (a.p_turno && /(prenota_uso|inizia_chat)$/.test(p)) { const r = apiDi(stato, utente.id).chiama('prenota_uso', { p_utente: utente.id, p_secondi: a.p_secondi, p_turno: a.p_turno }); if (r.corpo !== 'ok') return dai(p.endsWith('prenota_uso') ? r.corpo : { esito: r.corpo }, r.stato); }
     if (p.endsWith('prenota_uso')) { stato.uso += a.p_secondi; return dai('ok'); }
     // Esperienza finta: GPT-OSS 120B è nettamente la migliore, così l'ordine è prevedibile.
     const esperienza = ['scrittura', '*'].map((argomento) => ({ argomento, ia: 'GPT-OSS 120B', volte: 60, peso: 60, somma: 58 }));
     if (p.endsWith('inizia_chat')) { stato.uso += a.p_secondi; stato.esiti.push(...a.p_esiti); return dai({ esito: 'ok', classifica: esperienza, consenso: stato.consenso, abilita: /salvia/.test(a.p_testo ?? '') ? [{ id: 'orto', nome: 'Orto', istruzioni: 'Usa le schede.', del: '2026-12-26', voci: [{ titolo: 'Salvia', testo: 'Fiori viola' }] }] : [] }); }
-    stato.chiavi ??= [];
-    if (p.endsWith('crea_chiave')) { stato.chiavi.push({ id: crypto.randomUUID(), nome: a.p_nome, impronta: a.p_impronta, coda: a.p_coda, ricordi: a.p_ricordi, oggi: 0 }); return dai('ok'); }
-    if (p.endsWith('elenca_chiavi')) return dai({ chiavi: stato.chiavi.map(({ impronta, ...k }) => k), oggi: stato.usoApi ?? 0 });
-    if (p.endsWith('annulla_chiave')) { stato.chiavi = stato.chiavi.filter((k) => k.id !== a.p_id); return dai(null, 204); }
-    if (p.endsWith('chiave_esiste')) return dai(stato.chiavi.some((k) => k.impronta === a.p_impronta));
-    if (p.endsWith('apri_chiave')) { const k = stato.chiavi.find((x) => x.impronta === a.p_impronta); if (k) { k.oggi++; stato.usoApi = (stato.usoApi ?? 0) + 1; } return dai(k ? { utente: utente.id, ricordi: null } : null); }
+    // Le chiavi per altri programmi: lo stesso modello che `test:sql` confronta con PostgreSQL.
+    const api = apiDi(stato, utente.id), nome = p.split('/').at(-1);
+    if (['crea_chiave', 'elenca_chiavi', 'annulla_chiave', 'chiave_esiste', 'apri_chiave', 'prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api', 'fine_turno', 'prepara_eliminazione', 'rinuncia_eliminazione', 'apri_lavoro', 'approvazione_di'].includes(nome)) {
+      if (nome === 'approvazione_di') api.messaggi = new Map(stato.messaggi.filter((m) => m.ruolo === 'assistant').map((m) => [m.id, utente.id]));
+      if (nome === 'prenota_modello_chiave' && stato.tuttiEsauriti) return dai(null);
+      if (nome === 'fine_turno' && a.p_delta && !api.turni.get(a.p_turno)?.finito) stato.uso += a.p_delta;
+      if (nome === 'fine_turno') Object.assign(stato.pause, a.p_pause);
+      if (nome === 'prepara_eliminazione') { stato.tentativi = (stato.tentativi ?? 0) + 1; if (stato.eliminaLenta) await new Promise((r) => setTimeout(r, stato.eliminaLenta)); }
+      if (nome === 'annulla_chiave' && stato.annulloLento) await new Promise((r) => setTimeout(r, stato.annulloLento));
+      if (nome === 'apri_chiave') api.permessi.set(utente.id, stato.consenso);
+      const r = api.chiama(nome, a); return dai(r.corpo, r.stato);
+    }
     if (p.endsWith('elenca_abilita')) return dai([{ id: 'orto', nome: 'Orto', attiva: true, motivo: 'scende da 40 a 2 voci', aggiornata: '2026-12-26T01:00:00Z', controllata: '2026-12-26T02:00:00Z', voci: 40 }]);
     if (p.endsWith('registra_esiti')) { stato.esiti.push(...a.p_esiti); return dai(null, 204); }
     if (p.endsWith('leggi_classifica')) return dai(esperienza);
     if (p.endsWith('prenota_giudizio')) return dai(a.p_candidati[0].id);
     Object.assign(stato.pause, a.p_pause);
     if (p.endsWith('correggi_uso')) { stato.uso += a.p_delta; return dai(null, 204); }
-    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) { if (v.impronta !== a.p_impronta) return dai('diverso'); if (v.stato === 'avviato') return dai('gia'); if (v.fino > Date.now()) return dai('attendi'); v.fino = Date.now() + 60_000; return dai('riprova'); } if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000 }; stato.uso += a.p_secondi; return dai('nuovo'); }
-    if (p.endsWith('segna_scultura')) { const v = stato.sculture[a.p_codice]; if (a.p_esito === 'rifiutato') { if (v) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } } else if (v) Object.assign(v, { stato: a.p_esito, fino: Date.now() + 1_000 }); return dai(null, 204); }
+    if (p.endsWith('prenota_scultura')) { const k = a.p_codice, v = stato.sculture[k]; if (v) { if (v.impronta !== a.p_impronta) return dai('diverso'); if (v.stato === 'avviato') return dai('gia'); if (v.fino > Date.now()) return dai('attendi'); v.stato = 'invio'; v.fino = Date.now() + 60_000; v.ripresa = true; v.tentativo = crypto.randomUUID(); return dai(`riprova:${v.tentativo}`); } if (stato.pause[a.p_candidato.id]) return dai('esaurito'); stato.sculture[k] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000, tentativo: crypto.randomUUID() }; stato.uso += a.p_secondi; return dai(`nuovo:${stato.sculture[k].tentativo}`); }
+    if (p.endsWith('riprendi_scultura')) { const v = stato.sculture[a.p_codice], si = Boolean(v && v.tentativo === a.p_tentativo && v.stato === 'invio' && v.ripresa && v.fino > Date.now()); if (si) Object.assign(v, { ripresa: false, fino: Date.now() + 60_000 }); return dai(si); }
+    if (p.endsWith('segna_scultura')) { const v = stato.sculture[a.p_codice]; if (v?.tentativo !== a.p_tentativo) return dai(null, 204); if (a.p_esito === 'rifiutato') { if (v) { delete stato.sculture[a.p_codice]; stato.uso -= a.p_secondi; } } else if (v) Object.assign(v, { stato: a.p_esito, fino: Date.now() + 1_000 }); return dai(null, 204); }
     if (p.endsWith('leggi_consenso')) return dai(stato.consenso);
     if (p.endsWith('cambia_consenso')) { stato.consenso = { permessi: [...new Set([...(stato.consenso.versione === a.p_versione ? stato.consenso.permessi : a.p_base ?? stato.consenso.permessi), ...a.p_concedi])].filter((x) => !a.p_togli.includes(x)), versione: a.p_versione }; return dai(stato.consenso); }
     if (p.endsWith('prenota_modello')) return dai(a.p_candidati.find((c) => !stato.pause[c.id] && !stato.pause[`fornitore:${c.fornitore}`])?.id ?? null);
@@ -88,6 +102,7 @@ export const server = createServer(async (req, res) => {
     if (req.method === 'DELETE') { const id = Number(u.searchParams.get('id').slice(3)); stato.messaggi = stato.messaggi.filter((m) => m.id !== id); return dai(null, 204); }
     return dai(stato.messaggi.filter((m) => m.conversazione === u.searchParams.get('conversazione').slice(3)));
   }
+  if (p === '/rest/v1/approvazioni') { const con = u.searchParams.get('messaggio').slice(4, -1).split(',').map(Number); return dai([...apiDi(stato, utente.id).approvazioni].filter(([k]) => con.includes(k)).map(([messaggio, v]) => ({ messaggio, repo: v.repo }))); }
   if (p === '/rest/v1/ricordi') {
     const id = Number(u.searchParams.get('id')?.replace(/^\w+\./, ''));
     if (req.method === 'POST') { for (const r of [j()].flat()) stato.ricordi.unshift({ id: ++contatore, ...r }); return dai(null, 201); }
@@ -99,6 +114,7 @@ export const server = createServer(async (req, res) => {
   if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
   if (p === '/user/repos' && req.method === 'POST') { const r = j(); stato.github.push(['POST', p, r]); stato.create.push({ id: 900000020, full_name: `gianpaolobol/${r.name}`, private: r.private, description: r.description, owner: { login: 'gianpaolobol' }, default_branch: 'main', pushed_at: '2026-12-26T00:00:00Z' }); return dai({ full_name: `gianpaolobol/${r.name}`, html_url: `https://github.com/gianpaolobol/${r.name}` }, 201); }
+  if (p === '/graphql') { const { di, nome } = j().variables, r = stato.create.find((x) => x.full_name === `${di}/${nome}`); return dai({ data: { repository: r ? { databaseId: r.id, isPrivate: r.private, description: r.description, owner: r.owner, defaultBranchRef: { target: { oid: 'c'.repeat(40) } } } : null } }); }
   if (p.endsWith('/dispatches')) { stato.github.push(['POST', p, j()]); return dai(null, 204); }
   if (p.endsWith('/workflows/pubblica-app.yml/runs')) return dai({ workflow_runs: stato.github.filter(([, v]) => v.endsWith('/dispatches')).map(([, , c]) => ({ display_title: `Pubblica ${c.inputs.repo} · ${c.inputs.segno}`, status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' })) });
   { const mia = stato.create.find((r) => p === `/repos/${r.full_name}`); if (mia) return dai(mia); }
@@ -121,9 +137,15 @@ export const server = createServer(async (req, res) => {
     }
     if (p.startsWith('/gradio_api/file=/tmp/officina-x/')) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64')); }
   }
-  if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'prova/penna-viva', private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'prova/girello', private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
-  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/prova/penna-viva/pull/12' } : {}, 201); }
-  if (p === '/repos/prova/penna-viva') return dai({ id: 900000007, private: true, default_branch: 'main' });
+  if (p === '/user/repos') return dai([...stato.create, { id: 900000007, full_name: 'gianpaolobol/penna-viva', owner: { login: 'gianpaolobol' }, private: true, description: 'App per scrivere libri', pushed_at: '2026-12-20T00:00:00Z' }, { id: 900000008, full_name: 'gianpaolobol/girello', owner: { login: 'gianpaolobol' }, private: false, description: 'Display a palette', pushed_at: '2026-12-19T00:00:00Z' }]);
+  // Come GitHub: un ramo nasce una volta sola, e le pull request si ritrovano dal ramo.
+  if (p.endsWith('/git/refs') && req.method === 'POST' && stato.rami.includes(j().ref)) return dai({ message: 'Reference already exists' }, 422);
+  if (p.endsWith('/pulls') && req.method === 'GET' && u.searchParams.has('head')) return dai(stato.pr.filter((x) => `gianpaolobol:${x.head}` === u.searchParams.get('head')));
+  if (p.endsWith('/git/refs') && req.method === 'POST') stato.rami.push(j().ref);
+  if (p.startsWith('/repos/') && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
+  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
+  if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: stato.idRepo, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
+  if (p === '/repos/gianpaolobol/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
   if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });
   if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });

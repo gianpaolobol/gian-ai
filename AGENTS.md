@@ -465,3 +465,143 @@ Dalla revisione di ChatGPT sulla PR 40 (API40-1…7), consegnata da Gian. Preval
 - **Freno.** 20 tentativi al minuto per indirizzo con chiavi non ancora riconosciute, 60 con una chiave buona. Sta nella memoria di ogni copia del server: limita chi insiste, non è una garanzia.
 - **Altri siti.** Expo risponde di sì da solo alle richieste preliminari: ogni rotta di questa API esporta `OPTIONS` con un rifiuto. `expo serve` in locale risponde prima di noi, quindi si controlla online dopo la pubblicazione.
 - Il ritorno della 0011 cancella le chiavi: vanno ricreate.
+
+## [Claude] Rettifica: web e chiavi annullate nell'API — 2026-12-27
+
+Dalla seconda revisione di ChatGPT sulla PR 40 (`e3ed1920` su GIA-112) e da un ricontrollo di Claude. Prevale sulle due sezioni sull'API.
+
+- **Web.** Prima bastava la parola «online» o un link dentro un documento. Ora vale solo `vuoleWeb`: un ordine all'inizio, su una riga sola, fino a 300 caratteri («Cerca sul web …»). La regola più larga della chat (`cercaChiesta`) non decide mai per un programma.
+- **Chiave annullata.** Si rilegge a ogni AI interpellata, nello stesso passo della prenotazione (`prenota_modello_chiave`), e prima di consegnare. Ciò che è già partito non si richiama.
+- **Dieci richieste.** All'orchestratore ne restano 6: una serve al controllo finale della chiave.
+
+## [Claude] Rettifica: web, dieci richieste e revoca nell'API — 2026-12-28
+
+Dalla terza revisione di ChatGPT sulla PR 40 (`c6246277`, API40C-1…3), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Web.** Il permesso sta nella chiave (`chiavi_api.web`, spento di partenza), non nel testo. In più `vuoleWeb` dice cosa è ammesso: «Cerca sul web» e parole semplici, fino a 200 caratteri. Ogni separatore, segno invisibile, virgoletta, punteggiatura o indirizzo esclude la ricerca. Limite: un titolo fatto solo di parole semplici resta uguale a un ordine; per questo serve anche la chiave.
+- **Archivi.** Per un programma non si usano: non si prenotano, quindi non ci sarebbe dove ricontrollare la chiave.
+- **Revoca.** `chiave_viva` rilegge chiave e ruolo, aspettando chi annulla, prima di ogni AI, di ogni motore e della consegna. Una revoca lancia `Revocata`, che nessuno deve inghiottire. Ciò che è già partito non si richiama.
+- **Dieci richieste.** Una sola chiusura, `chiudi_api`: pause, controllo finale e secondi restituiti insieme. Dopo non parte nulla. `quotePer` raccoglie le pause senza fare richieste. Il conto di OpenRouter si controlla prima di prenotare.
+- Chi tocca la rotta, i contatori o l'orchestratore esegue `tests/esterna-limiti.test.ts` con più semi: `SEME=1 npx vitest run tests/esterna-limiti.test.ts`.
+
+## [Claude] Rettifica: turni a scadenza nell'API — 2026-12-28
+
+Dalla quarta revisione di ChatGPT sulla PR 40 (`8b206bcb`, API40D-1…5), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Turno.** Il blocco del database finisce prima dell'invio: rileggere la chiave sposta solo la finestra. Ogni sì è un turno a scadenza (`src/server/turno.ts`, `turni_api`), contato qui da prima di chiedere e più lungo nel database di `MARGINE`. Vale per un solo invio o una sola consegna; scaduto, l'invio si interrompe.
+- **Annullare ha due momenti.** Chiesto: nessun nuovo sì, da subito. Confermato: `annulla_chiave` risponde zero, nessun turno è più valido e non esce più nulla. «Annullata» si dice solo allora, al massimo dopo 33 secondi. Vale anche per l'eliminazione dell'account.
+- Per un programma si esce solo con `turno.fetch` e si consegna solo con `corpoNelTurno`. Mai `fetch` diretto in quella rotta.
+- **OpenRouter.** Il conto si controlla prima di cominciare e deve valere per tutta la domanda. Mai `/key` dopo una prenotazione: se è scaduto non si spedisce.
+- **Secondi.** Si restituiscono alla prenotazione, nel suo giorno e una volta sola: nel turno per l'API, con `restituisci_uso` per chat, voce, immagini e modelli 3D.
+- **Database finto.** Uno solo, `tests/aiuti/db-api.mjs`. Chi cambia la 0011 cambia anche quello: `test:sql` li confronta a caso e prova la rotta con dodici sessioni PostgreSQL.
+- Limite: byte già spediti, o un processo sospeso fra controllo e invio più a lungo di `MARGINE`, non si possono richiamare: i fornitori non accettano un contrassegno da verificare.
+
+## [Claude] Rettifica: conferma senza orologi, eliminazione, OpenRouter — 2026-12-28
+
+Dalla quinta revisione di ChatGPT sulla PR 40 (`9969705f`, API40E-1…4), consegnata da Gian. Prevale sulla sezione «turni a scadenza» e sulle precedenti.
+
+- **Conferma.** Un turno resta aperto finché il server non chiama `fine_turno`, dopo aver smesso davvero (`Turno.butta`). `annulla_chiave` risponde `confermata` solo se tutti i turni sono finiti, `attesa` se un server sta finendo, `muta` se tace da dieci minuti. Nessun orologio porta mai a `confermata`: i secondi in `turno.ts` servono solo a non far durare troppo un turno.
+- **Una domanda.** `apri_chiave` apre il turno e prenota l'uso insieme; il codice del turno lo sceglie il server prima di chiedere. Chiusura e fine sono due delle dieci richieste.
+- **Eliminare l'account.** `prepara_eliminazione` annulla le chiavi e impedisce chiavi e sì nuovi nello stesso passo. L'impedimento si toglie solo con un rifiuto certo di Auth. Mai trattare un 404 o una risposta vuota come conferma: senza la 0011 l'account non si elimina, quindi la 0011 va eseguita prima di pubblicare.
+- **OpenRouter.** Ogni esito diverso da un sì chiaro toglie il sì di prima e quelli ancora in viaggio. Un no esplicito mette in pausa il fornitore nel database, per le altre copie del server.
+- **Secondi.** Un consumo in più si segna sempre, anche con il giorno incerto; una restituzione solo con il giorno certo. `correggi_uso` prende i blocchi nello stesso ordine di `prenota_ricerca`.
+- **Prove.** `conformita.test.ts` confronta le tabelle dopo ogni operazione, senza tolleranze. `due-sessioni.test.ts` non azzera le quote e guarda da una sessione che non scrive. Chi tocca chat, voce, immagini o costi esegue `percorsi-limiti.test.ts` con più semi.
+
+## [Claude] Rettifica: silenzi, aperture tardive, chat ed eliminazione — 2026-12-28
+
+Dalla sesta revisione di ChatGPT sulla PR 40 (`8ccc932c`, API40F-1…6), consegnata da Gian. Prevale sulle sezioni precedenti sull'API.
+
+- **Decisione di Gian (28/12/2026).** Dopo l'annullamento nessuna nuova autorizzazione; per ogni domanda in corso può concludersi una sola operazione già autorizzata, invio o consegna; «annullata» si scrive solo a cose finite. Non vale per altri rischi.
+- **Parole.** I testi degli stati stanno in `src/lib/chiavi-testi.ts`. «Annullata» compare solo con `confermata`. Una revoca muta resta nell'elenco e si verifica con un tasto.
+- **Eliminare l'account.** Solo con `confermata`, mai con `muta`. Aspetta anche chat, dettatura, immagini e voce: ogni rotta che prenota l'uso apre un `Turno`, risponde con `consegnaApp` e in ogni altra uscita chiama `fineTurno`. Chi aggiunge una rotta così fa lo stesso. Un turno orfano si chiude solo a mano, con le prove descritte in `docs/RILASCIO.md`.
+- **Aperture tardive.** Apertura e rinuncia dello stesso turno passano una alla volta (blocco 13). La rinuncia a un turno mai visto resta scritta in `turni_rinunciati`. Ordine dei blocchi: turno 13, persona 11, righe dell'uso, modelli 112.
+- **Annullamento in viaggio.** Il server che lo riceve segna la chiave (`ferma`) prima di dirlo al database e non usa più nessun sì. Le altre copie lo sanno solo quando il database lo ha registrato: è un limite fisico, scritto nell'app come «non ancora registrato».
+- **Secondi.** Si correggono con `fine_turno(turno, delta, pause)`, nel giorno della prenotazione. Una risposta che non esce per colpa nostra non si paga.
+- **OpenRouter.** Il sì si ricontrolla un passo prima dell'invio, con due orologi. Un 402 di `/key` vale come conto a pagamento e arriva alle altre copie; un guasto toglie il sì solo qui.
+- **Prove.** Uscite dopo una richiesta: si sommano invii e consegna, e di ognuna si controlla quando era stata autorizzata.
+
+## [Claude] Rettifica: prima la registrazione, e solo risposte chiare — 2026-12-28
+
+Dalla settima revisione di ChatGPT sulla PR 40 (`458aac77`, API40G-1…3), consegnata su GIA-112. Prevale sulle sezioni precedenti sull'API.
+
+- **Decisione di Gian (28/12/2026, 14:18).** Il confine dell'annullamento è la registrazione nel database. Prima, un'altra copia del server può ancora accettare una domanda nuova e l'app lo scrive; la copia che ha ricevuto la richiesta si ferma subito. Dopo, nessun nuovo sì da nessuna copia. Il resto della decisione precedente non cambia.
+- **Ordine.** Chi annulla o elimina segna, registra e solo dopo recupera le fini non dette (`ripetiFini`). Nessuna attesa prima del segno.
+- **Risposte del database.** `rpc` rende `undefined` un corpo vuoto. Ciò che apre, autorizza o chiude accetta solo le risposte previste; ogni altra è come una risposta persa: il turno si finisce e i secondi tornano. Chi aggiunge un esito a una di quelle funzioni SQL lo aggiunge a `RIFIUTI`, altrimenti vale come errore.
+- **`turni_rinunciati` non si svuota da sola.** Nessun orologio prova che un'apertura non arriverà più. Ogni riga ha solo un codice a caso e una data, e nasce solo quando un'apertura si perde. Come toglierle a mano è in `docs/RILASCIO.md`.
+
+## [Claude] Rettifica: una forma per ogni risposta, un turno per ogni rotta, «Annulla» che annulla — 2026-12-28
+
+Dall'ottava revisione di ChatGPT sulla PR 40 (`4492ddad`, API40H-1…6), consegnata su GIA-112. Prevale sulle sezioni precedenti sull'API. La decisione di Gian sulla revoca non cambia.
+
+- **Risposte del database.** Un corpo che si interrompe è un errore, mai `null`. Ogni funzione ha il suo controllo di forma e solo quello: `daStringa` per `prenota_uso` e `apri_lavoro`, `daOggetto` per `inizia_chat` e `apri_chiave`. Un sì ad `apri_chiave` vale solo con persona e chiave valide: senza, il blocco locale di un annullamento non la vedrebbe. Un sì o un no si legge solo da `true` e `false`. Una prenotazione vale solo se nomina uno dei candidati chiesti (`unoDi`).
+- **Ricerca di un programma.** Quattro risposte e nessun'altra: `{}`, solo `limite`, solo `annullata`, solo `id` chiesto. Una ricerca conservata lì non è prevista. Un errore ferma la domanda (`severa`): non si prosegue senza web.
+- **Turno ovunque.** Ciò che spedisce, scrive fuori o consegna passa da `conTurno`: GitHub, modifiche, cantiere, abilità, 3D, giudizi, collaudo, inviti. Prima ci sono solo `autentica` e i controlli sulla richiesta. Costa due delle dieci richieste. Chi aggiunge una rotta così fa lo stesso e la aggiunge a `ROTTE` in `tests/ottava-revisione.test.ts`.
+- **Senza turno**, perché usano solo il database: `consenso`, `chiavi`, lettura di `account`, `classifica`, stato di `diagnosi`, `v1/models`. Le scritture di una persona eliminata le rifiuta il database.
+- **Due tappe.** Lettura di una repo, modifica e aggiornamento delle abilità non stanno più in dieci richieste: la prima risponde `continua`, chiuso con `src/server/tappa.ts` (due minuti, quella persona, quella richiesta), e l'app lo riporta. La prima tappa di una modifica non scrive nulla. Le regole di prima (repo ammesse, file riservati, ramo nuovo, Approva) non cambiano.
+- **Eliminare l'account.** I tentativi stanno in `src/lib/eliminazione.ts`. «Annulla», un'altra pagina, l'uscita e un account diverso fermano ogni tentativo nuovo. Una richiesta già partita non si richiama: si aspetta l'esito e lo si dice. Expo tiene viva una pagina coperta da un'altra: per fermare qualcosa serve `useFocusEffect`, non la pulizia di `useEffect`.
+- **Le chiavi** si annullano al primo tentativo di eliminazione e restano annullate anche se ci si ferma: l'app lo dice.
+
+## [Claude] Rettifica: due tappe senza attese, una sola pull request — 2026-12-28
+
+Richiesta di Gian: GitHub e abilità più veloci di prima delle due tappe. Più due osservazioni di Dot su GIA-112 (`e4631097`). Prevale sulla voce «Due tappe» della sezione precedente.
+
+- **Lettura di una repo.** Nessuna tappa: l'app chiede insieme i file (10 richieste) e la storia, cioè commit e PR (6). Senza la storia si risponde lo stesso.
+- **Scheda.** Con `GITHUB_REPO_AMMESSI=tutte` il nome sotto l'account del proprietario basta ad ammettere, quindi la scheda si chiede insieme ad albero e ricerca (`conScheda`) e se non va bene si butta tutto. I file si aprono solo dopo. Con gli ID o il marchio si aspetta. Vale perché **nessuna richiesta a GitHub segue un rinvio** (`redirect: 'manual'`): non toglierlo.
+- **Modifica.** Il controllo, che non scrive, parte quando la proposta compare (`preparaModifica`) e vale dieci minuti. Approva manda solo la scrittura. Prima di leggere o scrivere si rilegge la scheda: stesso ID, stesso proprietario, ancora ammessa.
+- **Una pull request per approvazione.** Il nome del ramo lo decide il controllo. GitHub crea un ramo una volta sola: chi arriva secondo riceve la pull request già aperta e non scrive. L'app tiene il controllo quando non sa com'è finita. Chi aggiunge un'altra scrittura con una tappa deve trovare un punto unico così.
+- **Abilità.** Fino a due file si finisce in una richiesta; il manifesto viaggia nella tappa. Dopo la prima, l'app ne chiede quattro insieme: il database dà a ognuna un'abilità diversa.
+- **Risposte.** `leggiSubito` legge la risposta appena è completa e non la interrompe mai: il server la chiude solo dopo aver detto al database che è uscita.
+- Chi tocca questi percorsi esegue `VELOCITA=1 npx vitest run tests/velocita.test.ts`: la prova fallisce se si torna più lenti della versione di partenza. I tempi di rete lì sono ipotesi, non misure.
+
+## [Claude] Rettifica: rifiuti esatti, repo di Gian prima di tutto, nulla in viaggio alla fine — 2026-12-28
+
+Dalla nona revisione di ChatGPT sulla PR 40 (`ce00457f`, API40I-1…8), presa in carico su richiesta di Gian. Prevale sulle sezioni precedenti. La decisione di Gian sulla revoca non cambia.
+
+- **Rifiuti.** Un rifiuto è solo `{ esito }`, e fra quelli che quella funzione può dare (`LAVORO`, `USO`). Un sì porta solo i campi suoi (`INIZIO`). Tutto il resto è una risposta incerta: il turno si finisce e i secondi tornano. Chi aggiunge un campo o un esito nella SQL lo aggiunge anche lì.
+- **UUID.** Persone e chiavi passano da `uuid()` di `src/lib/uuid.ts`, sempre minuscole. Mai confrontarle senza.
+- **Senza turno non si comincia.** Se `apri_lavoro`, `prenota_uso` o `inizia_chat` non ci sono (404) si risponde 503. `Turno.senza` e i ripieghi sulle vecchie funzioni non esistono più: la `0011` va eseguita prima di pubblicare, sempre.
+- **Eliminare l'account.** La richiesta parte con `solo` di `chiama`: subito prima dell'invio si ricontrollano «Annulla» e persona. Per altre azioni irreversibili si usa lo stesso.
+- **Una pull request per approvazione.** Il nome del ramo dipende solo da persona, repo, modifiche e proposta (`approvazione`): rifare il controllo dopo una scadenza o una risposta persa ridà lo stesso ramo. Il controllo cerca prima la pull request già aperta. Mai rimettere data o numeri a caso nel nome.
+- **Repo.** `ammessa` chiede sempre che il proprietario sia Gian, e poi l'ID, «tutte» o il marchio. Finché `schedaAmmessa` non ha risposto non si chiede altro di quella repo, nemmeno i nomi dei file, nemmeno con «tutte». `conScheda` non esiste più. Anche i manifesti delle abilità valgono solo per repo di Gian.
+- **Insieme.** Mai `Promise.all` sul server: si usa `insieme`, che aspetta tutti anche dopo un errore. I corpi delle risposte si leggono fino in fondo, anche quelli degli errori (`intera`).
+- **Modelli 3D.** Una ripresa si fa in due richieste dell'app: prima si chiede al motore, poi si spedisce. Così un rifiuto restituisce i 30 secondi.
+- **Velocità.** Sapere prima che la repo è ammessa costa un'attesa. La lettura torna ai tempi della versione di partenza; la prima domanda resta più rapida perché l'elenco è già pronto. Le soglie sono in `tests/velocita.test.ts`.
+
+## [Claude] Rettifica: una ripresa 3D si usa una volta — 2026-12-28
+
+Da un rilievo di Dot sulla PR 44 (`58e12ff8` e `391abaac` su GIA-112). Prevale sulla voce «Modelli 3D» della sezione precedente.
+
+- La tappa di una ripresa resta valida 45 secondi e può arrivare due volte: scadenza e cifratura non bastano. Ogni volta che un lavoro va a un mittente nasce un `tentativo`: viaggia nella tappa, `riprendi_scultura` dà un sì solo a quello di adesso e una volta sola, e `segna_scultura` accetta solo l'esito del tentativo in corso (tutto nella `0011`).
+- Regola generale: una tappa che porta a spedire o scrivere si consuma nel database, oppure in un punto che accetta una volta sola come il nome del ramo.
+- La seconda tappa fa 9 richieste su 10: non c'è posto per altro.
+- Nelle prove con più sessioni chi viene prima lo dice il database, con un controllo dentro la transazione: l'ora in cui la risposta torna in Node dipende dal carico.
+
+## [Claude] Rettifica: identità provata, approvazione legata al messaggio, corpi letti sempre — 2026-12-28
+
+Dalla decima revisione di ChatGPT sulla PR 40 (`eb77aa39`, API40J-1…4), presa in carico su richiesta di Gian. Prevale sulle sezioni precedenti.
+
+- **Identità.** Un UUID scritto bene non basta. `apri_chiave` risponde con `prova`, la somma di turno, impronta presentata, persona, chiave e permessi; `provaDi` in `contesto.ts` la rifà e, se non torna, non è un sì. Chi aggiunge un permesso alla risposta lo aggiunge alla somma, nella `0011`, in `contesto.ts` e in `db-api.mjs`. Protegge da risposte scambiate o guaste, non da un database che mente apposta.
+- **Approvazione.** È l'id del messaggio salvato in cronologia, mai qualcosa inventato dalla schermata. Un messaggio non salvato non si approva. Il primo controllo riuscito scrive in `approvazioni` repo (ID e proprietario), commit di partenza e ramo: non cambiano più, e ogni controllo dopo riparte da lì. Un altro ID con lo stesso nome riceve solo la richiesta della scheda.
+- **Proposte riaperte.** Si approvano solo se il server le aveva già legate; le altre si leggono e basta.
+- **Corpi.** Ogni risposta esterna si legge fino in fondo, anche quando è un errore, con `intera` e lo stesso segnale della richiesta: allo scadere o oltre 12 MB si annulla davvero. Ci passano `comeServer`, `autentica`, `leggiRicordi`, `github` e `turno.fetch`. Mai `fetch` senza leggere o annullare il corpo.
+- **Prove a caso.** In `esterna-limiti.test.ts` ogni domanda ha il suo conto, riconosciuto dal turno: una fine che parte tardi resta di chi l'ha aperta.
+
+## [Claude] Rettifica: GitHub spento nel primo rilascio — 2026-12-29
+
+Dall'undicesima revisione di ChatGPT sulla PR 40 (`fe44a7a2`, K1), presa in carico su richiesta di Gian. Prevale su ogni sezione che descrive GitHub, cantiere e aggiornamento delle abilità come accesi.
+
+- **Motivo.** La scheda controlla l'ID, ma le operazioni dopo nominano la repo: se il nome passa a un'altra repo in mezzo, si legge o si scrive lì. Un controllo in più accorcia la finestra e non la chiude.
+- **Interruttore.** `GITHUB_CONNETTORE=acceso` (`src/server/connettore.ts`). Senza, 503 dopo l'accesso e prima del turno, del database e di GitHub. `esigiGithub` sta nelle rotte e anche in `github()` e `prendi()`, gli unici due punti che escono verso GitHub. Chi ne aggiunge un terzo fa fallire una prova.
+- Non si accende finché letture e scritture non usano l'identificativo della repo, con revisione. Un controllo in più prima di una scrittura non basta.
+- Le abilità già lette restano nel database e si usano; non si aggiornano.
+- **Dopo il rilascio, registrati e non corretti:** K2, un permesso tolto vale dalla domanda successiva e non per quella già aperta; K3, `prova` di `apri_chiave` non lega il contenuto dei ricordi né il loro permesso, quindi niente ricordi riservati ai programmi; K4, una tappa valida scrive anche se il messaggio è stato cancellato da un'altra scheda (non raggiungibile con GitHub spento).
+
+## [Claude] Rettifica: GitHub acceso per decisione di Gian — 2026-12-29
+
+Prevale sulla sezione precedente dove dice di non accenderlo.
+
+- Descritto il rischio K1 e chiesto se lo accettava, Gian ha risposto: «GITHUB DEVE ESSERE ACCESO». Nel primo rilascio si imposta `GITHUB_CONNETTORE=acceso`. L'interruttore resta, spento di partenza, per poterlo chiudere senza toccare le chiavi.
+- K1 resta aperto e si corregge subito dopo. Fino ad allora non si rinominano o sostituiscono repo mentre Gian AI ci lavora. Con GitHub acceso torna raggiungibile anche K4.
+- Una copia dei dati si dichiara utile solo se il suo ripristino è stato provato: `rilascio/ripristino-0011.sql`, in `test:sql`.
+- **Pubblicazione dei siti.** Dalla verifica di ChatGPT (`b4367d9a`): scheda e commit chiesti in due volte potevano far pubblicare un'altra repo. `versioneAmmessa` li legge insieme; mai tornare a due richieste. Lettura e modifiche restano per nome (K1).
+- **Prova Supabase.** Chi tocca una migrazione, un accesso o i turni guarda anche quel workflow: SQL giusto non vuol dire API giusta.

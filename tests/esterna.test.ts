@@ -1,29 +1,27 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SI } from './aiuti/consenso';
+import { Mondo } from './aiuti/mondo-api';
 import { DELETE, GET, POST } from '@/app/api/chiavi+api';
 import { POST as CHIEDI } from '@/app/api/v1/chat/completions+api';
 import { GET as MODELLI } from '@/app/api/v1/models+api';
 import { improntaChiave, leggiRichiesta, nuovaChiave } from '@/server/esterna';
 
-let chiave: string, buona: string, email: string, limite: boolean, ricordi: any, db: { nome: string; corpo: any }[], fuori: { url: string; corpo: any }[], esterne: number, risposta: string, consenso: any, guasto: number;
+let m: Mondo, chiave: string, email: string, limite: boolean, ricordi: any, db: { nome: string; corpo: any }[], fuori: { url: string; corpo: any }[], esterne: number, risposta: string, consenso: any, guasto: number;
 const oggi = new Date().toISOString().slice(0, 10);
 beforeEach(async () => {
-  chiave = nuovaChiave(); buona = await improntaChiave(chiave); email = 'io@x.it'; limite = false; ricordi = null; db = []; fuori = []; esterne = 0; risposta = 'Bologna è in Emilia-Romagna.'; consenso = { ...SI, permessi: [...SI.permessi, 'gemini'] }; guasto = 0;
+  chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); email = 'io@x.it'; limite = false; ricordi = null; db = []; fuori = []; esterne = 0; risposta = 'Bologna è in Emilia-Romagna.'; consenso = { ...SI, permessi: [...SI.permessi, 'gemini'] }; guasto = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.99);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', GEMINI_API_KEY: 'm', FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},gemini:${oggi}` })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     esterne++; const a = typeof init.body === 'string' ? JSON.parse(init.body) : {};
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     if (url.startsWith('http://db')) {
       const nome = url.split('/').at(-1)!; db.push({ nome, corpo: a });
-      if (nome === 'apri_chiave') return Response.json(a.p_impronta !== buona ? null : limite ? { limite: true } : { utente: 'u', ricordi });
-      if (nome === 'chiave_esiste') return Response.json(a.p_impronta === buona);
-      if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [], consenso });
+      m.ricordi = ricordi; m.permessi = consenso.permessi; if (limite && nome === 'apri_chiave') return Response.json({ limite: true });
       if (nome === 'crea_chiave') return Response.json('ok');
       if (nome === 'elenca_chiavi') return Response.json({ chiavi: [{ id: 'x', nome: 'Strata', coda: 'abcd', ricordi: false, oggi: 0 }], oggi: 0 });
-      if (nome === 'prenota_modello') return Response.json(a.p_candidati[0]?.id ?? null);
-      return new Response(null, { status: 204 });
+      return m.rpc(nome, a);
     }
     fuori.push({ url, corpo: a }); if (guasto) return Response.json({}, { status: guasto });
     return Response.json({ choices: [{ message: { content: risposta }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
@@ -48,7 +46,7 @@ describe('Gian AI da altri programmi', () => {
   it('non va mai a chi addestra sui messaggi, e i ricordi ci sono solo se la chiave li ha', async () => {
     await CHIEDI(req({ messages: [u('Come si chiama il mio cane?')] })); expect(JSON.stringify(fuori)).not.toContain('Argo'); expect(fuori.length).toBeGreaterThan(0);
     ricordi = [{ id: 1, tipo: 'fatto', testo: 'Ha un cane di nome Argo' }]; fuori = []; await CHIEDI(req({ messages: [u('Come si chiama il mio cane?')] })); expect(JSON.stringify(fuori)).toContain('Argo'); expect(JSON.stringify(fuori)).not.toContain('<<<RICORDA');
-    guasto = 500; await CHIEDI(req({ messages: [u(D)] })); expect(fuori.some((x) => x.url.includes('googleapis'))).toBe(false); expect(db.filter((x) => x.nome === 'prenota_modello').flatMap((x) => x.corpo.p_candidati).some((c: any) => c.fornitore === 'gemini')).toBe(false);
+    guasto = 500; await CHIEDI(req({ messages: [u(D)] })); expect(fuori.some((x) => x.url.includes('googleapis'))).toBe(false); expect(db.filter((x) => x.nome === 'prenota_modello_chiave').flatMap((x) => x.corpo.p_candidati).some((c: any) => c.fornitore === 'gemini')).toBe(false);
   });
   it('solo testo: niente file da creare, comandi interni o immagini', async () => {
     await CHIEDI(req({ messages: [u('Fammi un Excel con le spese di casa')] })); expect(JSON.stringify(fuori)).not.toContain('<<<FOGLIO'); expect(JSON.stringify(fuori[0].corpo.messages)).toContain('solo con testo');
@@ -65,12 +63,12 @@ describe('Gian AI da altri programmi', () => {
     limite = true; const r = await CHIEDI(req({ messages: [u(D)] })); expect(r.status).toBe(429); expect(fuori).toEqual([]); expect(db.map((x) => x.nome)).toEqual(['apri_chiave']);
   });
   it('se le AI sono occupate lo dice nel formato giusto e restituisce l’uso', async () => {
-    guasto = 500; const r = await CHIEDI(req({ messages: [u(D)], stream: true })); expect(r.status).toBe(503); expect((await r.json()).error.type).toBe('server_error'); expect(db.at(-1)).toMatchObject({ nome: 'correggi_uso', corpo: { p_delta: -30 } }); expect(esterne).toBeLessThanOrEqual(10);
+    guasto = 500; const r = await CHIEDI(req({ messages: [u(D)], stream: true })); expect(r.status).toBe(503); expect((await r.json()).error.type).toBe('server_error'); expect(db.at(-1)).toMatchObject({ nome: 'chiudi_api', corpo: { p_consegna: false } }); expect(m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi()).secondi).toBe(0); expect(esterne).toBeLessThanOrEqual(10);
   });
   it('crearla e annullarla spetta al proprietario; al database va solo l’impronta', async () => {
     const q = (method: string, c?: object) => new Request('http://app/api/chiavi', { method, body: c && JSON.stringify(c), headers: { authorization: 'Bearer t' } });
     const j = await (await POST(q('POST', { nome: ' Strata ', ricordi: 'si' }))).json(), nel = db.find((x) => x.nome === 'crea_chiave')!.corpo;
-    expect(j.chiave).toMatch(/^gai_[\w-]{43}$/); expect(nel).toEqual({ p_utente: 'u', p_nome: 'Strata', p_impronta: await improntaChiave(j.chiave), p_coda: j.chiave.slice(-4), p_ricordi: false }); expect(JSON.stringify(db)).not.toContain(j.chiave);
+    expect(j.chiave).toMatch(/^gai_[\w-]{43}$/); expect(nel).toEqual({ p_utente: '00000000-0000-4000-8000-0000000000aa', p_nome: 'Strata', p_impronta: await improntaChiave(j.chiave), p_coda: j.chiave.slice(-4), p_ricordi: false, p_web: false }); expect(JSON.stringify(db)).not.toContain(j.chiave);
     expect((await POST(q('POST', { nome: '' }))).status).toBe(400); expect((await DELETE(q('DELETE', { id: "x' or 1" }))).status).toBe(400);
     email = 'amico@x.it'; db = []; for (const r of [GET(q('GET')), POST(q('POST', { nome: 'a' })), DELETE(q('DELETE', { id: '0'.repeat(36) }))]) expect((await r).status).toBe(403); expect(db).toEqual([]);
   });

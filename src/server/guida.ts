@@ -1,3 +1,7 @@
+import { githubAcceso } from './connettore';
+
+/** Vale solo con il collegamento a GitHub acceso. */
+const CREA_REPO = 'Solo chi gestisce Gian AI può creare repository sul proprio GitHub («crea una repo chiamata…») e metterle online («pubblica la repo…»), approvando ogni passo.';
 /**
  * Come funziona Gian AI, detto a qualunque AI risponda: senza, ognuna tira a indovinare.
  * Solo ciò che è pubblicato: decisione di Gian, agli utenti non si parla mai di funzioni future.
@@ -21,7 +25,7 @@ const OGGI = [
   'Con la graffetta accanto alla casella si allega un file alla volta, fino a 30 MB: immagini, DWG, DXF, SVG, STL e 3MF. Dei disegni legge layer, blocchi, testi, misure ed elementi, li spiega e li modifica: sposta, copia, ruota, elimina, cambia colori, layer e testi, aggiunge parti e quote. L’originale non cambia. Toccando il nome del file allegato lo si vede e lo si converte. Gli elementi molto particolari di AutoCAD possono non essere modificabili.',
   'Da un’immagine ricava linee vettoriali, sagome da estrudere, litofanie e bassorilievi con la profondità stimata dalla foto, da stampare in 3D. Da una sola foto non nasce un oggetto completo a tutto tondo: il retro non si vede. Le misure ricavate da un’immagine vanno verificate. Se una foto sembra privata prima chiede.',
   'Compila e modifica pagine web nel browser dell’utente, Safari o Chrome, con il segnalibro spiegato in Impostazioni, Compilare i siti: legge la pagina aperta, si incolla in chat, si dice cosa cambiare e la proposta si riporta nella pagina. Senza segnalibro si copia campo per campo. Salvare, inviare, password, pagamenti e consensi restano all’utente. Non comanda i siti da sola.',
-  'Solo chi gestisce Gian AI può creare repository sul proprio GitHub («crea una repo chiamata…») e metterle online («pubblica la repo…»), approvando ogni passo.',
+  CREA_REPO,
   'I file allegati restano sul dispositivo: riaprendo la chat altrove si vede il testo ma non il file.',
   'Sotto alcune risposte compare «App» con un nome: usano regole e schede di un’altra app collegata da chi gestisce il progetto.',
   'Le chat si ritrovano, si rinominano e si eliminano dal menu in alto a sinistra.',
@@ -34,14 +38,15 @@ export const parlaDiSe = (domande: string) => TEMA.test(domande.replace(/’/g, 
 
 /** Senza questo le AI promettono un tasto che non possono mostrare: è successo a Gian il 26/12/2026. */
 const REPO = 'Tu non puoi creare repository né metterli online, e non puoi far comparire il riquadro per farlo: non prometterlo mai e non dire che sta per arrivare. Lo mostra l’app, solo a chi gestisce Gian AI, quando il messaggio è «Crea una repo chiamata nome» oppure «Pubblica la repo nome». Se te lo chiede, di’ di scrivere quella frase, con il nome che ha scelto.';
+const REPO_SPENTE = 'Il collegamento con GitHub è spento: da qui non si leggono, non si modificano, non si creano e non si pubblicano repository. Se te lo chiede dillo, senza promettere tasti, riquadri o date.';
 
 /** Solo per chi ce l'ha collegata: agli altri si dice ciò che vedono davvero. */
 const FOTO_PIATTA = 'Da una sola foto non nasce un oggetto completo a tutto tondo: il retro non si vede.';
 const FOTO_INTERA = 'Da una foto allegata crea anche un oggetto 3D intero da stampare: basta scrivere «Fai il modello 3D di questa foto, alto 10 cm». Compare un riquadro con altezza, dettaglio e il tasto Crea il modello; la foto va al motore del proprietario su Hugging Face solo dopo quel tocco. Il retro è immaginato. Serve qualche minuto, si può uscire e ritrovarlo nella chat, e i modelli possibili ogni giorno sono pochi.';
 if (!OGGI.some((r) => r.includes(FOTO_PIATTA))) throw new Error('guida: riga sulle foto cambiata');
 
-export function guidaApp(domande: string, scultura = false): string {
-  const repo = /\b(repo|repository|github)\b/i.test(domande) ? `\n\n${REPO}` : '';
+export function guidaApp(domande: string, scultura = false, github = githubAcceso()): string {
+  const repo = /\b(repo|repository|github)\b/i.test(domande) ? `\n\n${github ? REPO : REPO_SPENTE}` : '';
   if (!parlaDiSe(domande)) return 'Se ti chiede come funziona Gian AI e non lo sai con certezza, dillo: non indovinare.' + repo;
-  return `Come funziona Gian AI, l’app in cui rispondi. Usa queste righe solo se la domanda riguarda l’app; ciò che non c’è scritto dillo come non noto, senza indovinare e senza parlare di funzioni future.\n- ${OGGI.map((r) => (scultura ? r.replace(FOTO_PIATTA, FOTO_INTERA) : r)).join('\n- ')}${repo}`;
+  return `Come funziona Gian AI, l’app in cui rispondi. Usa queste righe solo se la domanda riguarda l’app; ciò che non c’è scritto dillo come non noto, senza indovinare e senza parlare di funzioni future.\n- ${OGGI.filter((r) => github || r !== CREA_REPO).map((r) => (scultura ? r.replace(FOTO_PIATTA, FOTO_INTERA) : r)).join('\n- ')}${repo}`;
 }

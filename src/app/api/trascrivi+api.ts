@@ -1,10 +1,12 @@
 import { AUDIO_MAX } from '@/lib/limiti';
-import { ErroreApi, autentica, correggiUso, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { insieme } from '@/server/insieme';
 import { puoRispondere, puoTrascrivere } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
 import { rilevaCosto } from '@/server/costi';
 import { FORNITORI, TRASCRIZIONI, fornitoreAttivo } from '@/server/modelli';
 import { attesaDa, type Pause } from '@/server/orchestratore';
+import { Turno } from '@/server/turno';
 import { nomiDaRicordi, ripulisci, suggerimento, type Segmento } from '@/server/trascrizione';
 
 const STIMA = 15;
@@ -28,10 +30,10 @@ export const POST = rotta(async (req) => {
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');
 
   const conMemoria = new URL(req.url).searchParams.get('memoria') === '1' && puoRispondere('groq', { proprietario: utente.proprietario, consenso, chiuso: true });
-  const [ricordi] = await Promise.all([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA)]);
+  const turno = new Turno();
+  const [ricordi] = await insieme([conMemoria ? leggiRicordi(req) : null, prenotaUso(utente.id, STIMA, turno)]).catch((e) => { turno.concludi(); throw e; });
   const spunto = redigi(suggerimento(nomiDaRicordi(ricordi ?? [])));
-  let addebito = 0;
-  const pause: Pause = {};
+  const pause: Pause = {}; let speso = 0;
   try {
     let restano = TRASCRIZIONI, provato = false;
     while (restano.length) {
@@ -61,14 +63,16 @@ export const POST = rotta(async (req) => {
         if (r?.status === 429) pause[scelto.id] = attesaDa(r);
         continue;
       }
-      addebito = Math.max(1, Math.ceil(esito.duration ?? STIMA));
+      const addebito = Math.max(1, Math.ceil(esito.duration ?? STIMA));
       const testo = ripulisci(esito.text ?? '', esito.segments, spunto);
-      if (!testo) throw new ErroreApi(422, 'vuoto', 'Non ho sentito nulla. Riprova.');
-      return Response.json({ testo });
+      // Il fornitore ha lavorato: la durata si conta anche se non c'erano parole.
+      if (!testo) { speso = addebito; throw new ErroreApi(422, 'vuoto', 'Non ho sentito nulla. Riprova.'); }
+      return await consegnaApp(turno, Response.json({ testo }), addebito - STIMA, pause);
     }
     if (!provato) throw new ErroreApi(503, 'esaurito', 'La trascrizione gratuita di oggi è finita. Puoi continuare a scrivere.');
     throw new ErroreApi(503, 'trascrizione', 'Trascrizione non riuscita. Riprova o scrivi la domanda.');
-  } finally {
-    await correggiUso(utente.id, addebito - STIMA, pause).catch(() => null);
+  } catch (e) {
+    await fineTurno(turno, speso - STIMA, pause);
+    throw e;
   }
 });

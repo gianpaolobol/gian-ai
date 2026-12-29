@@ -1,4 +1,5 @@
-import { circuito, contoGratuito, rilevaCosto } from './costi';
+import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
+import { TurnoScaduto } from './turno';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
 import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './canali';
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
@@ -10,7 +11,7 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { guidaApp } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca } from './ricerca';
+import { conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoSicuro, redigi } from './invio';
@@ -31,7 +32,7 @@ export type Opzioni = {
   consenso: Consenso;
   scelto?: string;
   /** Arriva da un altro programma: solo testo, senza file da creare, mappe o proposte di ricordi. Le sue istruzioni non sono dell'utente né nostre: partono come testo qualunque. */
-  esterna?: { istruzioni: string };
+  esterna?: { istruzioni: string; /** La chiave può cercare sul web. */ web: boolean; /** La domanda è un ordine di cercare. */ ordine: boolean };
   /** Collaudo: prova solo questo modello, senza riserve. */
   soltanto?: string;
   vocale?: boolean;
@@ -62,6 +63,8 @@ export type Opzioni = {
   attesaMs?: number;
   /** Richieste esterne ancora concesse da EAS Hosting (10 in tutto con il piano gratuito). */
   esterne?: number;
+  /** Riceve le pause non ancora scritte: chi chiama le manda con la sua ultima richiesta, senza farne una in più. */
+  ultime?: (pause: Pause) => void;
   totaleMs?: number;
 };
 /** `web` = la risposta viene da una ricerca. `memoria` = quanti ricordi ha ricevuto l'AI. `ricordi` = proposte che solo l'utente può salvare. */
@@ -236,6 +239,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const letti: Esito[] = [];
   let riletta = false;
   const chiudi = async (r: Risposta): Promise<Risposta> => {
+    o.ultime?.(pause);
     if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
     return letti.length ? { ...r, esiti: letti } : r;
   };
@@ -259,7 +263,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!liberi.length || !imp) return null;
     riletta = true;
     esterne--;
-    const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch(() => null);
+    const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch((e) => { if (e instanceof Revocata) throw e; return null; });
     pause = {};
     const g = liberi.find((x) => x.id === id);
     if (!g) return null;
@@ -284,7 +288,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Ricerca sul web: la decide la struttura dalle parole della domanda, oppure la chiede l'AI con `<<<WEB`.
   const domandaUtente = messaggi.at(-1)?.testo ?? '', dove: Perimetro = { ...perimetroDi(o), chiuso: privata };
   /** Dove può andare questa domanda: si decide destinazione per destinazione. */
-  const archivi = puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
+  // Gli archivi non si prenotano, quindi per un programma non ci sarebbe un punto in cui ricontrollare la chiave: lì cercano solo i motori.
+  const archivi = !o.esterna && puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
   const trattenuta = Boolean(o.ricerca && (o.soloSeChiesta && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
   const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriSi : [];
@@ -336,7 +341,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
       if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
       esterne--;
-      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch(() => null);
+      const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
       pause = {}; prima = false;
       if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
@@ -360,9 +365,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
-      } catch {
+      } catch (e) {
         console.warn(`[ricerca] ${m.id}: nessuna risposta`);
-        pause[m.id] = 30;
+        if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
         continue;
       }
       if (groq && await costa('groq', r, corpo)) {
@@ -431,15 +436,14 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */
     const escludi = () => { restanti = restanti.filter((x) => x.fornitore !== m.fornitore); };
 
-    if (m.fornitore === 'openrouter') {
+    // Per un programma il conto si controlla prima di cominciare: una richiesta qui cadrebbe fra il sì del database e l'invio. Se quel controllo è scaduto non si spedisce.
+    if (m.fornitore === 'openrouter' && !o.esterna && !contoRecente(env)) {
       if (esterne < 2) break;
       esterne--;
-      if (!(await contoGratuito(m.fornitore, env, chiama))) {
-        segnala('conto gratuito non confermato');
-        escludi();
-        continue;
-      }
+      await contoGratuito(m.fornitore, env, chiama, 0, (p) => { pause = { ...pause, ...p }; });
     }
+    // Uguale per tutti e senza attese in mezzo: il sì deve valere adesso, un passo prima dell'invio.
+    if (m.fornitore === 'openrouter' && !contoRecente(env)) { segnala('conto gratuito non confermato'); escludi(); continue; }
 
     let r: Response;
     let corpo: any;
@@ -468,9 +472,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         signal: AbortSignal.timeout(tempo),
       });
       corpo = await r.json().catch(() => null);
-    } catch {
+    } catch (e) {
       segnala('nessuna risposta');
-      pause[m.id] = 30;
+      if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
       continue;
     }
 
@@ -531,7 +535,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     }
     if (testo) {
       const p = proposte;
-      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima) && 'Non ho controllato sul web. Per farlo, scrivi «cerca sul web» nella domanda.'].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
+      return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && (o.esterna.ordine ? !o.esterna.web : imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima)) && (o.esterna.web ? 'Non ho controllato sul web. Per farlo, comincia la domanda con «Cerca sul web».' : 'Non ho controllato sul web: questa chiave non può farlo. Si sceglie quando la crei, in Gian AI, Impostazioni.')].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: scelti.length, web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     // Non ha risposto: è un problema di disponibilità, non di qualità. Si mette in pausa e il suo voto non cambia.
     segnala('risposta vuota');
@@ -539,11 +543,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   }
   const ricalco = diScorta && opera && sbaglio && !o.vocale ? ripiego(ricevuti.at(-1)?.testo ?? '', allegato, opera) : null;
   if (ricalco) return chiudi({ testo: ricalco, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
-  if (diScorta && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
+  if (diScorta && !o.ultime && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
   if (diScorta) return chiudi((letti.length || sbaglio) && !opera && !o.vocale ? { ...diScorta, testo: `${diScorta.testo}\n\n_Ho ricontrollato questa risposta e potrebbe non bastare, ma ora non riesco a ottenerne una migliore._` } : diScorta);
   // Le pagine sono state trovate ma nessuna AI è riuscita a leggerle: meglio i collegamenti di un errore. Solo gli indirizzi, mai i testi dei siti.
   if (trovati.length && !opera && !o.vocale && !o.fonti) {
-    if (Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
+    if (!o.ultime && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
     return chiudi({ testo: conFonti('Ho trovato queste pagine, ma in questo momento nessuna AI libera riesce a leggerle. Aprile, oppure rifammi la domanda tra un minuto.', trovati.map((x) => x.url)), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: true, ricordi: [] });
   }
   throw new Esaurito(pause);

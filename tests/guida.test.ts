@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { guidaApp, parlaDiSe } from '@/server/guida';
 
 describe('Gian AI sa come funziona', () => {
@@ -15,7 +15,12 @@ describe('Gian AI sa come funziona', () => {
     expect(g).not.toMatch(/iPhone|TestFlight|Previsto|disponibile/);
     expect(g.length).toBeLessThan(5_400);
   });
+  it('con GitHub spento lo dice, e non promette repo o pubblicazioni', () => {
+    for (const d of ['aggiungi una cosa alla repo', 'Come funziona Gian AI con GitHub?']) { const g = guidaApp(d, false, false); expect(g).toContain('Il collegamento con GitHub è spento'); expect(g).not.toMatch(/Crea una repo|crea una repo|Pubblica la repo/); expect(guidaApp(d)).toBe(g); }
+    expect(guidaApp('Cosa sai fare?', false, false)).not.toContain('GitHub');
+  });
   it('parlando di repo nessuna AI promette un tasto', () => {
+    vi.stubEnv('GITHUB_CONNETTORE', 'acceso');
     expect(guidaApp('aggiungi una cosa alla repo')).toMatch(/non prometterlo mai.*Crea una repo chiamata nome/s);
     expect(guidaApp('Come funziona Gian AI con GitHub?')).toContain('non prometterlo mai');
     expect(guidaApp('Che tempo fa?')).not.toContain('repository');

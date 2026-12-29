@@ -1,6 +1,7 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
-import { ErroreApi, autentica, correggiUso, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { ErroreApi, autentica, consegnaApp, fineTurno, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { insieme } from '@/server/insieme';
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
 import { FOTO_DA_CHIEDERE, FOTO_VIETATA, SCULTURA_SPENTA, comandoScultura, destinoFoto, domandeSullaFoto, fotoVietata, senzaFoto } from '@/lib/scultura-comando';
@@ -15,7 +16,8 @@ import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
-import { Esaurito, rispondi, type Messaggio } from '@/server/orchestratore';
+import { Esaurito, rispondi, type Messaggio, type Pause } from '@/server/orchestratore';
+import { Turno } from '@/server/turno';
 
 /** Metrica approvata da Gian il 24/12/2026: ogni messaggio scritto vale 30 secondi di capacità. */
 const SECONDI_MESSAGGIO = 30;
@@ -82,14 +84,15 @@ export const POST = rotta(async (req) => {
   const scartata = corpo.rifai === true && typeof corpo.precedente === 'string' ? MODELLI.find((m) => corpo.precedente.startsWith(`${m.etichetta} · `))?.etichetta : undefined;
   const cambiata = scartata && MODELLI.find((m) => m.id === corpo.modello)?.etichetta !== scartata;
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
-  const [ricordi, inizio] = await Promise.all([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000))]);
+  // Il turno resta aperto finché la risposta non è uscita: chi elimina l'account aspetta.
+  const turno = new Turno(), pause: Pause = {};
+  const [ricordi, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
   const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita;
   try {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
     if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso, soloMemoria: !fonti && !allegato && !abilita?.length && [...prima].every((x) => x === 'm') })) {
-      await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null);
-      return corpo.vocale === true ? locale(CONSENSO_A_VOCE, {}, []) : locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []);
+      return await consegnaApp(turno, corpo.vocale === true ? await locale(CONSENSO_A_VOCE, {}, []) : await locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []), -SECONDI_MESSAGGIO);
     }
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
@@ -101,8 +104,9 @@ export const POST = rotta(async (req) => {
       ricordi: ricordi ?? undefined,
       // Per scrivere geometria lo spazio serve tutto al formato.
       abilita,
-      esterne: (conMemoria ? 6 : 7) - (inizio.richieste - 1) - inPiu,
-      impara: classifica ? { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true } : undefined,
+      ultime: (p) => Object.assign(pause, p),
+      esterne: (conMemoria ? 6 : 7) - inPiu,
+      impara: { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g'), rifatta: corpo.rifai === true },
       riservata: chiusa(prima),
       soloMemoria: [...prima].every((x) => x === 'm'),
       vocale: corpo.vocale === true,
@@ -111,23 +115,23 @@ export const POST = rotta(async (req) => {
       soloUltima: prima.has('a') || prima.has('f'),
       ricerca: corpo.web === true && !prima.has('g') && !allegato ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
-    if (r.chiediWeb) { await correggiUso(utente.id, -SECONDI_MESSAGGIO).catch(() => null); return locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []); }
+    if (r.chiediWeb) return await consegnaApp(turno, await locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []), -SECONDI_MESSAGGIO, pause);
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;
     const adesso = new Set<Origine>([...(r.memoria ? ['m'] : []), ...(r.abilita ? ['a'] : []), ...(allegato || immagine ? ['f'] : []), ...(fonti ? ['g'] : [])] as Origine[]);
     const provata = classe(adesso, prima, r.web), 
       // Con i soli ricordi si valuta lo stesso: al giudice vanno domanda e risposta, presso chi riceve già i ricordi. Altrimenti chi usa la memoria non insegna nulla.
       libera = provata === 'ordinario' || provata === 'pubblico' || ([...adesso, ...prima].every((x) => x === 'm') && DATI.every((x) => consenso.includes(x)));
-    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && classifica && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
+    const daGiudicare = (libera || process.env.RILETTURA_RISERVATA === 'stesso-fornitore') && !r.esiti && !rifiuto(r.testo) && r.id && !allegato && !r.abilita && !r.web && r.modello !== GIUDICE && !fonti && corpo.web === true && corpo.vocale !== true && !r.testo.includes('<<<') && giudicabile(domanda, r.testo, messaggi.length === 1)
       // Il giudice vedrebbe un testo diverso da quello mandato a chi ha risposto: si rinuncia.
       && redigi(domanda) === domanda && redigi(r.testo) === r.testo
       && Math.random() < quantoGiudicare(classifica.find((p) => p.argomento === tipo.argomento && p.ia === r.modello)?.peso ?? 0);
     const { esiti: letti, ...consegna } = r;
     // Se è già stata riletta prima di consegnarla, dopo resta solo da registrare il voto.
     const giudizio = daGiudicare || letti ? await contrassegna(segretoServer(), { utente: utente.id, chiuso: !libera, ia: r.modello, argomento: tipo.argomento, domanda: String(corpo.messaggi.at(-1).testo), risposta: r.testo, esiti: letti, presso: !libera ? MODELLI.find((m) => m.id === r.id)?.fornitore : undefined }) : undefined;
-    return Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !ricordi, giudizio });
+    return await consegnaApp(turno, Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !ricordi, giudizio }), 0, pause);
   } catch (e) {
-    await correggiUso(utente.id, -SECONDI_MESSAGGIO, e instanceof Esaurito ? e.pause : {}).catch(() => null);
+    await fineTurno(turno, -SECONDI_MESSAGGIO, e instanceof Esaurito ? { ...pause, ...e.pause } : pause);
     if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');
     throw e;
   }

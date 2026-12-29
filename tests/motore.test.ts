@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { deflateSync, crc32 } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,11 +42,11 @@ beforeEach(() => {
   registro.clear(); disco.m.clear(); disco.foto = png(300); avviati = []; esterne = [];
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'finta', HF_SPAZIO_3D: 'prova/motore' })) vi.stubEnv(k, v);
   const vera = globalThis.fetch;
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok');
     if (url.endsWith('prenota_modello')) return Response.json('hf-officina');
-    if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json('nuovo'); }
+    if (url.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro.get(a.p_codice); if (v) return Response.json(v === a.p_impronta ? 'gia' : 'diverso'); registro.set(a.p_codice, a.p_impronta); return Response.json(`nuovo:${crypto.randomUUID()}`); }
     if (url.endsWith('segna_scultura')) return Response.json(null);
     if (url.endsWith('/whoami-v2')) return Response.json({ id: 'i', name: 'prova', isPro: false, canPay: false });
     if (url.endsWith('/spaces/prova/motore/runtime')) return Response.json({ stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } });
@@ -55,7 +56,7 @@ beforeEach(() => {
       return MOTORE ? vera(url.replace('https://prova-motore.hf.space', MOTORE), init) : Response.json({ event_id: 'ev-12345678' });
     }
     esterne.push(url); throw new Error('rete vietata');
-  });
+  }));
   return () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); };
 });
 const COD = 'k'.repeat(48), avvia = (extra: object = {}) => manda({ azione: 'avvia', codice: COD, foto: disco.foto, altezza_mm: 80, dettaglio: 'bozza', seme: 1, ...extra });

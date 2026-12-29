@@ -1,0 +1,38 @@
+# Supabase intero acceso dentro GitHub e buttato via alla fine: nessun progetto, nessuna chiave reale, nessun costo (repo pubblica). Solo dati inventati.
+name: Prova Supabase
+on:
+  pull_request:
+    paths: ['server/supabase/**', 'src/server/**', 'src/app/api/**', 'scripts/prova-supabase.mjs', '.github/workflows/prova-supabase.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # La versione online di oggi: deve funzionare anche fra la migrazione e la pubblicazione.
+      - uses: actions/checkout@v4
+        with: { ref: 35b10e483c19fc1096cae159b003e31e22ce6f5d, path: vecchia }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm ci
+        working-directory: vecchia
+      - name: Accendi Supabase
+        run: |
+          mkdir -p /tmp/sb && cd /tmp/sb && npx --yes supabase@3.8.0 init --force
+          # Come online: senza invito l'account non nasce. Qui niente conferma via email, che di partenza è già spenta.
+          sed -i '0,/This hook runs before a new user is created/s|.*This hook runs before a new user is created.*|"hook": { "before_user_created": { "enabled": true, "uri": "pg-functions://postgres/public/controlla_invito" } },|' supabase/config.jsonc
+          grep -q controlla_invito supabase/config.jsonc
+          npx --yes supabase@3.8.0 start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,mailpit,postgres-meta
+          npx --yes supabase@3.8.0 status -o env > /tmp/stato.env
+      - name: Costruisci le due versioni
+        run: |
+          set -a; . /tmp/stato.env; set +a
+          export EXPO_PUBLIC_SUPABASE_URL="${API_URL/127.0.0.1/localhost}" EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}" EXPO_OFFLINE=1 CI=1
+          npx expo export --platform web > /dev/null
+          (cd vecchia && npx expo export --platform web > /dev/null)
+      - run: node scripts/prova-supabase.mjs
+        env: { STATO_SUPABASE: /tmp/stato.env }

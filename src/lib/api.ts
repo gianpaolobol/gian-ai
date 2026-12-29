@@ -1,6 +1,7 @@
 import { VERSIONE, type Permesso } from './consenso';
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
+import { NON_PARTITA } from './eliminazione';
 import type { Modifica } from './modifiche';
 import type { RicordoProposto } from './ricordi-formato';
 import { supabase } from './supabase';
@@ -14,8 +15,15 @@ export class ErroreRete extends Error {
   constructor(messaggio: string, readonly codice = 'rete') { super(messaggio); }
 }
 
-export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number } = {}): Promise<Response> {
+/** Una richiesta che vale solo per quella persona e finché la vuole. `fermata` la blocca prima che parta; una già partita non si richiama. */
+export type SoloDi = { utente: string; fermata: AbortSignal; /** Chiamata un attimo prima dell'invio. */ partita: () => void };
+export async function chiama(percorso: string, init: { method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
   const { data } = await supabase().auth.getSession();
+  if (init.solo) {
+    // Fra qui e l'invio non si aspetta più nulla: né «Annulla» né un altro accesso possono infilarsi in mezzo.
+    if (init.solo.fermata.aborted || data.session?.user.id !== init.solo.utente) throw new ErroreRete('Non ho mandato nulla.', NON_PARTITA);
+    init.solo.partita();
+  }
   // Una rete che non risponde non deve lasciare lo schermo in attesa per sempre.
   const limite = new AbortController();
   const interrompi = () => limite.abort();
@@ -65,7 +73,7 @@ export async function chiedi(messaggi: Messaggio[], o: { modello?: string; vocal
   // L'etichetta è salvata con la risposta: vale anche dopo la riapertura, senza più la repo collegata o con un'altra AI.
   const daGithub = Boolean(o.fonti) || messaggi.some((m) => m.modello?.includes(SEGNO_GITHUB));
   const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA) || m.modello?.includes(SEGNO_ABILITA));
-  const r: Risposta = await (await chiama('chat', { body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: !daGithub }), signal })).json();
+  const r = await leggiSubito<Risposta>(await chiama('chat', { body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: !daGithub }), signal }));
   // In disparte: se non riesce non cambia nulla per chi sta leggendo.
   if (r.giudizio && !signal?.aborted) chiama('giudica', { body: JSON.stringify({ giudizio: r.giudizio, domanda: recenti.at(-1)?.testo, risposta: r.testo }) }).catch(() => {});
   return r;
@@ -79,24 +87,51 @@ export const leggiAccount = async (): Promise<Account> =>
 export const leggiPermessi = async (): Promise<string[]> => (await (await chiama('consenso', { method: 'GET' })).json()).permessi;
 export const cambiaPermessi = async (c: { concedi?: Permesso[]; togli?: Permesso[] }): Promise<string[]> => (await (await chiama('consenso', { body: JSON.stringify({ ...c, versione: VERSIONE }) })).json()).permessi;
 
+/**
+ * Il testo è completo prima che la risposta si chiuda: il server la tiene aperta finché il database non sa che è uscita. Qui si legge appena c'è tutto, e il
+ * resto si aspetta in disparte: non si interrompe mai, o il server crederebbe che nessuno l'abbia letta.
+ */
+export async function leggiSubito<T>(r: Response): Promise<T> {
+  const lettore = r.body?.getReader?.(); if (!lettore) return r.json();
+  const d = new TextDecoder(); let t = '';
+  for (;;) {
+    const { done, value } = await lettore.read();
+    t += value ? d.decode(value, { stream: true }) : ''; if (done) return JSON.parse(t + d.decode()) as T;
+    if (/[}\]]\s*$/.test(t.slice(-8))) try { const v = JSON.parse(t) as T; void (async () => { while (!(await lettore.read()).done); })().catch(() => {}); return v; } catch { /* manca ancora una parte */ }
+  }
+}
+/** Ciò che non sta in dieci richieste del server si fa in due: la prima risponde `continua`, da riportare tale e quale. */
+async function aTappe<T>(percorso: string, corpo: object, signal?: AbortSignal): Promise<T> {
+  const manda = async (c: object) => leggiSubito<any>(await chiama(percorso, { body: JSON.stringify(c), signal })), r = await manda(corpo);
+  return typeof r?.continua === 'string' ? manda({ ...corpo, continua: r.continua }) : r;
+}
+
 export type AbilitaApp = { id: string; nome: string; attiva: boolean; motivo: string; aggiornata: string | null; controllata: string | null; voci: number };
 let giro: Promise<string> | null = null;
-/** Rilegge dalle altre app ciò che è cambiato, un'abilità per volta. Una volta sola per apertura, salvo richiesta. Non disturba mai chi scrive. */
+/** Rilegge dalle altre app ciò che è cambiato. Il server dà un'abilità diversa a ogni richiesta: dopo la prima, che dice quante ne restano, vanno insieme. */
 export const aggiornaAbilita = (forza?: string | true): Promise<string> => (giro = !forza && giro ? giro : (async () => {
-  for (let i = 0; i < 40; i++) {
-    const r: { restano: number; errore?: string } = await (await chiama('abilita', { body: JSON.stringify(typeof forza === 'string' ? { forza } : {}) })).json();
-    if (r.errore) return r.errore; if (!r.restano || typeof forza === 'string') break;
+  type Esito = { restano: number; errore?: string };
+  const una = (): Promise<Esito> => aTappe('abilita', typeof forza === 'string' ? { forza } : {});
+  let r = await una();
+  for (let fatte = 1; r.restano > 0 && !r.errore && typeof forza !== 'string' && fatte < 40;) {
+    const insieme = Math.min(r.restano, 4), v = await Promise.all(Array.from({ length: insieme }, una)); fatte += insieme;
+    r = v.find((x) => x.errore) ?? v.reduce((a, b) => (b.restano < a.restano ? b : a));
   }
-  return '';
+  return r.errore ?? '';
 })().catch((e) => { giro = null; if (forza) throw e; return ''; }));
 
 export type Repo = { nome: string; privato: boolean; descrizione: string; aggiornato: string };
 /** Valore che indica l'elenco di tutti i repository. */
 export const TUTTI = '*';
 export const elencaRepo = async (): Promise<Repo[]> => (await (await chiama('github', { method: 'GET' })).json()).repo;
-export type Lettura = { fonti: string; file: string[] };
-export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> =>
-  (await chiama('github', { body: JSON.stringify({ repo, domanda }), signal })).json();
+export type Lettura = { fonti: string; file: string[]; /** L'ID della repo letta. */ id?: number };
+export const leggiGithub = async (repo: string, domanda: string, signal?: AbortSignal): Promise<Lettura> => {
+  const parte = async <T>(corpo: object): Promise<T> => leggiSubito<T>(await chiama('github', { body: JSON.stringify({ repo, domanda, ...corpo }), signal }));
+  if (repo === TUTTI) return parte({});
+  // Due domande insieme: i file, e gli ultimi commit con le PR. Senza la seconda si risponde lo stesso, dicendolo.
+  const [file, storia] = await Promise.all([parte<Lettura>({}), parte<{ fonti: string }>({ parte: 'storia' }).catch(() => ({ fonti: 'Ultimi commit e pull request: non disponibili.' }))]);
+  return { ...file, fonti: `${file.fonti}\n\n${storia.fonti}` };
+};
 
 /** Se la domanda parla di repo o GitHub sceglie quale leggere: quella nominata, altrimenti l'elenco. */
 export function riconosciRepo(testo: string, repo: Repo[]): string | null {
@@ -107,8 +142,9 @@ export function riconosciRepo(testo: string, repo: Repo[]): string | null {
   return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? TUTTI;
 }
 
-let elenco: Repo[] | null = null;
-export const repoDisponibili = async (): Promise<Repo[]> => (elenco ??= await elencaRepo());
+let elenco: Promise<Repo[]> | null = null;
+/** Si chiama anche in anticipo, appena si apre la chat: chi nomina una repo la trova già riconosciuta. Un errore non resta. */
+export const repoDisponibili = (): Promise<Repo[]> => (elenco ??= elencaRepo().catch((e) => { elenco = null; throw e; }));
 /** Dopo aver creato una repo l'elenco va riletto. */
 export const dimenticaRepo = () => { elenco = null; };
 export const nomeRepo = (r: string) => (r === TUTTI ? 'tutte le repo' : r.split('/').at(-1)!);
@@ -125,9 +161,42 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
 }
 
-/** Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. */
-export const inviaModifica = async (repo: string, titolo: string, modifiche: Modifica[]): Promise<{ numero: number; url: string }> =>
-  (await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche }) })).json();
+const chiaveModifica = (repo: string, modifiche: Modifica[], approvazione: number) => JSON.stringify([repo, modifiche, approvazione]);
+const inviate = new Map<string, Promise<{ numero: number; url: string }>>();
+/**
+ * Solo dopo l'approvazione dell'utente: apre una pull request, non tocca il ramo principale. `approvazione` è il messaggio salvato che contiene la proposta:
+ * resta lo stesso dopo una risposta persa, riaprendo la chat e da un'altra scheda, e due invii sono uno solo. Se non si sa com'è finita si rifà il controllo,
+ * che per la stessa approvazione dà lo stesso ramo della stessa repo e ritrova la pull request già aperta. `letta` = l'ID della repo da cui è nata.
+ */
+export function inviaModifica(repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
+  const k = chiaveModifica(repo, modifiche, approvazione), c = inviate.get(k); if (c) return c;
+  const p = scriviModifica(k, repo, titolo, modifiche, approvazione, letta).finally(() => { inviate.delete(k); controllate.delete(k); });
+  inviate.set(k, p); return p;
+}
+async function scriviModifica(k: string, repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
+  for (let i = 0, rifatta = false; ; i++) {
+    const continua = await preparaModifica(repo, modifiche, approvazione, letta);
+    try { return await leggiSubito(await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche, approvazione, continua }) })); }
+    catch (e) {
+      const { codice } = e as ErroreRete;
+      // Un'altra scheda l'ha appena mandata: si richiede con lo stesso controllo finché la sua pull request compare.
+      if (codice === 'in_corso' && i < 3) { await new Promise((r) => setTimeout(r, 2_000)); continue; }
+      if (codice !== 'scaduta' || rifatta) throw e;
+      rifatta = true; controllate.delete(k);
+    }
+  }
+}
+const controllate = new Map<string, { continua: Promise<string>; quando: number }>();
+/** Il controllo di una modifica, che non scrive nulla. Parte quando la proposta compare: al tasto Approva resta solo da scrivere. */
+export function preparaModifica(repo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<string> {
+  const k = chiaveModifica(repo, modifiche, approvazione), c = controllate.get(k);
+  // Il server lo tiene valido dieci minuti.
+  if (c && Date.now() - c.quando < 540_000) return c.continua;
+  const continua = chiama('modifica', { body: JSON.stringify({ repo, modifiche, approvazione, letta }) }).then((r) => leggiSubito<{ continua: string }>(r)).then((v) => v.continua);
+  controllate.set(k, { continua, quando: Date.now() }); continua.catch(() => controllate.delete(k));
+  return continua;
+}
+
 
 /** Solo dopo l'approvazione dell'utente. */
 export const creaRepo = async (nome: string, privata: boolean): Promise<{ nome: string; url: string }> => {

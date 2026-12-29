@@ -1,6 +1,7 @@
+import { aTappe, conTurni, turni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { GET as elenco, POST as leggi } from '@/app/api/github+api';
+import { GET as elenco, POST as LEGGI } from '@/app/api/github+api';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, riconosciRepo } from '@/lib/api';
 import { MAX_FONTI, completa, finestra, githubAttivo, leggibile, scegliFile, schedaAmmessa, senzaSegreti } from '@/server/github';
@@ -14,38 +15,44 @@ let email = 'io@x.it';
 let ai: any[] = [];
 const finto = 'ghp_' + 'a'.repeat(36);
 beforeEach(() => {
-  richieste = []; ai = []; email = 'io@x.it';
+  richieste = []; ai = []; email = 'io@x.it'; turni.n = 0; contate = [];
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini'].map((n) => `${n}:${new Date().toISOString().slice(0, 10)}`).join() })) vi.stubEnv(k, v);
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, metodo: init.method ?? 'GET' });
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
     if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; ai.push(c); return Response.json(c[0].id); }
     if (url.includes('/chat/completions')) { ai.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: 'ok' } }] }); }
-    if (url.includes('/user/repos')) return Response.json([{ id: 8, full_name: 'io/altra', private: true, pushed_at: '' }, { id: 7, full_name: 'io/penna-viva', private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);
-    if (url.endsWith('/repos/io/penna-viva')) return Response.json({ id: 7, private: true, default_branch: 'main' });
-    if (url.endsWith('/repos/io/altra')) return Response.json({ id: 8, private: false, default_branch: 'main' });
+    if (url.includes('/user/repos')) return Response.json([{ id: 8, full_name: 'gianpaolobol/altra', owner: { login: 'gianpaolobol' }, private: true, pushed_at: '' }, { id: 7, full_name: 'gianpaolobol/penna-viva', owner: { login: 'gianpaolobol' }, private: true, description: 'Libri', pushed_at: '2026-12-01T00:00:00Z' }]);
+    if (url.endsWith('/repos/gianpaolobol/penna-viva')) return Response.json({ id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } });
+    if (url.endsWith('/repos/gianpaolobol/altra')) return Response.json({ id: 8, private: false, default_branch: 'main', owner: { login: 'gianpaolobol' } });
     if (url.includes('/git/trees/')) return Response.json({ tree: ['README.md', 'STATO.md', '.env', 'src/login.ts', 'src/a.ts', 'package-lock.json'].map((path) => ({ path, type: 'blob', size: 10 })) });
     if (url.includes('/commits')) return Response.json([{ commit: { message: 'primo\nsegue', author: { date: '2026-12-01T00:00:00Z' } } }]);
     if (url.includes('/pulls')) return Response.json([{ number: 7, title: 'Prova' }]);
     if (url.includes('/search/code')) return Response.json({ items: [{ path: 'src/a.ts' }] });
     return new Response(`const k = '${finto}';\n` + 'x'.repeat(20_000));
-  });
+  }));
 });
+let contate: number[] = [];
+/** Come l'app: file e storia. Qui uno dopo l'altra, per contare le richieste di ognuna. */
+const leggi = async (corpo: object) => {
+  const una = (c: object) => aTappe((x) => LEGGI(req(x)), c, () => richieste.length, (n) => contate.push(n)), f = await una(corpo); if (!f.ok) return f;
+  const s = await una({ ...corpo, parte: 'storia' }), v = await f.json(); return Response.json({ ...v, fonti: `${v.fonti}\n\n${(await s.json()).fonti}` });
+};
 const req = (body?: object) => new Request('http://app/api/x', { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { authorization: 'Bearer t' } });
 
 it('solo il proprietario legge GitHub o usa le fonti', async () => {
   email = 'altro@x.it';
   expect((await elenco(req())).status).toBe(403);
-  expect((await leggi(req({ repo: 'io/a', domanda: 'x' }))).status).toBe(403);
+  expect((await leggi({ repo: 'gianpaolobol/a', domanda: 'x' })).status).toBe(403);
   expect((await chat(req({ messaggi: [{ ruolo: 'user', testo: 'x' }], fonti: 'codice' }))).status).toBe(403);
   expect(richieste.some((r) => r.url.includes('github'))).toBe(false);
 });
 
 it('la lettura usa solo GET, entro 10 richieste, senza segreti e senza superare lo spazio', async () => {
-  const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'come funziona login.ts nella repo?' }))).json();
-  expect(richieste.length).toBeLessThanOrEqual(10);
+  const r = await (await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'come funziona login.ts nella repo?' })).json();
+  expect(contate).toHaveLength(2); expect(Math.max(...contate)).toBeLessThanOrEqual(10);
   expect(richieste.every((x) => x.metodo === 'GET')).toBe(true);
   expect(r.file).toContain('src/login.ts');
   expect(r.fonti).toContain('#7 Prova');
@@ -55,7 +62,7 @@ it('la lettura usa solo GET, entro 10 richieste, senza segreti e senza superare 
 });
 
 it('rifiuta percorsi al posto del nome', async () => {
-  for (const repo of ['../user', 'io/..', 'io/a/b', 'io/a?x=1', 'io']) expect((await leggi(req({ repo, domanda: 'x' }))).status).toBe(400);
+  for (const repo of ['../user', 'gianpaolobol/..', 'gianpaolobol/a/b', 'gianpaolobol/a?x=1', 'io']) expect((await leggi({ repo, domanda: 'x' })).status).toBe(400);
 });
 
 it('con fonti private Gemini è escluso anche per il proprietario', async () => {
@@ -83,12 +90,12 @@ it('la conversazione resta riservata dopo riapertura, scollegamento e cambio di 
 });
 
 it('legge solo le repo ammesse, anche se pubbliche; elenco vuoto = nessuna', async () => {
-  expect((await (await elenco(req())).json()).repo.map((r: any) => r.nome)).toEqual(['io/penna-viva']);
+  expect((await (await elenco(req())).json()).repo.map((r: any) => r.nome)).toEqual(['gianpaolobol/penna-viva']);
   richieste = [];
-  expect((await leggi(req({ repo: 'io/altra', domanda: 'x' }))).status).toBe(403);
+  expect((await leggi({ repo: 'gianpaolobol/altra', domanda: 'x' })).status).toBe(403);
   expect(richieste.some((r) => /trees|contents|search/.test(r.url))).toBe(false);
   vi.stubEnv('GITHUB_REPO_AMMESSI', '');
-  expect((await leggi(req({ repo: 'io/penna-viva', domanda: 'x' }))).status).toBe(403);
+  expect((await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'x' })).status).toBe(403);
 });
 
 it('«tutte» ammette ogni repo del proprietario, mai quelle di altri', async () => {
@@ -109,9 +116,9 @@ it('file riservati e segreti', () => {
 });
 
 it('riconosce la repo nominata', () => {
-  const r = ['io/digita', 'io/penna-viva'].map((nome) => ({ nome, privato: true, descrizione: '', aggiornato: '' }));
+  const r = ['gianpaolobol/digita', 'gianpaolobol/penna-viva'].map((nome) => ({ nome, privato: true, descrizione: '', aggiornato: '' }));
   expect(riconosciRepo('digita un testo', r)).toBeNull();
-  expect(riconosciRepo('a che punto è la repo Penna Viva?', r)).toBe('io/penna-viva');
+  expect(riconosciRepo('a che punto è la repo Penna Viva?', r)).toBe('gianpaolobol/penna-viva');
   expect(riconosciRepo('quali repo ho su GitHub?', r)).toBe('*');
 });
 
@@ -120,7 +127,7 @@ it('apre i file brevi di una repo piccola e dichiara quelli non aperti', async (
   expect(completa(['README.md'], f, 4)).toEqual(['README.md', 'fixtures/sample.txt']);
   expect(completa(['README.md'], f, 1)).toEqual(['README.md']);
   expect(completa(['README.md'], Array.from({ length: 31 }, (_, i) => ({ path: `f${i}`, size: 5 })), 4)).toEqual(['README.md']);
-  const r = await (await leggi(req({ repo: 'io/penna-viva', domanda: 'Quali moduli ha Luminaria?' }))).json();
+  const r = await (await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'Quali moduli ha Luminaria?' })).json();
   expect(r.fonti).toMatch(/^File aperti: .*src\/a\.ts/);
-  expect(richieste.length).toBeLessThanOrEqual(10);
+  expect(contate).toHaveLength(2); expect(Math.max(...contate)).toBeLessThanOrEqual(10);
 });

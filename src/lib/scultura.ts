@@ -46,8 +46,10 @@ export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, pa
     l = { codice: uguale ? c.codice : nuovoCodice(), sospeso: true, quando: Date.now(), ordine, prima: prima && { ...prima, prima: undefined } };
     await conserva(k, l);
     try {
+      let continua: string | undefined;
       for (let i = 0; ; i++) {
-        const r = await (await invia({ azione: 'avvia', codice: l.codice, foto, altezza_mm: ordine.altezza, dettaglio: ordine.dettaglio, seme: ordine.seme }, signal)).json();
+        const r = await (await invia({ azione: 'avvia', codice: l.codice, foto, altezza_mm: ordine.altezza, dettaglio: ordine.dettaglio, seme: ordine.seme, continua }, signal)).json(); continua = undefined;
+        if (typeof r.continua === 'string' && i < RITMO.accensioni) { continua = r.continua; continue; }
         // Sta già spedendo un'altra scheda, o la spedizione di prima è incerta: si richiede con lo stesso codice.
         if (r.stato === 'attesa') { if (i >= RITMO.accensioni) throw new Error('Il motore 3D non conferma il lavoro. Riprova più tardi.'); await pausa(RITMO.esito, signal); signal.throwIfAborted(); continue; }
         if (r.stato !== 'accensione') { if (r.stato !== 'lavoro' || typeof r.biglietto !== 'string') throw new Error('Il motore 3D ha risposto in modo inatteso. Riprova.'); l.biglietto = r.biglietto; break; }

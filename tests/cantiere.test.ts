@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/cantiere+api';
@@ -7,28 +8,29 @@ import { comandoCantiere, nomePulito } from '@/lib/cantiere';
 let chiamate: { url: string; metodo: string; corpo: any }[] = [];
 let email = 'io@x.it', stati: Record<string, number> = {}, corse: object[] = [];
 const MIA = { full_name: 'gianpaolobol/orto', id: 50, private: false, default_branch: 'main', description: 'Orto · Creata con Gian AI', owner: { login: 'gianpaolobol' } };
-let schede: Record<string, object> = {};
+let schede: Record<string, object> = {}, vuota = false;
 beforeEach(() => {
   chiamate = []; email = 'io@x.it'; stati = {}; corse = [];
   schede = { 'gianpaolobol/orto': MIA, 'gianpaolobol/segreta': { ...MIA, id: 51, private: true }, 'gianpaolobol/altra': { ...MIA, id: 52, description: 'Lavoro serio' }, 'estraneo/orto': { ...MIA, id: 53, owner: { login: 'estraneo' } }, 'gianpaolobol/gian-ai': { ...MIA, id: 54 } };
-  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GITHUB_CONNETTORE: 'acceso', GITHUB_TOKEN_REPO: 't', GITHUB_REPO_AMMESSI: '7' })) vi.stubEnv(k, v);
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET', via = url.replace('https://api.github.com', '');
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     chiamate.push({ url: via, metodo, corpo: init.body && JSON.parse(String(init.body)) });
     const guasto = Object.entries(stati).find(([k]) => `${metodo} ${via}`.includes(k));
     if (guasto) return Response.json({}, { status: guasto[1] });
     if (metodo === 'POST' && via === '/user/repos') return Response.json({ full_name: `gianpaolobol/${chiamate.at(-1)!.corpo.name}`, html_url: 'https://github.com/x' }, { status: 201 });
+    if (via === '/graphql') { const { di, nome } = chiamate.at(-1)!.corpo.variables, s = schede[`${di}/${nome}`] as any; return Response.json({ data: { repository: s ? { databaseId: s.id, isPrivate: s.private, description: s.description, owner: s.owner, defaultBranchRef: vuota ? null : { target: { oid: 'c'.repeat(40) } } } : null } }); }
     if (via.startsWith('/user/repos')) return Response.json(Object.values(schede));
     if (via.endsWith('/dispatches')) return new Response(null, { status: 204 });
     if (via.includes('/runs?')) return Response.json({ workflow_runs: corse });
     if (via.includes('/git/ref/')) return Response.json({ object: { sha: 'c'.repeat(40) } });
     const s = schede[via.replace('/repos/', '')];
     return s ? Response.json(s) : Response.json({}, { status: 404 });
-  });
+  }));
 });
 const chiedi = async (corpo: object) => { const r = await POST(new Request('http://app/api/cantiere', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } })); return { stato: r.status, ...(await r.json()) }; };
-const scritture = () => chiamate.filter((c) => c.metodo !== 'GET');
+const scritture = () => chiamate.filter((c) => c.metodo !== 'GET' && c.url !== '/graphql');
 
 describe('comandi riconosciuti senza AI', () => {
   it('crea', () => {
@@ -91,6 +93,11 @@ describe('pubblicare', () => {
   });
   it('rifiuta private, estranee, non collegate e Gian AI', async () => {
     for (const repo of ['gianpaolobol/segreta', 'estraneo/orto', 'gianpaolobol/altra', 'gianpaolobol/gian-ai']) expect((await chiedi({ azione: 'pubblica', repo })).stato, repo).toBeGreaterThanOrEqual(400);
+    expect(scritture()).toEqual([]);
+  });
+  it('una repo vuota, un errore di GitHub o una risposta a metà: non parte nulla', async () => {
+    vuota = true; expect((await chiedi({ azione: 'pubblica', repo: 'gianpaolobol/orto' })).errore).toMatch(/vuota/); vuota = false;
+    for (const s of [200, 403, 500]) { stati = { 'POST /graphql': s }; expect((await chiedi({ azione: 'pubblica', repo: 'gianpaolobol/orto' })).stato).toBeGreaterThanOrEqual(400); }
     expect(scritture()).toEqual([]);
   });
   it('legge lo stato giusto', async () => {

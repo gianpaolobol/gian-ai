@@ -28,7 +28,7 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', EMAIL_AUTORIZZATE: '', GEMINI_API_KEY: 'x', GROQ_API_KEY: 'g', OPENROUTER_APIKEY: 'o', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'gemini', 'openrouter'].map((n) => `${n}:${oggi}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     richieste.push({ url, auth: new Headers(init.headers).get('authorization') });
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: 'io@x.it', email_confirmed_at: '2026-01-01' });
     if (url.endsWith('prenota_uso')) return Response.json('ok'); if (url.endsWith('inizia_chat')) return Response.json({ esito: 'ok', classifica: [], consenso: SI });
     if (url.includes('/rest/v1/ricordi')) return memoria();
     if (url.endsWith('prenota_modello')) { const c = JSON.parse(String(init.body)).p_candidati; candidati.push(c); return Response.json(c[0]?.id ?? null); }

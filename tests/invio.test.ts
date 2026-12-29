@@ -12,8 +12,8 @@ it('di una chat di qualunque lunghezza arrivano al massimo 40 messaggi, e la sto
     // Ogni tanto una domanda resta senza risposta: la rete cade davvero.
     chat.push({ ruolo: 'user', testo: `d${n}` }); if (n % 5 === 3) continue;
     const c = structuredClone(chat); await chiedi(c, {}); const { messaggi, seme } = f.corpi.at(-1); expect(messaggi.length).toBeLessThanOrEqual(40); expect(messaggi.at(-1).testo).toBe(`d${n}`);
-    const storia = await provenienza('s', 'u', messaggi, seme); expect([...storia.origini], `scambio ${n}`).toEqual(n ? ['m'] : []);
-    chat.push({ ruolo: 'assistant', testo: `r${n}`, prova: await attesta('s', 'u', storia, `r${n}`, n ? [] : ['m']) });
+    const storia = await provenienza('s', '00000000-0000-4000-8000-0000000000aa', messaggi, seme); expect([...storia.origini], `scambio ${n}`).toEqual(n ? ['m'] : []);
+    chat.push({ ruolo: 'assistant', testo: `r${n}`, prova: await attesta('s', '00000000-0000-4000-8000-0000000000aa', storia, `r${n}`, n ? [] : ['m']) });
   }
   expect(chat.length).toBeGreaterThan(50); expect(f.corpi.at(-1).seme).toBeTruthy();
 });

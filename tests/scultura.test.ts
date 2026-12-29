@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
@@ -19,21 +20,23 @@ vi.mock('@/lib/api', () => ({ chiama: vi.fn() }));
 const MAGLIA = Buffer.from(readFileSync('tests/dati/maglia-officina.b64', 'utf8'), 'base64');
 const CODICE = 'c'.repeat(48), FINTE = JSON.parse(readFileSync('tests/dati/foto.json', 'utf8')) as Record<'pulita' | 'conDati' | 'png', string>, FOTO = FINTE.pulita;
 let chiamate: { url: string; metodo: string; corpo: any; chiave: string | null; rinvio?: string }[] = [], email = 'io@x.it';
-let lento = 0, prenotazioni = 0, registro: Record<string, { impronta: string; stato: string; fino: number }> = {}, conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
+let lento = 0, prenotazioni = 0, registro: Record<string, { impronta: string; stato: string; fino: number; ripresa?: boolean; tentativo?: string }> = {}, conto: any, spazio: any, scheda: any, maglia: () => Response, eventi: Record<string, any>, prenotato: string | null, codici: Record<string, number>;
 const evento = (v: unknown, tipo = 'complete') => `event: heartbeat\ndata: null\n\nevent: ${tipo}\ndata: ${JSON.stringify(v)}\n\n`;
 beforeEach(() => {
   lento = 0; registro = {}; prenotazioni = 0; chiamate = []; email = 'io@x.it'; maglia = () => new Response(MAGLIA); scheda = { id: 'Gian_P/Officina-3D', private: true, host: 'https://gian-p-officina-3d.hf.space' }; conto = { id: 'id-1', name: 'Gian_P', isPro: false, canPay: false }; spazio = { stage: 'RUNNING', hardware: { current: 'zero-a10g', requested: 'zero-a10g' } }; prenotato = 'hf-officina'; codici = {};
   eventi = { esito: [{ stato: 'pronto', secondi: 3, byte: 9, rapporto: { dimensioni: [40, 30, 60], volume: 72_000, triangoli: 12, pezzi: 1, chiuso: true, tempi_s: { scheda_video: 21.4 }, segreto: 'x' } }], file: [{ path: `/tmp/officina-a1/${CODICE}.maglia`, url: 'https://cattivo.example/x' }] };
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', MOTORE_3D: 'acceso', HF_TOKEN_3D: 'chiave-hf', HF_SPAZIO_3D: 'Gian_P/Officina-3D' })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init: RequestInit = {}) => {
     const h = new Headers(init.headers), via = url.replace('https://gian-p-officina-3d.hf.space/gradio_api', 'S').replace('https://huggingface.co/api', 'H');
     chiamate.push({ url: via, metodo: init.method ?? 'GET', corpo: init.body && JSON.parse(String(init.body)), chiave: h.get('authorization'), rinvio: init.redirect });
     const guasto = Object.entries(codici).find(([k]) => via.includes(k)); if (guasto) return new Response('', { status: guasto[1] });
-    if (via.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (via.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     if (via.endsWith('prenota_uso')) return Response.json('ok');
     if (via.endsWith('prenota_modello')) return Response.json(prenotato);
-    if (via.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro[a.p_codice]; if (v) { if (v.impronta !== a.p_impronta) return Response.json('diverso'); if (v.stato === 'avviato') return Response.json('gia'); if (v.fino > Date.now()) return Response.json('attendi'); v.fino = Date.now() + 60_000; return Response.json('riprova'); } if (!prenotato) return Response.json('esaurito'); prenotazioni++; registro[a.p_codice] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000 }; return Response.json('nuovo'); }
-    if (via.endsWith('segna_scultura')) { const a = JSON.parse(String(init.body)); if (a.p_esito === 'rifiutato') delete registro[a.p_codice]; else if (registro[a.p_codice]) Object.assign(registro[a.p_codice], { stato: a.p_esito, fino: Date.now() + 15_000 }); return Response.json(null); }
+    if (via.endsWith('prenota_scultura')) { const a = JSON.parse(String(init.body)), v = registro[a.p_codice]; if (v) { if (v.impronta !== a.p_impronta) return Response.json('diverso'); if (v.stato === 'avviato') return Response.json('gia'); if (v.fino > Date.now()) return Response.json('attendi'); v.stato = 'invio'; v.fino = Date.now() + 60_000; v.ripresa = true; v.tentativo = crypto.randomUUID(); return Response.json(`riprova:${v.tentativo}`); } if (!prenotato) return Response.json('esaurito'); prenotazioni++; registro[a.p_codice] = { impronta: a.p_impronta, stato: 'invio', fino: Date.now() + 60_000, tentativo: crypto.randomUUID() }; return Response.json(`nuovo:${registro[a.p_codice].tentativo}`); }
+    // Come nella 0011: una ripresa si usa una volta, finché il lavoro è ancora suo.
+    if (via.endsWith('riprendi_scultura')) { const a = JSON.parse(String(init.body)), v = registro[a.p_codice], si = Boolean(v && v.tentativo === a.p_tentativo && v.stato === 'invio' && v.ripresa && v.fino > Date.now()); if (si) Object.assign(v, { ripresa: false, fino: Date.now() + 60_000 }); return Response.json(si); }
+    if (via.endsWith('segna_scultura')) { const a = JSON.parse(String(init.body)); if (registro[a.p_codice]?.tentativo !== a.p_tentativo) return Response.json(null); if (a.p_esito === 'rifiutato') delete registro[a.p_codice]; else if (registro[a.p_codice]) Object.assign(registro[a.p_codice], { stato: a.p_esito, fino: Date.now() + 15_000 }); return Response.json(null); }
     if (via === 'H/whoami-v2') return Response.json(conto);
     if (via === 'H/spaces/Gian_P/Officina-3D/runtime') return Response.json(spazio);
     if (via === 'H/spaces/Gian_P/Officina-3D') return Response.json(scheda);
@@ -43,14 +46,16 @@ beforeEach(() => {
     if (m) return m[2] ? new Response(evento(eventi[m[1]])) : Response.json({ event_id: 'ev-12345678' });
     if (via === `S/file=/tmp/officina-a1/${CODICE}.maglia`) return maglia();
     throw new Error(`rete vietata: ${url}`);
-  });
+  }));
 });
 /** Il conto finto, come lo riassume il server. */
 const CONTO = createHash('sha256').update('id-1|Gian_P').digest('base64url').slice(0, 22);
-const B = (utente = 'u', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, CONTO, quando);
+const B = (utente = '00000000-0000-4000-8000-0000000000aa', codice = CODICE, quando = Date.now()) => biglietto('s', utente, codice, CONTO, quando);
 const manda = (corpo: object) => POST(new Request('http://app/api/scultura', { method: 'POST', body: JSON.stringify(corpo), headers: { authorization: 'Bearer t' } }));
 const chiedi = async (corpo: object) => { const r = await manda(corpo); return { http: r.status, ...(await r.json()) }; };
 const avvia = (extra: object = {}) => chiedi({ azione: 'avvia', codice: CODICE, foto: FOTO, altezza_mm: 80, dettaglio: 'normale', seme: 1, ...extra });
+/** Come l'app: la ripresa di un lavoro sconosciuto al motore si fa in due richieste. */
+const riprendi = async () => { const r = await avvia(); return typeof r.continua === 'string' ? avvia({ continua: r.continua }) : r; };
 const partite = () => chiamate.filter((c) => c.url === 'S/call/avvia');
 
 describe('avvio', () => {
@@ -98,7 +103,7 @@ describe('avvio', () => {
 describe('seguire e ritirare', () => {
   it('senza il biglietto di quel lavoro la chiave non va da nessuna parte', async () => {
     const altro = 'd'.repeat(48);
-    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('u', altro), await B('u', CODICE, Date.now() - 3_700_000), `${Date.now() + 9e6}.${'a'.repeat(22)}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
+    for (const b of [undefined, '', 5, 'x', await B('altro'), await B('00000000-0000-4000-8000-0000000000aa', altro), await B('00000000-0000-4000-8000-0000000000aa', CODICE, Date.now() - 3_700_000), `${Date.now() + 9e6}.${'a'.repeat(22)}.${'a'.repeat(43)}`, (await B()).replace(/^\d{13}/, String(Date.now() + 9e7))]) for (const azione of ['esito', 'ritira']) { chiamate = []; expect((await chiedi({ azione, codice: CODICE, biglietto: b })).codice, `${azione} ${b}`).toBe('biglietto'); expect(chiamate.every((c) => c.url.startsWith('http://db'))).toBe(true); }
     const b = await B(); vi.stubEnv('HF_SPAZIO_3D', 'altro/spazio'); expect((await chiedi({ azione: 'esito', codice: CODICE, biglietto: b })).codice).toBe('biglietto');
   });
   it('un rinvio o il file di un altro lavoro si rifiutano', async () => {
@@ -119,7 +124,7 @@ describe('seguire e ritirare', () => {
 });
 it('un file che non finisce mai si ferma a 25 MB, anche senza dichiarare quanto è grande', async () => {
   let dati = 0; maglia = () => new Response(new ReadableStream({ pull(c) { dati += 1e6; c.enqueue(new Uint8Array(1e6)); } }));
-  const r = await manda({ azione: 'ritira', codice: CODICE, biglietto: await B() }); await expect(r.arrayBuffer()).rejects.toThrow(); expect(dati).toBeLessThan(30e6);
+  /* prima arrivava un file a metà, ora un errore */ const r = await manda({ azione: 'ritira', codice: CODICE, biglietto: await B() }); expect(r.status).toBe(502); expect((await r.arrayBuffer()).byteLength).toBeLessThan(500); expect(dati).toBeLessThan(30e6);
 });
 describe('maglia scritta da Officina 3D', () => {
   it('si legge uguale e si esporta', () => {
@@ -163,7 +168,48 @@ describe('un lavoro, una prenotazione, una spedizione', () => {
   });
   it('se il motore non ne sa nulla la foto riparte, una volta sola e senza un’altra prenotazione', async () => {
     codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); chiamate = []; eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }];
-    lento = 80; const r = await Promise.all([avvia(), avvia(), avvia()]); expect(r.map((x) => x.stato).sort()).toEqual(['attesa', 'attesa', 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+    lento = 80; const r = await Promise.all([riprendi(), riprendi(), riprendi()]); expect(r.map((x) => x.stato).sort()).toEqual(['attesa', 'attesa', 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+  });
+  it('la ripresa rifiutata dal motore restituisce i secondi, entro dieci richieste per volta; senza la prima tappa non parte nulla', async () => {
+    codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; chiamate = []; const { continua } = await avvia(); expect(partite()).toHaveLength(0); expect(chiamate.length).toBeLessThanOrEqual(8);
+    for (const x of [{ continua: 'x' }, { continua: 7 }, { continua, seme: 2 }, { continua, foto: FINTE.png }]) { chiamate = []; expect((await avvia(x)).stato).toBe('attesa'); expect(partite()).toHaveLength(0); expect(chiamate.some((c) => c.url.endsWith('segna_scultura'))).toBe(false); }
+    chiamate = []; codici = { 'S/call/avvia': 422 }; expect((await avvia({ continua })).codice).toBe('rifiuto'); expect(chiamate.find((c) => c.url.endsWith('segna_scultura'))!.corpo).toMatchObject({ p_esito: 'rifiutato', p_secondi: 30 }); expect(registro[CODICE]).toBeUndefined(); expect(chiamate.length).toBeLessThanOrEqual(8); codici = {}; expect((await avvia()).stato).toBe('lavoro'); expect(prenotazioni).toBe(2);
+    const ora = Date.now(); vi.spyOn(Date, 'now').mockImplementation(() => ora + 46_000); chiamate = []; expect((await avvia({ continua })).stato).toBe('attesa'); expect(partite()).toHaveLength(0);
+  });
+  // Rilievo di Dot sulla PR 44: la stessa tappa, ancora valida, arriva due volte.
+  const tappa = async () => { codici = { 'S/call/avvia': 502 }; await avvia(); codici = {}; passa(); eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; const { continua } = await avvia(); expect(typeof continua).toBe('string'); chiamate = []; return continua as string; };
+  it('la stessa tappa mandata insieme da più schede spedisce una foto sola', async () => {
+    const continua = await tappa(); lento = 80; const r = await Promise.all(Array.from({ length: 5 }, () => avvia({ continua }))); expect(r.map((x) => x.stato).sort()).toEqual([...Array(4).fill('attesa'), 'lavoro']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1); expect(registro[CODICE].stato).toBe('avviato');
+  });
+  for (const [come, http, stato] of [['un sì', 0, 'avviato'], ['un rifiuto con i secondi restituiti', 422, undefined], ['una risposta persa', 502, 'ignoto']] as const) it(`la stessa tappa ripetuta dopo ${come} non spedisce più e non tocca nulla`, async () => {
+    const continua = await tappa(); codici = http ? { 'S/call/avvia': http } : {}; await avvia({ continua }); codici = {}; expect(registro[CODICE]?.stato).toBe(stato); expect(chiamate.length).toBeLessThanOrEqual(8);
+    const era = JSON.stringify(registro); chiamate = []; expect((await avvia({ continua })).stato).toBe('attesa'); expect(partite()).toHaveLength(0); expect(chiamate.some((c) => c.url.endsWith('segna_scultura'))).toBe(false); expect(JSON.stringify(registro)).toBe(era);
+  });
+  it('la tappa vecchia non entra in una prenotazione nuova che sta spedendo', async () => {
+    const continua = await tappa(); codici = { 'S/call/avvia': 422 }; await avvia({ continua }); codici = {}; chiamate = []; lento = 80; const nuova = avvia(); await new Promise((r) => setTimeout(r, 20)); const [a, b] = await Promise.all([nuova, avvia({ continua })]); expect([a.stato, b.stato]).toEqual(['lavoro', 'attesa']); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(2);
+  });
+  // Secondo rilievo di Dot: la tappa di prima, ancora valida, trovava aperta la ripresa di dopo e spediva mentre si chiedeva al motore.
+  it('la tappa di un tentativo passato non consuma la ripresa di quello nuovo', async () => {
+    const vecchia = await tappa(); codici = { 'S/call/avvia': 502 }; await avvia({ continua: vecchia }); codici = {}; expect(registro[CODICE].stato).toBe('ignoto'); registro[CODICE].fino = 0; chiamate = []; lento = 80;
+    const seconda = avvia(); await vi.waitFor(() => expect(registro[CODICE].stato).toBe('invio')); expect((await avvia({ continua: vecchia })).stato).toBe('attesa'); expect(partite()).toHaveLength(0);
+    const { continua } = await seconda; expect(typeof continua).toBe('string'); expect(registro[CODICE].ripresa).toBe(true); expect((await avvia({ continua })).stato).toBe('lavoro'); expect(partite()).toHaveLength(1); expect(prenotazioni).toBe(1);
+  });
+  it('se il motore conosceva già il lavoro, la tappa vecchia non rimanda la foto', async () => {
+    const vecchia = await tappa(); codici = { 'S/call/avvia': 502 }; await avvia({ continua: vecchia }); codici = {}; registro[CODICE].fino = 0; chiamate = []; eventi.esito = [{ stato: 'lavoro', secondi: 1 }];
+    // Il motore tarda a rispondere: è il momento in cui la tappa vecchia trovava aperta la ripresa nuova.
+    const vera = globalThis.fetch; let rilascia!: () => void, chiesto = false; const ferma = new Promise<void>((r) => { rilascia = r; }); vi.stubGlobal('fetch', async (u: any, i: any) => { if (/\/call\/esito$/.test(String(u))) { chiesto = true; await ferma; } return vera(u, i); });
+    const seconda = avvia(); await vi.waitFor(() => expect(chiesto).toBe(true)); expect(registro[CODICE]).toMatchObject({ stato: 'invio', ripresa: true }); expect((await avvia({ continua: vecchia })).stato).toBe('attesa'); rilascia(); expect((await seconda).stato).toBe('lavoro'); expect(partite()).toHaveLength(0);
+  });
+  it('l’esito tardivo di un tentativo passato non tocca quello di adesso', async () => {
+    const vera = globalThis.fetch; let rilascia!: () => void; const ferma = new Promise<void>((r) => { rilascia = r; }); let primo = true; codici = { 'S/call/avvia': 422 };
+    vi.stubGlobal('fetch', async (u: any, i: any) => { if (primo && String(u).endsWith('segna_scultura')) { primo = false; await ferma; } return vera(u, i); });
+    const lenta = avvia(); await vi.waitFor(() => expect(primo).toBe(false)); codici = {}; registro[CODICE].fino = 0; eventi.esito = [{ stato: 'sconosciuto', secondi: 0 }]; const { continua } = await avvia(); const era = JSON.stringify(registro); rilascia(); await lenta; expect(JSON.stringify(registro)).toBe(era); expect((await avvia({ continua })).stato).toBe('lavoro');
+  });
+  it('una prenotazione senza il suo tentativo non è un sì', async () => {
+    const vera = globalThis.fetch; for (const v of ['nuovo', 'nuovo:', 'nuovo:1', 'riprova', 'riprova:x', `altro:${crypto.randomUUID()}`, null, {}]) { vi.stubGlobal('fetch', (u: any, i: any) => (String(u).endsWith('prenota_scultura') ? Promise.resolve(Response.json(v)) : vera(u, i))); expect((await avvia()).http, JSON.stringify(v)).toBe(503); expect(partite()).toHaveLength(0); }
+  });
+  it('solo un sì chiaro del database fa spedire', async () => {
+    const vera = globalThis.fetch; for (const v of [null, 'true', 1, {}, [true]]) { const continua = await tappa(); vi.stubGlobal('fetch', (u: any, i: any) => (String(u).endsWith('riprendi_scultura') ? Promise.resolve(Response.json(v)) : vera(u, i))); expect((await avvia({ continua })).stato, JSON.stringify(v)).toBe('attesa'); expect(partite()).toHaveLength(0); vi.stubGlobal('fetch', vera); registro = {}; vi.restoreAllMocks(); }
   });
   it('server caduto a metà: finché il turno è preso si aspetta, poi si chiede al motore', async () => {
     await avvia(); Object.assign(registro[CODICE], { stato: 'invio', fino: Date.now() + 9e4 }); expect((await avvia()).stato).toBe('attesa');

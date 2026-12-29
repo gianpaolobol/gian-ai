@@ -25,11 +25,11 @@ beforeEach(() => {
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', OPENROUTER_APIKEY: 'o', GEMINI_API_KEY: 'm', TAVILY_KEY: 't', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'openrouter', 'gemini', 'tavily'].map((f) => `${f}:${oggi}`).join() })) vi.stubEnv(k, v);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     esterne++; const a = typeof init.body === 'string' ? JSON.parse(init.body) : {}; if (url.startsWith('http://db')) lette.push(url);
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
     if (url.includes('/ricordi?')) return Response.json(ricordi);
     if (url.endsWith('inizia_chat')) { uso += a.p_secondi; return Response.json({ esito: 'ok', classifica, abilita: abil, ...(senza0009 ? {} : { consenso: db }) }); }
     if (url.endsWith('leggi_consenso')) return senza0009 ? Response.json({}, { status: 404 }) : Response.json(db);
-    if (url.endsWith('correggi_uso')) { uso += a.p_delta; return new Response(null, { status: 204 }); }
+    if (/(correggi_uso|fine_turno)$/.test(url)) { uso += a.p_delta; return new Response(null, { status: 204 }); }
     // Come la funzione SQL: se la versione è cambiata si riparte da zero.
     if (url.endsWith('cambia_consenso')) { if (senza0010 && a.p_base) return Response.json({}, { status: 404 }); const prima = db.versione === a.p_versione ? db.permessi ?? [] : a.p_base ?? []; db = { permessi: [...new Set([...prima, ...a.p_concedi])].filter((x: any) => !a.p_togli.includes(x)), versione: a.p_versione }; return Response.json(db); }
     if (url.endsWith('prenota_uso')) { uso += a.p_secondi; return Response.json('ok'); }
@@ -199,9 +199,9 @@ describe('foto', () => {
     expect(await chat([D], { immagine: FINTE.png, guarda: p })).toMatchObject({ testo: FOTO_DA_CHIEDERE }); expect(fuori).toEqual([]);
   });
   it('inventato, scaduto, di altri, di un’altra foto o di un’altra domanda: non vale', async () => {
-    const q = ['a', 'b'], i = await improntaFoto(FOTO), t = Date.now(), p = await firmaPermesso('s', 'u', 'f1', i, q, ['groq', 'cloudflare'], t);
-    expect(await permessoValido('s', 'u', 'f1', FOTO, q, p, t)).toEqual({ n: 2, lettori: ['groq', 'cloudflare'] }); expect((await permessoValido('s', 'u', 'f1', FOTO, [...q, 'c'], p, t))?.n).toBe(2);
-    const no: Parameters<typeof permessoValido>[] = [['z', 'u', 'f1', FOTO, q, p, t], ['s', 'v', 'f1', FOTO, q, p, t], ['s', 'u', 'f2', FOTO, q, p, t], ['s', 'u', 'f1', FOTO + 'A', q, p, t], ['s', 'u', 'f1', undefined, q, p, t], ['s', 'u', 'f1', FOTO, ['a', 'c'], p, t], ['s', 'u', 'f1', FOTO, ['a'], p, t], ['s', 'u', 'f1', FOTO, q, p, t + 11 * 60_000], ['s', 'u', 'f1', FOTO, q, p.replace(/^2/, '1'), t], ['s', 'u', 'f1', FOTO, q, p.replace('cloudflare', 'openrouter'), t], ['s', 'u', 'f1', FOTO, q, true, t], ['s', 'u', 'f1', FOTO, q, 'f1:2', t]];
+    const q = ['a', 'b'], i = await improntaFoto(FOTO), t = Date.now(), p = await firmaPermesso('s', '00000000-0000-4000-8000-0000000000aa', 'f1', i, q, ['groq', 'cloudflare'], t);
+    expect(await permessoValido('s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, p, t)).toEqual({ n: 2, lettori: ['groq', 'cloudflare'] }); expect((await permessoValido('s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, [...q, 'c'], p, t))?.n).toBe(2);
+    const no: Parameters<typeof permessoValido>[] = [['z', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, p, t], ['s', 'v', 'f1', FOTO, q, p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f2', FOTO, q, p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO + 'A', q, p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', undefined, q, p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, ['a', 'c'], p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, ['a'], p, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, p, t + 11 * 60_000], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, p.replace(/^2/, '1'), t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, p.replace('cloudflare', 'openrouter'), t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, true, t], ['s', '00000000-0000-4000-8000-0000000000aa', 'f1', FOTO, q, 'f1:2', t]];
     for (const x of no) expect(await permessoValido(...x), JSON.stringify([x[0], x[1], x[2], x[4], x[5]])).toBeNull();
   });
   it('un divieto scritto dopo lo annulla', async () => { const p = await permesso(); expect((await chat([D, 'ora non mandarla più a nessuno'], { immagine: FOTO, guarda: p })).testo).toBe(FOTO_VIETATA); expect(fuori).toEqual([]); });
@@ -209,7 +209,7 @@ describe('foto', () => {
     const V = conAllegato('Che cos’è? Non mandare questa foto a nessuno.', a), i = await improntaFoto(FOTO); db = si(...PERMESSI);
     for (const q of [[V], [D, 'non condividerla'], [V, 'e dove cresce?']]) { const r = await chat(q, { permetti: i }); expect(r.permesso).toBeUndefined(); expect(r.testo).toBe(FOTO_VIETATA); }
     // Anche con un permesso buono, firmato prima del divieto o per la stessa domanda.
-    for (const [q, n] of [[[V], 1], [[D, 'non condividerla'], 1], [[D, 'non condividerla'], 2]] as [string[], number][]) { const p = await firmaPermesso('s', 'u', 'f1', i, domandeSullaFoto(q)!.domande.slice(0, n), ['groq']); expect((await chat(q, { immagine: FOTO, guarda: p })).testo).toBe(FOTO_VIETATA); expect(fuori).toEqual([]); }
+    for (const [q, n] of [[[V], 1], [[D, 'non condividerla'], 1], [[D, 'non condividerla'], 2]] as [string[], number][]) { const p = await firmaPermesso('s', '00000000-0000-4000-8000-0000000000aa', 'f1', i, domandeSullaFoto(q)!.domande.slice(0, n), ['groq']); expect((await chat(q, { immagine: FOTO, guarda: p })).testo).toBe(FOTO_VIETATA); expect(fuori).toEqual([]); }
     // Allegata di nuovo: si riparte, e si chiede.
     db = si(...DATI); expect((await chat([V, conAllegato('Che cos’è?', { ...a, id: 'f2' })], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE); expect(fuori).toEqual([]);
   });
@@ -220,9 +220,9 @@ describe('foto', () => {
     db = {}; expect((await chat([N], { immagine: FOTO })).testo).toBe('Ecco la risposta.'); expect((await chat([D], { immagine: FOTO })).testo).toBe(FOTO_DA_CHIEDERE); expect(fuori).toEqual([]);
   });
   it('la foto va solo a chi è scritto nel permesso e ha anche il sì ai dati riservati', async () => {
-    const i = await improntaFoto(FOTO), N = [conAllegato('Che cos’è?', a)], p = await firmaPermesso('s', 'u', 'f1', i, domandeSullaFoto(N)!.domande, ['cloudflare']);
+    const i = await improntaFoto(FOTO), N = [conAllegato('Che cos’è?', a)], p = await firmaPermesso('s', '00000000-0000-4000-8000-0000000000aa', 'f1', i, domandeSullaFoto(N)!.domande, ['cloudflare']);
     await chat(N, { immagine: FOTO, guarda: p }).catch(() => null); expect(JSON.stringify(fuori)).not.toContain('image_url');
-    vi.stubEnv('DESTINATARI_RISERVATI', 'openrouter'); await chat(N, { permetti: i }).catch(() => null); const q = await firmaPermesso('s', 'u', 'f1', i, domandeSullaFoto(N)!.domande, ['groq', 'cloudflare']); await chat(N, { immagine: FOTO, guarda: q }).catch(() => null); expect(JSON.stringify(fuori)).not.toContain('image_url'); vi.stubEnv('DESTINATARI_RISERVATI', '');
+    vi.stubEnv('DESTINATARI_RISERVATI', 'openrouter'); await chat(N, { permetti: i }).catch(() => null); const q = await firmaPermesso('s', '00000000-0000-4000-8000-0000000000aa', 'f1', i, domandeSullaFoto(N)!.domande, ['groq', 'cloudflare']); await chat(N, { immagine: FOTO, guarda: q }).catch(() => null); expect(JSON.stringify(fuori)).not.toContain('image_url'); vi.stubEnv('DESTINATARI_RISERVATI', '');
   });
   it('l’impronta è uguale nell’app e nel server', async () => expect(await improntaFoto(FOTO)).toBe(createHash('sha256').update(FOTO).digest('base64url')));
 });

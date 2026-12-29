@@ -1,3 +1,4 @@
+import { conTurni } from './aiuti/turni';
 import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
@@ -14,9 +15,9 @@ beforeEach(() => {
   giudice = () => Response.json({ choices: [{ message: { content: '{"voto": 9, "argomento": "tecnica"}' } }] });
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(Math, 'random').mockReturnValue(0.05);
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', FORNITORI_GRATUITI_VERIFICATI: `groq:${new Date().toISOString().slice(0, 10)}` })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', conTurni(async (url: string, init?: RequestInit) => {
     esterne++;
-    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'u', email: chi, email_confirmed_at: '2026-01-01' });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email: chi, email_confirmed_at: '2026-01-01' });
     const a = init?.body ? JSON.parse(String(init.body)) : {};
     if (senza0005 && /inizia_chat|registra_esiti|prenota_giudizio/.test(url)) return Response.json({}, { status: 404 });
     if (url.endsWith('inizia_chat')) { esiti.push(...a.p_esiti); return Response.json({ esito: 'ok', classifica: [], consenso: SI }); }
@@ -29,11 +30,11 @@ beforeEach(() => {
     const h = { headers: { 'x-ratelimit-limit-requests': '100' } };
     if (a.messages[0].content.startsWith('Valuti')) { giudizi.push(a); const r = giudice(); return new Response(r.body, { status: r.status, ...h }); }
     chiamate.push(a.model); return Response.json({ choices: [{ message: { content: risposte.shift() ?? R } }] }, h);
-  });
+  }));
 });
 const req = (b?: unknown) => new Request('http://app/api/x', { method: b ? 'POST' : 'GET', body: b ? JSON.stringify(b) : undefined, headers: { authorization: 'Bearer t', 'content-type': 'application/json' } });
 const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: D }], web: true, riservata: false, modello: 'groq-20b', ...o }))).json();
-const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { utente: 'u', chiuso: false, ia, argomento: 'cultura', domanda: D, risposta });
+const segno = (ia = 'GPT-OSS 20B', risposta = R) => contrassegna('s', { utente: '00000000-0000-4000-8000-0000000000aa', chiuso: false, ia, argomento: 'cultura', domanda: D, risposta });
 const valuta = async (giudizio: unknown, risposta = R) => (await giudica(req({ giudizio, domanda: D, risposta }))).json();
 
 describe('giudizio', () => {
@@ -42,7 +43,7 @@ describe('giudizio', () => {
     expect(await con(D)).toBeTruthy(); expect(await con(`${D} La chiave è ${K}`)).toBeUndefined(); expect(await con(D, `${R} ${K}`)).toBeUndefined();
   });
   it('il permesso si ricontrolla quando si invia: contenuto chiuso, altra persona o regola cambiata non arrivano al giudice', async () => {
-    const x = { utente: 'u', ia: 'GPT-OSS 20B', argomento: 'cultura' as const, domanda: D, risposta: R };
+    const x = { utente: '00000000-0000-4000-8000-0000000000aa', ia: 'GPT-OSS 20B', argomento: 'cultura' as const, domanda: D, risposta: R };
     for (const [nome, k] of Object.entries({ chiuso: await contrassegna('s', { ...x, chiuso: true }), nonDetto: await contrassegna('s', x), presso: await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }), altri: await contrassegna('s', { ...x, utente: 'altro', chiuso: false }) })) expect(await valuta(k), nome).toEqual({ ok: false });
     expect(giudizi).toEqual([]);
     const aperto = await contrassegna('s', { ...x, chiuso: true, presso: 'groq' }); vi.stubEnv('RILETTURA_RISERVATA', 'stesso-fornitore');
@@ -81,14 +82,14 @@ describe('chat che impara', () => {
   });
   it('nessuna richiesta supera le 10 esterne, nemmeno con soli difetti', async () => {
     risposte = Array(9).fill('<think>uhm</think><|x|>'); await chiedi(); expect(esterne).toBeLessThanOrEqual(10);
-    senza0005 = true; esterne = 0; risposte = Array(9).fill('<|x|>'); await chiedi(); expect(esterne).toBeLessThanOrEqual(10);
   });
   it('rifare con un’altra AI pesa contro la prima; con la stessa no', async () => {
     await chiedi({ rifai: true, precedente: 'GPT-OSS 120B · Groq · Memoria' }); expect(esiti).toMatchObject([{ ia: 'GPT-OSS 120B', voto: 0.2, peso: 1.5 }]);
     esiti = []; await chiedi({ rifai: true, precedente: 'GPT-OSS 20B · Groq' }); await chiedi({ rifai: true, precedente: 'inventata' }); await chiedi({ precedente: 'GPT-OSS 120B · Groq' }); expect(esiti).toEqual([]);
   });
-  it('senza la migrazione 0005 la chat risponde come prima', async () => {
-    senza0005 = true; const r = await chiedi(); expect(r.testo).toBe(R); expect(r.giudizio).toBeUndefined();
+  // Cambiata con API40I-7: `inizia_chat` apre anche il turno. Se non c'è, la chat non comincia.
+  it('se `inizia_chat` non c’è la chat non comincia', async () => {
+    senza0005 = true; const r = await chiedi(); expect(r.codice).toBe('contatori'); expect(chiamate).toEqual([]); expect(esterne).toBeLessThanOrEqual(10);
   });
 });
 describe('classifica', () => {

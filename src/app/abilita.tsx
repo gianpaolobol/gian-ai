@@ -10,7 +10,7 @@ const quando = (d: string | null) => (d ? new Date(d).toLocaleString('it-IT', { 
 
 /** Riservata al proprietario: cosa arriva dalle altre app, e ciò che è stato fermato. */
 export default function Abilita() {
-  const [d, setD] = useState<{ collegata: boolean; abilita: AbilitaApp[] } | null>(null);
+  const [d, setD] = useState<{ collegata: boolean; spento?: boolean; abilita: AbilitaApp[] } | null>(null);
   const [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const leggi = useCallback(async () => setD(await (await chiama('abilita', { method: 'GET' })).json()), []);
   const vai = useCallback(async (forza?: string) => {
@@ -22,7 +22,8 @@ export default function Abilita() {
   return (
     <Pagina titolo="Abilità" indietro="/impostazioni">
       {errore ? <Avviso>{errore}</Avviso> : null}
-      {d && !d.collegata ? <Testo tipo="nota">Manca la chiave di lettura delle repo: GITHUB_TOKEN_ABILITA su Expo.</Testo> : null}
+      {d?.spento ? <Testo tipo="nota">L’aggiornamento da GitHub è spento in questa versione: restano in uso le abilità già lette.</Testo> : null}
+      {d && !d.collegata && !d.spento ? <Testo tipo="nota">Manca la chiave di lettura delle repo: GITHUB_TOKEN_ABILITA su Expo.</Testo> : null}
       {d?.collegata ? <Testo tipo="nota">Si aggiornano da sole quando cambia l’app da cui vengono.</Testo> : null}
       {d?.abilita.map((a) => (
         <Sezione key={a.id} titolo={a.nome}>

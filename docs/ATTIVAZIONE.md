@@ -21,6 +21,7 @@ Le tre chiavi (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_APIKEY`) devono ave
 | `PROPRIETARIO_EMAIL` | la tua email di accesso |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | da Supabase → API keys (visibilità *Plain text*) |
 | `SUPABASE_SECRET_KEY` | da Supabase → API keys (visibilità *Sensitive*) |
+| `GITHUB_CONNETTORE` | `acceso` per usare GitHub; senza, letture, modifiche, repo, pubblicazioni e aggiornamento delle abilità restano spenti. Gian ha deciso di accenderlo nel primo rilascio (29/12/2026), conoscendo K1 |
 | `GITHUB_TOKEN_REPO` | chiave GitHub *fine-grained* con Contents, Pull requests, Actions e Repository creation in lettura e scrittura; mai Administration, Workflows o Secrets (visibilità *Sensitive*). Fra le repo scelte serve anche `gian-ai` |
 | `GITHUB_TOKEN_ABILITA` | chiave GitHub *fine-grained* con il solo permesso Contents in lettura, sul registro e sulle app da cui vengono le abilità (visibilità *Sensitive*) |
 | `EXPO_TOKEN` | **non su Expo**: solo su GitHub, repo `gian-ai`, Settings → Environments → `pubblicazione` → segreti. È la chiave di un utente robot di Expo |

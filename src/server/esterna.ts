@@ -1,6 +1,8 @@
 import type { Ricordo } from '@/lib/ricordi-formato';
 import type { Messaggio } from './orchestratore';
+import type { Argomento } from './argomenti';
 import { ErroreApi, chiaveAperta, chiaveEsiste } from './contesto';
+import { corpoNelTurno, type Turno } from './turno';
 
 /**
  * Gian AI usata da altri programmi, nel formato di OpenAI. Solo testo: niente file, mappe, foto o strumenti del programma.
@@ -47,16 +49,16 @@ export async function presenta(req: Request): Promise<string> {
   return impronta;
 }
 /** Controllo finale e consumo nello stesso passo del database. Si chiama solo con una richiesta già controllata: una sbagliata non si conta. */
-export async function entra(impronta: string): Promise<{ utente: string; ricordi: Ricordo[] | null }> {
-  const v = await chiaveAperta(impronta, API_AL_GIORNO);
+export async function entra(turno: Turno, impronta: string, secondi: number, argomento: Argomento) {
+  const v = await chiaveAperta(turno, impronta, API_AL_GIORNO, secondi, argomento);
   esito(impronta, Boolean(v));
-  if (v?.limite) throw new ErroreApi(429, 'rate_limit_exceeded', 'Le richieste di oggi da altri programmi sono finite. Si azzerano a mezzanotte.');
-  if (!v?.utente) throw NEGATA();
-  return { utente: v.utente, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null };
+  if (v === 'limite') throw new ErroreApi(429, 'rate_limit_exceeded', 'Le richieste di oggi da altri programmi sono finite. Si azzerano a mezzanotte.');
+  if (!v) throw NEGATA();
+  return v;
 }
 
 /** Solo per provare il collegamento: non conta come richiesta. */
-export async function soloChiave(req: Request): Promise<void> { const i = await presenta(req), si = await chiaveEsiste(i); esito(i, si === true); if (!si) throw NEGATA(); }
+export async function soloChiave(req: Request): Promise<void> { const i = await presenta(req), si = await chiaveEsiste(i); esito(i, si); if (!si) throw NEGATA(); }
 /** Senza una risposta nostra Expo direbbe di sì a qualunque sito. L'API si usa dai programmi, non dalle pagine di altri siti. */
 export const nienteAltriSiti = () => new Response(null, { status: 405, headers: { allow: 'GET, POST, DELETE', 'cache-control': 'no-store' } });
 
@@ -67,6 +69,14 @@ function testoDi(c: unknown): string {
   if (!Array.isArray(c)) throw formato();
   return c.map((p) => { if ((p?.type === 'text' || p?.type === 'input_text') && typeof p.text === 'string') return p.text; throw formato('Da qui Gian AI legge solo testo, niente immagini o file.'); }).join('\n');
 }
+/**
+ * Un programma può mettere nella domanda un documento, una nota o un link: nessuna di queste cose è una richiesta di cercare.
+ * Il permesso vero sta fuori dal testo: è una voce della chiave (`web`), spenta di partenza. In più la domanda intera deve essere un ordine:
+ * «Cerca sul web …» e parole semplici. Si dice cosa è ammesso, non cosa è vietato: qualunque separatore, segno invisibile, virgoletta,
+ * punteggiatura, indirizzo o seconda frase la esclude. Nella chat la regola è più larga, perché lì scrive la persona.
+ */
+export const vuoleWeb = (domanda: string) => domanda.length <= 200 && /^(per favore,? |puoi )?(cerca|cercami|cercare) (sul|nel) web( [\p{L}\p{M}\p{N}'’%€+/-]*[\p{L}\p{N}][\p{L}\p{M}\p{N}'’%€+/-]*)+ ?\??$/iu.test(domanda);
+
 /** I comandi interni dell'app cominciano così: scritti da fuori, o verso fuori, sono testo qualunque. */
 const innocuo = (t: string) => t.replace(/<{3,}(?=[A-Za-z])/g, '‹‹‹');
 /** I messaggi degli strumenti del programma si saltano. Le sue istruzioni restano a parte: non devono finire nelle parole da cercare. */
@@ -91,13 +101,14 @@ export function leggiRichiesta(c: any): { messaggi: Messaggio[]; istruzioni: str
 }
 
 /** Il formato di OpenAI, intero o a pezzi. Il testo arriva in un pezzo solo: prima di consegnarlo Gian AI lo controlla. */
-export function consegna(scritto: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
+export function consegna(turno: Turno, fine: () => Promise<void>, scritto: string, r: { messaggi: Messaggio[]; flusso: boolean; uso: boolean }, id = crypto.randomUUID(), adesso = Date.now()): Response {
   const testo = innocuo(scritto), base = { id: `chatcmpl-${id}`, created: Math.floor(adesso / 1_000), model: MODELLO_API };
   // Una stima: le AI sono diverse e ognuna conta a modo suo.
   const stima = (n: number) => Math.ceil(n / 4), dentro = stima(r.messaggi.reduce((n, m) => n + m.testo.length, 0)), fuori = stima(testo.length), usage = { prompt_tokens: dentro, completion_tokens: fuori, total_tokens: dentro + fuori };
-  if (!r.flusso) return Response.json({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: testo }, finish_reason: 'stop' }], usage });
+  const manda = (corpo: string, tipo: string) => { if (turno.resta <= 0) throw new ErroreApi(503, 'esaurito', 'La risposta è arrivata troppo tardi per consegnarla. Riprova.'); return new Response(corpoNelTurno(corpo, turno, fine), { headers: { 'content-type': tipo } }); };
+  if (!r.flusso) return manda(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: testo }, finish_reason: 'stop' }], usage }), 'application/json');
   const pezzi = [{ choices: [{ index: 0, delta: { role: 'assistant', content: testo }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }, ...(r.uso ? [{ choices: [], usage }] : [])];
-  return new Response(`${pezzi.map((p) => `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...p })}\n\n`).join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  return manda(`${pezzi.map((p) => `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...p })}\n\n`).join('')}data: [DONE]\n\n`, 'text/event-stream; charset=utf-8');
 }
 
 /** Come `rotta`, con gli errori scritti come li capiscono gli altri programmi. Nei registri mai chiavi o testi. */

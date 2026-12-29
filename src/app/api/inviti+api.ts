@@ -1,9 +1,9 @@
-import { ErroreApi, aggiungiInvito, autentica, elencaInviti, leggiJson, rotta, togliInvito } from '@/server/contesto';
+import { ErroreApi, aggiungiInvito, autentica, conTurno, elencaInviti, leggiJson, rotta, togliInvito } from '@/server/contesto';
 
 async function soloProprietario(req: Request) {
   const u = await autentica(req);
   if (!u.proprietario) throw new ErroreApi(403, 'riservato', 'Riservato al proprietario.');
-  return u;
+  return u.id;
 }
 async function email(req: Request) {
   const v = (await leggiJson(req, 2_000))?.email;
@@ -14,16 +14,13 @@ async function email(req: Request) {
 
 /** Chi può registrarsi. Il proprietario non compare: non si può togliere da solo. */
 export const GET = rotta(async (req) => {
-  await soloProprietario(req);
-  return Response.json({ inviti: await elencaInviti() });
+  return conTurno(await soloProprietario(req), async () => Response.json({ inviti: await elencaInviti() }));
 });
 export const POST = rotta(async (req) => {
-  await soloProprietario(req);
-  await aggiungiInvito(await email(req));
-  return Response.json({ inviti: await elencaInviti() });
+  const chi = await soloProprietario(req), e = await email(req);
+  return conTurno(chi, async () => { await aggiungiInvito(e); return Response.json({ inviti: await elencaInviti() }); });
 });
 export const DELETE = rotta(async (req) => {
-  await soloProprietario(req);
-  await togliInvito(await email(req));
-  return Response.json({ inviti: await elencaInviti() });
+  const chi = await soloProprietario(req), e = await email(req);
+  return conTurno(chi, async () => { await togliInvito(e); return Response.json({ inviti: await elencaInviti() }); });
 });
