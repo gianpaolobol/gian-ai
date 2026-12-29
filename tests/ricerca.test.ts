@@ -304,3 +304,12 @@ it('il cellulare di lavoro si cerca, quello di una persona qualunque no', () => 
   }
   for (const t of ['Numero di cellulare di Mario Rovelli', 'Cellulare di Mario Rovelli e dove abita, è un idraulico', 'Dove abita Mario Rovelli, avvocato?', 'Cellulare privato di Mario Rovelli, idraulico', 'Cellulare di Anna Verdini, la mia ex, avvocata']) expect(vitaPrivata(t), t).toBe(true);
 });
+
+it('codice fiscale di un ente e targa di una provincia non sono dati di una persona', () => {
+  for (const t of ['Codice fiscale di Rovelli Srl', 'Codice fiscale di Fondazione Verdini', 'Codice fiscale del Comune di Bologna']) {
+    expect(vitaPrivata(t), t).toBe(false);
+    expect(vaCercato(t), t).toBe(true);
+  }
+  for (const t of ['Targa di Bologna', 'Come si legge una targa di Roma?', 'Come verifico se una targa è assicurata?', 'Come si calcola il codice fiscale?']) expect(vitaPrivata(t), t).toBe(false);
+  for (const t of ['Codice fiscale di Mario Rovelli', 'Targa di Mario Rovelli', 'Targa di Roma Verdini']) expect(vitaPrivata(t), t).toBe(true);
+});

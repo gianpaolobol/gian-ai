@@ -35,7 +35,7 @@ const ORDINE = /\b(cerca(mi)?|cerchi|controlla (su|in|online)|(trov|cerc)\w* .{0
 const TEMA = /\b(meteo|che tempo (fa|far[aà])|previsioni|notizie?|news|(in|alla|sulla|programm\w+) tv|netflix|prime video|disney ?(\+|plus)|al cinema|nei cinema|orari|prezz[oi]|quanto costa(no)?|quotazion[ei]|classific[ah]e?|risultat[oi] d|partit[ae] d|scioper[oi]|traffico|in uscita)/i;
 const ADESSO = /\b(stasera|stanotte|stamattina|oggi|domani|dopodomani|ieri|adesso|in questo momento|questa settimana|questo (mese|weekend|fine settimana)|quest'anno|attual(e|i|mente)|ultim[aeio]|recent[ei]|aggiornat[aeio])/i;
 const DOMANDA = /\?|^\s*(chi|cosa|che|quali?|quando|quanto|quanti|dove|come|dimmi|vorrei|voglio|mi dici|sai|c'[eè]|ci sono|fammi)\b/i;
-const SCRITTURA = /\b(scrivi|riscrivi|correggi|traduci|riassumi|lettera|e?mail(?! (di lavoro|professionale) d)|racconto|poesia|codice|script|funzione)\b/i;
+const SCRITTURA = /\b(scrivi|riscrivi|correggi|traduci|riassumi|lettera|e?mail(?! (di lavoro|professionale) d)|racconto|poesia|codice(?! fiscale)|script|funzione)\b/i;
 
 /** Contenuti pubblici dei social. Provati il 26/12/2026: Tavily li trova tutti tranne Reddit; Groq non li apre e, non trovandoli, ha inventato citazioni. */
 const SOCIAL: [RegExp, string, string][] = [
@@ -96,7 +96,7 @@ const SOGGETTO: RegExp[] = [
   /^\s*chi (è|e['’]) (?!(il|la|lo|un|una|che|stat[oa]|più|meno|qui|lì|tu|lei|lui|questo|questa|quello|quella|gian)\b)[a-zà-ù'’]{2,} [a-zà-ù'’]{2,}\s*\??$/i,
   new RegExp(String.raw`(?:^|[^\p{L}])${LUOGO_O_DITTA}\s+${NOME}`, 'u'),
   /\b(s\.?r\.?l\.?s?|s\.?p\.?a|s\.?n\.?c|s\.?a\.?s)(?!\p{L})\.?/iu,
-  /\b(informazion[ei]|info|dettagli|recension[ei]|opinioni|recapit[oi]|contatti|sito( ufficiale| web)?|numero di (?:telefono|cellulare)|telefono|cellulare|partita iva|fatturato|curriculum|biografia) (su|sul|sull['’]|sulla|sullo|sui|sulle|sugli|di|del|dell['’]|della|dello|dei|delle)(?!\s*(di )?(me|te|noi|gian ai|come|cosa)\b)/i,
+  /\b(informazion[ei]|info|dettagli|recension[ei]|opinioni|recapit[oi]|contatti|sito( ufficiale| web)?|numero di (?:telefono|cellulare)|telefono|cellulare|partita iva|codice fiscale|fatturato|curriculum|biografia) (su|sul|sull['’]|sulla|sullo|sui|sulle|sugli|di|del|dell['’]|della|dello|dei|delle)(?!\s*(di )?(me|te|noi|gian ai|come|cosa)\b)/i,
   /\b(parlami|dimmi (tutto|qualcosa|di più)|cosa (sai|si sa|fa|si dice)|che (cosa )?(sai|si sa|si dice)) (di|del|dell['’]|della|su|sul|sull['’]|sulla|l['’]azienda|la ditta|la società)(?!\s*(di )?(me|te|noi|gian ai)\b)/i,
   // Vita professionale e profili pubblici di chi è nominato: lavoro, studi, sede, contatti di lavoro.
   new RegExp(String.raw`(?:^|[^\p{L}])(?:[Cc]he (?:lavoro|mestiere|studi|scuol[ae]|ruolo|incaric(?:o|hi)|esperienze)|(?:[Dd]ove|[Ii]n che città|[Pp]er chi|[Cc]on chi|[Dd]i cosa si) (?:lavora|insegna|ha (?:studiato|lavorato)|occupa)|[Ee]?-?[Mm]ail (?:di lavoro|professionale)|(?:[Pp]rofil[oi]|[Pp]ubblicazioni|[Cc]arriera)|[Tt]utto (?:quello|ciò) che (?:trovi|c['’]è|si trova|si sa))\b[^.?!]{0,40}?(?:^|[^\p{L}])\p{Lu}\p{L}+\s+\p{Lu}\p{L}`, 'u'),
@@ -115,8 +115,10 @@ const parlaDiQualcuno = (t: string) => !DI_CASA.test(t) && !DA_CREARE.test(t) &&
  */
 const PRIVATO = /\b(dov['’ ]?\s?e? ?(abita|vive|dorme|risiede|sta di casa)|(indirizzo|via|citofono) (di casa|privato|personale)|a che indirizzo|residenza di|domicilio di|(il |numero di |numero )?(cellulare|telefonino)( privato| personale)? di|(numero|telefono|email|mail|recapit[oi]|contatt[oi]) (privat[oiae]|personal[ei])|targa di|codice fiscale di|spostamenti di|abitudini di|a che ora (esce|torna|rientra)|dove si trova (adesso|ora|in questo momento)|(malatti[ae]|diagnosi|cartella clinica|stato di salute|salute|terapi[ae]) (di|ha|del|della)|di (cosa|che|quale)( malattia| patologia)? (è malat[oa]|soffre)|è incinta)(?!\p{L})/iu;
 /** Non è una persona: aziende, animali, prodotti, luoghi. Un articolo da solo («dove vive il panda») non è un nome. */
-const NON_PERSONA = /\b(aziend[ae]|ditta|societ[aà]|studio|negozio|ristorante|trattoria|osteria|pizzeria|hotel|albergo|farmacia|clinica|ospedale|comune|ufficio|assistenza|servizio clienti|srl|spa|marca|fascia|generazione|lavoro|auto|moto|animal[ei]|piant[ae]|fung[oh]i?|malattia di (alzheimer|parkinson|crohn|lyme))\b/i;
+const NON_PERSONA = /\b(fondazione|associazione|cooperativa|onlus|consorzio|condominio|aziend[ae]|ditta|societ[aà]|studio|negozio|ristorante|trattoria|osteria|pizzeria|hotel|albergo|farmacia|clinica|ospedale|comune|ufficio|assistenza|servizio clienti|srl|spa|marca|fascia|generazione|lavoro|auto|moto|animal[ei]|piant[ae]|fung[oh]i?|malattia di (alzheimer|parkinson|crohn|lyme))\b/i;
 const VICINO = /\b(vicin[oa]|ex|mogli?e|marito|fidanzat[oa]|ragazz[oa]|amic[oa]|colleg[ah]i?|capo|insegnante|prof(essore|essoressa)?|dottor(e|essa)?|signor[ae]?)\b/i;
+/** «Targa di Bologna»: una provincia, non il proprietario di un'auto. Se segue un altro nome resta una persona. */
+const TARGA_LUOGO = /\btarg(?:a|he) di (?:agrigento|alessandria|ancona|aosta|arezzo|asti|bari|bergamo|bologna|bolzano|brescia|cagliari|catania|como|cremona|cuneo|ferrara|firenze|foggia|forl[iì]|genova|grosseto|latina|lecce|livorno|lucca|mantova|messina|milano|modena|napoli|novara|padova|palermo|parma|pavia|perugia|pesaro|pescara|piacenza|pisa|pistoia|prato|prova|ravenna|reggio emilia|reggio calabria|rimini|roma|rovigo|salerno|sassari|savona|siena|siracusa|taranto|torino|trento|treviso|trieste|udine|varese|venezia|verona|vicenza|viterbo)(?!\s+\p{L}|\p{L})/iu;
 /** Il cellulare di chi lavora con il pubblico è spesso il suo numero di lavoro (rilievo di Gian, 29/12/2026): se la domanda dice il mestiere, si cerca. */
 const CELLULARE = /\b(il |numero di |numero )?(cellulare|telefonino) di(?!\p{L})/iu;
 const MESTIERE = /(?<!\p{L})(idraulic[oa]|elettricist[ai]|muratore|falegname|fabbro|imbianchin[oa]|giardinier[ea]|meccanic[oa]|carrozziere|artigian[oa]|tecnic[oa]|geometra|architett[oa]|ingegner[ea]|avvocat[oa]|notaio|commercialista|consulente|agente immobiliare|amministrat(ore|rice)|fotograf[oa]|parrucchier[ea]|estetista|veterinari[oa]|medic[oa]|dentista|psicolog[oa]|fisioterapista|geolog[oa]|perit[oa]|guida|professionista|titolare)(?!\p{L})/iu;
@@ -125,7 +127,7 @@ export function vitaPrivata(testo: string): boolean {
   // Si toglie solo la richiesta del numero: se la stessa frase chiede anche casa o spostamenti resta chiusa.
   if (testo.length < 2_000 && CELLULARE.test(testo) && MESTIERE.test(testo) && !LEGAME.test(testo)) return PRIVATO.test(testo.replace(new RegExp(CELLULARE.source, 'giu'), ' '));
   const m = testo.length < 2_000 ? PRIVATO.exec(testo) : null;
-  if (!m || NON_PERSONA.test(testo)) return false;
+  if (!m || NON_PERSONA.test(testo) || (/^targa/i.test(m[0]) && TARGA_LUOGO.test(testo))) return false;
   const resto = testo.slice(m.index + m[0].length).replace(/[?!.,;:]+/g, ' ').trim();
   if (VICINO.test(resto) || /^(?:\S+\s+){0,3}\p{Lu}\p{L}+/u.test(resto)) return true;
   // Tutto minuscolo, come si scrive in fretta o si detta: due parole senza articolo davanti sono un nome.

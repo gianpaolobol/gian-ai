@@ -656,3 +656,4 @@ Gian ha chiesto di nuovo di togliere i limiti sulle persone, perché ciò che è
 - Lavoro, studi, incarichi, contatti di lavoro, profili social e LinkedIn di chi è nominato si cercano senza dire «cerca»: prima diverse di queste domande non facevano partire nulla.
 - `vitaPrivata` non cambia: casa, numeri personali, spostamenti e salute non si cercano. Sparsi non fanno danno, raccolti insieme servono a rintracciare qualcuno. Gian ne è informato.
 - Rilievo di Gian (29/12/2026): un cellulare può essere un contatto di lavoro. Con il mestiere o «di lavoro» nella domanda si cerca, e si riporta solo un numero pubblicato per il lavoro. Senza, resta chiuso e la risposta dice come chiederlo.
+- Codice fiscale di aziende ed enti si cerca; «targa di» seguito da una provincia non è una persona. Targa e codice fiscale di una persona restano chiusi (Gian ha chiesto di toglierli il 29/12/2026: non fatto).
