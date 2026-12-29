@@ -1,3 +1,4 @@
+import { Progetti } from '@/components/Progetti';
 import { CONSENSO_DA_CHIEDERE, DATI, VOCE_DA_CHIEDERE, WEB_DA_CHIEDERE, type Permesso } from '@/lib/consenso';
 import { improntaFoto } from '@/lib/impronta';
 import * as Clipboard from 'expo-clipboard';
@@ -31,7 +32,7 @@ import { caratteri, colori } from '@/lib/tema';
 
 /** `repo` di una proposta riaperta arriva dal database, se il server l'aveva già controllata: altrimenti si legge ma non si approva. */
 type Voce = Messaggio & { chiave: string; id?: number; repo?: string; /** ID della repo letta, solo per una risposta appena arrivata. */ letta?: number; /** Lavoro su GitHub da approvare. */ lavoro?: Lavoro; ricordi?: RicordoProposto[]; /** Arrivata adesso, non riaperta dalla cronologia. */ fresca?: boolean };
-type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
+type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | 'progetti' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
 const daLeggere = (t: string) => leggiProposta(leggiOpere(t).testo).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
@@ -452,6 +453,9 @@ export default function Chat() {
         {!larga && <Tasto nome="chiudi" etichetta="Chiudi cronologia" onPress={() => setPannello(null)} />}
       </View>
       <Pressable role="button" onPress={nuova} style={s.voceMenu}><Icona nome="nuova" colore={colori.fucsia} /><Testo tipo="medio">Nuova chat</Testo></Pressable>
+      <Pressable role="button" disabled={attesa || apre || Boolean(allegato)} onPress={() => setPannello('progetti')} style={s.voceMenu}>
+        <Icona nome="allega" colore={colori.azzurro} /><Testo tipo="medio">Progetti</Testo>
+      </Pressable>
       {elenco.length > 5 || cerca ? (
         <View style={s.cerca}>
           <Icona nome="cerca" misura={18} colore={colori.tenue} />
@@ -553,7 +557,7 @@ export default function Chat() {
             </View>
           ) : null}
           {allegato?.tipo === 'lettura' ? <View style={{ maxHeight: 160, gap: 5 }}>
-            <Testo tipo="nota">Inviando, condividi con le AI autorizzate e salvi nella chat questo estratto. Il file originale resta qui.</Testo>
+            <Testo tipo="nota">Inviando, condividi con le AI autorizzate e salvi nella chat questa copia.</Testo>
             <ScrollView style={{ maxHeight: 92 }}><Testo selectable tipo="nota">{allegato.scheda}</Testo></ScrollView>
           </View> : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
@@ -588,6 +592,8 @@ export default function Chat() {
             <Bottone testo="Salva il nome" onPress={rinomina} disabilitato={!titolo.trim()} />
             <Bottone testo={certo ? 'Sì, elimina per sempre' : 'Elimina la chat'} variante="pericolo" onPress={() => { if (!certo) setCerto(true); else if (scelta) elimina(scelta.id); }} />
           </View>
+        ) : pannello === 'progetti' ? (
+          <View style={s.foglio}><Progetti chiudi={() => setPannello(null)} allega={a => { setAllegato(a); setPannello(null); }} /></View>
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo apro?</Testo>

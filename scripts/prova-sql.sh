@@ -40,6 +40,14 @@ rifiutato() { local r; r=$(utente "$2" "$3" || true); uguale "$1" "$(grep -cE 'p
 
 uguale "solo il proprietario nasce con una scelta, e solo su Gemini" "$("${P[@]}" -c "select string_agg(permessi::text,',')||' '||bool_and(i.proprietario)||' '||bool_and(versione=2) from consensi c join auth.users u on u.id=c.utente join inviti i on i.email=lower(u.email)")" "$("${P[@]}" -c "select string_agg('{gemini}',',')||' true true' from inviti i join auth.users u on i.email=lower(u.email) where i.proprietario")"
 uguale "profilo creato alla registrazione" "$("${P[@]}" -c 'select count(*) from profili')" 3
+"${P[@]}" -f server/supabase/migrations/0017_progetti.sql
+progetto=$(utente $A "insert into progetti(nome,note) values ('Tavolo','Prova') returning id")
+uguale "solo A vede il progetto" "$(utente $B 'select count(*) from progetti')" 0
+uguale "B non scrive nella scheda di A" "$(utente $B "update progetti set note='altro' returning id")" ""
+uguale "nuova versione" "$(utente $A "update progetti set note='nuove' where versione=1 returning versione")" 2
+uguale "la vecchia versione non cancella la nuova" "$(utente $A 'delete from progetti where versione=1 returning id')" ""
+uguale "A elimina la versione corrente" "$(utente $A 'delete from progetti where versione=2 returning id')" "$progetto"
+"${P[@]}" -f server/supabase/ritorno/0017.sql
 C=$(utente $A "insert into conversazioni (titolo) values ('mia') returning id")
 utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','ciao')" >/dev/null
 uguale "A legge il proprio messaggio" "$(utente $A 'select count(*) from messaggi')" 1
