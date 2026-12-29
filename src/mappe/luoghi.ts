@@ -1,5 +1,6 @@
+import { identita } from '@/lib/identita';
 import { coordinate, distanza, type Mezzo, type Punto } from './formato';
-import { ErroreMappa, NOMINATIM, PHOTON, chiedi, parole } from './servizi';
+import { ErroreMappa, NOMINATIM, PHOTON, perIdentita, parole } from './servizi';
 
 /** `incerto` = il nome corrisponde solo in parte: si mostra, dicendo di controllarlo. */
 export type Trovato = { punto: Punto; nome: string; incerto?: boolean; /** Altri punti con lo stesso nome: una via lunga ne ha molti, e quello giusto dipende dalle tappe vicine. */ altri?: Punto[] };
@@ -84,14 +85,23 @@ function scegli(cercato: string, candidati: Candidato[], zona: Zona | null, vici
   return { t: { punto: buoni[0].c.punto, nome: buoni[0].c.nome, ...(altri.length > 1 ? { altri } : {}), ...(buoni[0].v < 0.6 ? { incerto: true } : {}) }, sicuro: buoni[0].v >= 1.5 && (!zona || distanza(zona.punto, buoni[0].c.punto) < 10_000) };
 }
 
-const memoria = new Map<string, Trovato | null>(), zone = new Map<string, Zona>();
+const archivi = new WeakMap<AbortSignal, { memoria: Map<string, Trovato | null>; zone: Map<string, Zona> }>();
+function archivio(signal: AbortSignal) {
+  const esistente = archivi.get(signal);
+  if (esistente) return esistente;
+  const nuovo = { memoria: new Map<string, Trovato | null>(), zone: new Map<string, Zona>() };
+  archivi.set(signal, nuovo);
+  return nuovo;
+}
 
 /**
  * Il centro della zona. Senza, «Piazza della Pace» potrebbe finire in un'altra regione. Qui serve Nominatim, che mette prima i luoghi più
  * importanti: con Photon «Firenze» finiva in Florida.
  */
-export async function centroDi(zona: string): Promise<Zona | null> {
+export async function centroDi(zona: string, chi = identita()): Promise<Zona | null> {
+  const chiedi = perIdentita(chi);
   if (!zona) return null;
+  const { zone } = archivio(chi.signal);
   const gia = zone.get(zona);
   if (gia) return gia;
   // Dal nome più preciso al più largo: «Ciano, Savignano, Modena» → «Savignano, Modena».
@@ -124,7 +134,8 @@ export function poco(trovati: (Trovato | null)[], mezzo: Mezzo, km?: number): bo
  * La zona ricavata dai nomi: si cerca ogni luogo ovunque e si guarda dove ne stanno di più, vicini fra loro. Nella prima prova vera l'AI aveva
  * letto bene nove tappe dell'Appennino bolognese e le aveva messe in Romagna. Una richiesta per nome, al massimo otto.
  */
-export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number, avanza: (fase: string) => void = () => {}): Promise<Zona | null> {
+export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number, avanza: (fase: string) => void = () => {}, chi = identita()): Promise<Zona | null> {
+  const chiedi = perIdentita(chi);
   // Un giro di dodici chilometri sta tutto entro pochi chilometri dal suo centro.
   const raggio = Math.min(Math.min(PASSO[mezzo], RAGGIO - 1) * 0.75, km ? Math.max(4_000, km * 700) : Infinity);
   // Prima i nomi più particolari: «Piazza della Pace» c'è dappertutto.
@@ -145,10 +156,12 @@ export async function zonaDaiNomi(luoghi: string[], mezzo: Mezzo, km?: number, a
 }
 
 /** `null` = nessun luogo con quel nome: si dice, non si mette un punto a caso. */
-export async function trovaLuogo(luogo: string, zona: string, centro: Zona | null, vicino: Punto | null): Promise<Trovato | null> {
+export async function trovaLuogo(luogo: string, zona: string, centro: Zona | null, vicino: Punto | null, chi = identita()): Promise<Trovato | null> {
+  const chiedi = perIdentita(chi);
   const punto = coordinate(luogo);
   if (punto) return { punto, nome: luogo };
   const chiave = `${piatto(luogo)}|${piatto(zona)}|${centro ? `${centro.punto.map((x) => x.toFixed(2))},${Math.round(centro.raggio)}` : ''}`;
+  const { memoria } = archivio(chi.signal);
   if (memoria.has(chiave)) return memoria.get(chiave)!;
   // Prima solo attorno alla zona, poi con il nome della zona accanto, che è il modo in cui le persone scrivono un indirizzo.
   const c = centro?.punto, stretta = c && centro.raggio <= RAGGIO;
@@ -197,21 +210,21 @@ export function senzaIntrusi(trovati: (Trovato | null)[], mezzo: Mezzo, km?: num
 export const nonTorna = (metri: number, km?: number) => Boolean(km && (metri > km * 1_200 || metri < km * 800));
 
 /** `avanza` si chiama prima di ogni ricerca: se lancia un errore ci si ferma e nessun altro luogo esce dal dispositivo. Tutte le tappe, con la zona dell'AI e, se non torna, con quella che i nomi stessi indicano. */
-export async function trovaTappe(luoghi: string[], zona: string, mezzo: Mezzo, avanza: (fase: string) => void = () => {}, km?: number): Promise<{ trovati: (Trovato | null)[]; centro: Zona | null }> {
+export async function trovaTappe(luoghi: string[], zona: string, mezzo: Mezzo, avanza: (fase: string) => void = () => {}, km?: number, chi = identita()): Promise<{ trovati: (Trovato | null)[]; centro: Zona | null }> {
   const giro = async (centro: Zona | null) => {
     const trovati: (Trovato | null)[] = [];
     for (const [i, l] of luoghi.entries()) {
       avanza(`Cerco i luoghi: ${i + 1} di ${luoghi.length}`);
-      trovati.push(await trovaLuogo(l, zona, centro, trovati.findLast(Boolean)?.punto ?? null));
+      trovati.push(await trovaLuogo(l, zona, centro, trovati.findLast(Boolean)?.punto ?? null, chi));
     }
     return trovati;
   };
-  let centro = await centroDi(zona), trovati: (Trovato | null)[] | null = null;
+  let centro = await centroDi(zona, chi), trovati: (Trovato | null)[] | null = null;
   if (centro || luoghi.length < 3) {
     trovati = await giro(centro);
     if (!poco(trovati, mezzo, km)) return { trovati: raffina(trovati), centro };
   }
-  const vera = await zonaDaiNomi(luoghi, mezzo, km, avanza);
+  const vera = await zonaDaiNomi(luoghi, mezzo, km, avanza, chi);
   if (!vera) return { trovati: raffina(senzaIntrusi(trovati ?? (await giro(centro)), mezzo, km)), centro };
   centro = vera;
   return { trovati: raffina(senzaIntrusi(await giro(vera), mezzo, km)), centro };

@@ -1,5 +1,6 @@
+import { identita } from '@/lib/identita';
 import type { Mezzo, Punto } from './formato';
-import { ALTEZZE, ErroreMappa, PERCORSI, chiedi } from './servizi';
+import { ALTEZZE, ErroreMappa, PERCORSI, perIdentita } from './servizi';
 
 export type Percorso = {
   linea: Punto[];
@@ -40,7 +41,8 @@ export const tempo = (p: Percorso, mezzo: Mezzo) => p.secondi + (mezzo === 'pied
 
 const PROFILI = { piedi: 'routed-foot/route/v1/foot', bici: 'routed-bike/route/v1/bike', auto: 'routed-car/route/v1/driving' };
 
-async function altezze(linea: Punto[]): Promise<number[] | null> {
+async function altezze(linea: Punto[], chi = identita()): Promise<number[] | null> {
+  const chiedi = perIdentita(chi);
   const passo = Math.max(1, Math.ceil(linea.length / 400));
   const shape = linea.filter((_, i) => i % passo === 0 || i === linea.length - 1).map(([lat, lon]) => ({ lat, lon }));
   const r = await chiedi(ALTEZZE, { method: 'POST', body: JSON.stringify({ shape }) });
@@ -48,7 +50,8 @@ async function altezze(linea: Punto[]): Promise<number[] | null> {
   return quote.length === shape.length ? quote : null;
 }
 
-export async function calcolaPercorso(punti: Punto[], mezzo: Mezzo): Promise<Percorso | null> {
+export async function calcolaPercorso(punti: Punto[], mezzo: Mezzo, chi = identita()): Promise<Percorso | null> {
+  const chiedi = perIdentita(chi);
   if (mezzo === 'nessuno' || punti.length < 2) return null;
   const tappe = punti.map(([lat, lon]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(';');
   const r = await chiedi(`${PERCORSI}/${PROFILI[mezzo]}/${tappe}?overview=full&geometries=polyline&steps=false`);
@@ -56,6 +59,6 @@ export async function calcolaPercorso(punti: Punto[], mezzo: Mezzo): Promise<Per
   if (r?.code !== 'Ok' || typeof via?.geometry !== 'string') throw new ErroreMappa(r ? 'Non c’è una strada che unisce queste tappe.' : 'Il calcolo del percorso ora non risponde. Riprova fra poco.');
   const linea = decodifica(via.geometry);
   // In auto il dislivello non interessa: una richiesta in meno.
-  const quote = mezzo === 'auto' ? null : await altezze(linea);
+  const quote = mezzo === 'auto' ? null : await altezze(linea, chi);
   return { linea, tratti: via.legs.map((l: any) => l.distance), metri: via.distance, secondi: via.duration, ...(quote ? dislivello(quote) : { salita: null, discesa: null }) };
 }

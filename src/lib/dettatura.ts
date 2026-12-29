@@ -12,7 +12,7 @@ const MINIMO_MS = 500;
 /** Dettatura nella casella di testo: un tocco avvia, un tocco ferma e restituisce il testo. */
 export function useDettatura(memoria: boolean) {
   const microfono = useMicrofono();
-  const [chi] = useState(identita);
+  const chi = useRef(identita()).current;
   const [fase, setFase] = useState<FaseDettatura>('spenta');
   /** Registrazione non ancora trascritta per un errore: si può riprovare senza ripetere. */
   const [sospesa, setSospesa] = useState<string | null>(null);
