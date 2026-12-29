@@ -30,7 +30,7 @@ beforeEach(() => {
     if (url.includes('/git/trees/')) return Response.json({ tree: ['README.md', 'STATO.md', '.env', 'src/login.ts', 'src/a.ts', 'package-lock.json'].map((path) => ({ path, type: 'blob', size: 10 })) });
     if (url.includes('/commits')) return Response.json([{ commit: { message: 'primo\nsegue', author: { date: '2026-12-01T00:00:00Z' } } }]);
     if (url.includes('/pulls')) return Response.json([{ number: 7, title: 'Prova' }]);
-    if (url.includes('/search/code')) return Response.json({ items: [{ path: 'src/a.ts' }] });
+    if (url.includes('/search/code')) return Response.json({ items: [{ repository: { id: 7 }, path: 'src/a.ts' }] });
     return new Response(`const k = '${finto}';\n` + 'x'.repeat(20_000));
   }));
 });
@@ -54,6 +54,8 @@ it('la lettura usa solo GET, entro 10 richieste, senza segreti e senza superare 
   const r = await (await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'come funziona login.ts nella repo?' })).json();
   expect(contate).toHaveLength(2); expect(Math.max(...contate)).toBeLessThanOrEqual(10);
   expect(richieste.every((x) => x.metodo === 'GET')).toBe(true);
+  expect(richieste.some(x => x.url.includes('/repositories/7/git/trees/'))).toBe(true);
+  expect(richieste.some(x => x.url.includes('/repos/gianpaolobol/penna-viva/'))).toBe(false);
   expect(r.file).toContain('src/login.ts');
   expect(r.fonti).toContain('#7 Prova');
   expect(r.fonti).not.toContain(finto);
