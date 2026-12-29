@@ -544,6 +544,10 @@ export default function Chat() {
               {allegato ? <Tasto nome="chiudi" etichetta="Togli il file" misura={16} colore={colori.tenue} onPress={() => setAllegato(null)} /> : null}
             </View>
           ) : null}
+          {allegato?.tipo === 'lettura' ? <View style={{ maxHeight: 160, gap: 5 }}>
+            <Testo tipo="nota">Controlla e modifica il testo prima di inviarlo. Può includere parti invisibili nel file. La copia sarà salvata nella chat e condivisa con le AI autorizzate.</Testo>
+            <TextInput aria-label="Estratto da condividere" multiline maxLength={8000} style={{ color: colori.tenue, height: 74 }} value={allegato.scheda} onChangeText={scheda => setAllegato({ ...allegato, scheda })} />
+          </View> : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>
             {dettatura.fase === 'trascrive' ? <Tasto nome="chiudi" etichetta="Smetti di aspettare la trascrizione" misura={20} colore={colori.tenue} onPress={dettatura.lascia} /> : ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />

@@ -156,7 +156,7 @@ function Tavola({ opera: o, onChiedi, base }: Props) {
 export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato: Allegato; aperto?: boolean }) {
   const [aperto, setAperto] = useState(subito), [t, setT] = useState<DatiTavola | null>(null), [m, setM] = useState<Maglia | null>(null), [foto, setFoto] = useState(''), [errore, setErrore] = useState('');
   useEffect(() => {
-    if (!aperto || a.tipo === 'pagina') return; let vivo = true, url = '';
+    if (!aperto || a.tipo === 'pagina' || a.tipo === 'lettura') return; let vivo = true, url = '';
     (async () => {
       const f = await ritrovaAllegato(a.id); if (!f) throw new Error('Questo file non è più su questo dispositivo.');
       if (a.tipo === 'immagine') { url = URL.createObjectURL(new Blob([f.dati as BlobPart])); if (vivo) setFoto(url); }
@@ -168,7 +168,7 @@ export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato
   return (
     <View style={{ gap: 12 }}>
       <Pressable role="button" aria-expanded={aperto} aria-label={`${aperto ? 'Chiudi' : 'Apri'} ${a.nome}`} onPress={() => setAperto(!aperto)} style={s.file}><Icona nome="allega" misura={18} colore={colori.azzurro} /><Testo tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{a.nome}</Testo></Pressable>
-      {aperto ? a.tipo === 'pagina' ? <PaginaLetta allegato={a} /> : errore ? <Avviso>{errore}</Avviso> : foto ? <Image source={{ uri: foto }} accessibilityLabel={a.nome} alt={a.nome} resizeMode="contain" style={{ width: '100%', height: 260, borderRadius: 12 }} /> : m ? <Vista3D maglia={m} nome={a.nome} /> : t ? <><Vista2D segni={t.segni} nome={a.nome} /><Formati tavola={t} nome={a.nome.replace(/\.\w+$/, '')} /></> : attendi('Apro il file') : null}
+      {aperto ? a.tipo === 'lettura' ? <Testo selectable>{a.scheda}</Testo> : a.tipo === 'pagina' ? <PaginaLetta allegato={a} /> : errore ? <Avviso>{errore}</Avviso> : foto ? <Image source={{ uri: foto }} accessibilityLabel={a.nome} alt={a.nome} resizeMode="contain" style={{ width: '100%', height: 260, borderRadius: 12 }} /> : m ? <Vista3D maglia={m} nome={a.nome} /> : t ? <><Vista2D segni={t.segni} nome={a.nome} /><Formati tavola={t} nome={a.nome.replace(/\.\w+$/, '')} /></> : attendi('Apro il file') : null}
     </View>
   );
 }

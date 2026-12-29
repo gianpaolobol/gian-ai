@@ -4,6 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "postinstall": "node scripts/lettore-pdf.mjs",
     "start": "expo start",
     "web": "expo start --web",
     "export:web": "expo export --platform web",
@@ -44,6 +45,7 @@
     "leaflet": "^1.9.4",
     "opentype.js": "^2.0.2",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "5.4.624",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-native": "^0.88.2",
