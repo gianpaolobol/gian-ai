@@ -44,17 +44,47 @@ const VISIBILI = 20;
 let contatore = 0;
 const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++contatore}` });
 
+// Il browser gestisce selezione, composizione e digitazione. La chat si aggiorna
+// quando cambia il pulsante di invio o il conteggio sopra il limite.
+function useBozza(allegato: Allegato | null) {
+  const campo = useRef<ComponentRef<typeof TextInput>>(null);
+  const testo = useRef('');
+  const [nativo, setNativo] = useState('');
+  const peso = useMemo(() => conAllegato('', allegato).length, [allegato]);
+  const [stato, setStato] = useState<number | 'vuota' | 'pronta'>('vuota');
+
+  const aggiorna = useCallback((t: string) => {
+    testo.current = t;
+    const n = t.length + peso;
+    setStato(n > TESTO_MAX ? n : t.trim() ? 'pronta' : 'vuota');
+    if (Platform.OS !== 'web') setNativo(t);
+  }, [peso]);
+  useLayoutEffect(() => aggiorna(testo.current), [aggiorna]);
+
+  // Dettatura, allegati e invio possono cambiare il testo anche a campo smontato.
+  const imposta = (t: string) => {
+    aggiorna(t);
+    if (Platform.OS === 'web' && campo.current) {
+      (campo.current as unknown as HTMLTextAreaElement).value = t;
+    }
+  };
+  return {
+    testo, stato, aggiorna, imposta,
+    ingresso: Platform.OS === 'web' ? { ref: campo, defaultValue: testo.current } : { value: nativo },
+  };
+}
+
 export default function Chat() {
   const router = useRouter();
-  const larga = useWindowDimensions().width >= 900, margini = useSafeAreaInsets();
+  const larghezza = useWindowDimensions().width, larga = larghezza >= 900, margini = useSafeAreaInsets();
   const { preferenze, imposta, account, permetti } = useStato();
   const [elenco, setElenco] = useState<Conversazione[]>([]);
   const [attuale, setAttuale] = useState<string | null>(null);
   const [messaggi, setMessaggi] = useState<Voce[]>([]);
-  const [bozza, setBozza] = useState('');
   const [attesa, setAttesa] = useState(false);
   const [nota, setNota] = useState('');
   const [allegato, setAllegato] = useState<Allegato | null>(null);
+  const { testo: bozza, stato: statoBozza, aggiorna, imposta: setBozza, ingresso } = useBozza(allegato);
   const [apre, setApre] = useState(false);
   const [errore, setErrore] = useState('');
   const [pannello, setPannello] = useState<Pannello>(null);
@@ -92,6 +122,34 @@ export default function Chat() {
   const daSopra = useRef<{ y: number; tutto: number } | null>(null);
   const nodo = () => (Platform.OS === 'web' ? (lista.current as unknown as { getScrollableNode(): HTMLElement } | null)?.getScrollableNode() : null);
   const altri = () => { const e = nodo(); meta.current = null; daSopra.current = e ? { y: e.scrollTop, tutto: e.scrollHeight } : { y: vista.current.y, tutto: vista.current.tutto }; setDal((n) => Math.max(0, n - VISIBILI)); };
+  // All'apertura il primo disegno può richiedere più della finestra di 1,2 s.
+  // Posizioniamo la cronologia già nel primo layout, prima che si possa scorrere.
+  const daAprire = useRef<Voce[] | null>(null);
+  useLayoutEffect(() => {
+    if (daAprire.current !== messaggi) return;
+    daAprire.current = null;
+    const e = nodo();
+    if (e && meta.current?.dove === 'fondo') e.scrollTop = e.scrollHeight;
+  }, [messaggi]);
+
+  // Prima misuriamo tutte le risposte visibili insieme, poi il browser può
+  // saltare quelle fuori schermo senza stimarne l’altezza o smontare il testo.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !foglio.current || typeof CSS === 'undefined' || !CSS.supports('content-visibility', 'auto')) return;
+    const righe = Array.from((foglio.current as unknown as HTMLElement).querySelectorAll<HTMLElement>('[data-risposta]'));
+    const altezze = righe.map((r) => r.getBoundingClientRect().height);
+    righe.forEach((r, i) => {
+      if (altezze[i] < 1000) return;
+      r.style.containIntrinsicBlockSize = `auto ${altezze[i]}px`;
+      r.style.contentVisibility = 'auto';
+    });
+    return () => {
+      for (const r of righe) {
+        r.style.removeProperty('content-visibility');
+        r.style.removeProperty('contain-intrinsic-block-size');
+      }
+    };
+  }, [dal, messaggi, larghezza]);
   // Sul web si corregge prima che lo schermo si ridisegni, così non si vede nemmeno un lampo.
   useLayoutEffect(() => { const e = nodo(), sopra = daSopra.current; if (e && sopra) { daSopra.current = null; e.scrollTop = sopra.y + e.scrollHeight - sopra.tutto; } }, [dal]);
   const aperta = useRef<string | null>(null);
@@ -124,7 +182,13 @@ export default function Chat() {
     aperta.current = id;
     try {
       const letti = await leggiMessaggi(id);
-      if (aperta.current === id) { porta('fondo'); setDal(Math.max(0, letti.length - VISIBILI)); setMessaggi(letti.map(voce)); }
+      if (aperta.current === id) {
+        const righe = letti.map(voce);
+        daAprire.current = righe;
+        porta('fondo');
+        setDal(Math.max(0, righe.length - VISIBILI));
+        setMessaggi(righe);
+      }
     } catch { setErrore('Non riesco ad aprire questa chat. Riprova.'); }
   };
   const gestisci = (c: Conversazione) => { setScelta(c); setCerto(false); setTitolo(c.titolo); setPannello('conversazione'); };
@@ -292,7 +356,7 @@ export default function Chat() {
     if (mio === turno.current) rifai(preferenze.modello, true);
   };
   const inviando = useRef(false);
-  const invia = async (contenuto = bozza) => {
+  const invia = async (contenuto = bozza.current) => {
     const testo = contenuto.trim() || (allegato ? (allegato.tipo === 'pagina' ? 'Guarda questa pagina e dimmi cosa contiene.' : 'Guarda questo file e dimmi cosa contiene.') : '');
     // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
     if (!testo || attesa || apre || inviando.current) return;
@@ -329,11 +393,11 @@ export default function Chat() {
   };
 
   /** Una pagina copiata con il segnalibro diventa un allegato appena la si incolla. */
-  const scrivi = (t: string) => { const p = t.includes('<<<FINE ALLEGATO') ? estraiPagina(t) : null; if (p) { setAllegato(p.allegato); setBozza(p.resto); } else setBozza(t); };
+  const scrivi = (t: string) => { const p = t.includes('<<<FINE ALLEGATO') ? estraiPagina(t) : null; if (p) { setAllegato(p.allegato); setBozza(p.resto); } else aggiorna(t); };
 
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
-  const adesso = useRef({ invia, bozza });
-  adesso.current = { invia, bozza };
+  const adesso = useRef({ invia });
+  adesso.current = { invia };
   /** Senza il permesso il microfono non si accende nemmeno. */
   const [chiedeVoce, setChiedeVoce] = useState(false);
   const consentiVoce = async () => {
@@ -349,7 +413,7 @@ export default function Chat() {
     try {
       const detto = await lavoro;
       if (!detto) return;
-      const tutto = [adesso.current.bozza.trim(), detto].filter(Boolean).join(' ');
+      const tutto = [bozza.current.trim(), detto].filter(Boolean).join(' ');
       if (spedisci) adesso.current.invia(tutto); else setBozza(tutto);
     } catch (e) { if (e instanceof ErroreRete && e.codice === 'consenso_voce') { setChiedeVoce(true); return; } setErrore(e instanceof Error ? e.message : 'Trascrizione non riuscita. Riprova.'); }
   };
@@ -363,8 +427,8 @@ export default function Chat() {
     return () => clearTimeout(t);
   }, [dettatura.fase]);
   const ascoltando = dettatura.fase === 'ascolto', occupata = dettatura.fase === 'avvio' || dettatura.fase === 'trascrive';
-  const lunghezza = bozza.length > 20_000 || allegato ? conAllegato(bozza, allegato).length : 0, troppo = lunghezza > TESTO_MAX;
-  const inviabile = !occupata && !apre && !troppo && (ascoltando || Boolean(bozza.trim()) || Boolean(allegato));
+  const troppo = typeof statoBozza === 'number';
+  const inviabile = !occupata && !apre && !troppo && (ascoltando || statoBozza === 'pronta' || Boolean(allegato));
 
   /** Il file su cui lavora ogni risposta. Si ricalcola solo quando cambia la chat. */
   const basi = useMemo(() => (messaggi.some((m) => m.ruolo === 'user' && m.testo.includes('<<<ALLEGATO')) ? messaggi.map((_, i) => baseDi(messaggi, i)) : []), [messaggi]);
@@ -488,13 +552,13 @@ export default function Chat() {
               {allegato ? <Tasto nome="chiudi" etichetta="Togli il file" misura={16} colore={colori.tenue} onPress={() => setAllegato(null)} /> : null}
             </View>
           ) : null}
-          {troppo ? <Avviso>{`Il testo è troppo lungo: ${lunghezza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
+          {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>
             {dettatura.fase === 'trascrive' ? <Tasto nome="chiudi" etichetta="Smetti di aspettare la trascrizione" misura={20} colore={colori.tenue} onPress={dettatura.lascia} /> : ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
               : account?.github && !fonte && !occupata ? <Tasto nome="codice" etichetta="Leggi da GitHub" misura={20} colore={colori.tenue} onPress={apriGithub} /> : allegatiDisponibili && !occupata ? null : <View style={{ width: 14 }} />}
             {allegatiDisponibili && !ascoltando && !occupata ? <Tasto nome="allega" etichetta="Allega un file" misura={20} colore={colori.tenue} onPress={scegli} /> : null}
             {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
-                          <TextInput {...INTERNO} aria-label="Messaggio" value={bozza} onChangeText={scrivi} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
+              <TextInput {...INTERNO} {...ingresso} aria-label="Messaggio" onChangeText={scrivi} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
                 multiline style={s.ingresso}
                 onKeyPress={(e) => {
                   const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
@@ -571,7 +635,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
   }, [v.testo]);
   const { repo } = v;
   return (
-    <View style={{ gap: 10 }}>
+    <View {...(Platform.OS === 'web' ? { dataSet: { risposta: '1' } } : {})} style={{ gap: 10 }}>
       {p.testo ? <Markdown testo={p.testo} /> : null}
       {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} chiesta={chiesta} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
       {fonti.length ? (
@@ -609,7 +673,9 @@ const s = StyleSheet.create({
   fonte: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pastiglia: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, maxWidth: '80%', paddingHorizontal: 12, borderWidth: 1, borderColor: colori.azzurro, borderRadius: 17 },
   composizione: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: colori.bordo, borderRadius: 27, backgroundColor: colori.superficie, paddingLeft: 4, paddingRight: 5, paddingVertical: 4 },
-  ingresso: { flex: 1, color: colori.testo, fontFamily: caratteri.corpo, fontSize: 17, lineHeight: 22, maxHeight: 150, paddingVertical: 11, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : {}) },
+  // Senza kerning e legature il browser può spezzare anche parole molto lunghe
+  // senza ricalcolare la forma dell’intera parola per ogni riga.
+  ingresso: { flex: 1, color: colori.testo, fontFamily: caratteri.corpo, fontSize: 17, lineHeight: 22, maxHeight: 150, paddingVertical: 11, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content', fontKerning: 'none', fontVariantLigatures: 'none' } as object) : {}) },
   tondo: { width: 42, height: 42, margin: 1, marginLeft: 4, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   trascrivo: { flex: 1, color: colori.tenue, lineHeight: 44 },
   fondo: { position: 'absolute', bottom: 10, alignSelf: 'center', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colori.superficie, borderWidth: 1, borderColor: colori.bordo },

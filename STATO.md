@@ -28,6 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Codex] Ramo chat lunghe. Editor web con stato di invio separato dal testo e tipografia semplificata. Altezza delle risposte misurata prima di saltare il disegno fuori schermo. In locale passano il testo lungo e la digitazione. Scorrimento da verificare con lo stress completo su GitHub Actions e su iPhone. Nessuna pubblicazione.
 - 2026-12-29 [Codex] Verificati sito Expo, ultimo workflow di pubblicazione e schema Supabase in sola lettura. Il registro delle migrazioni è vuoto, ma tabelle e funzioni confermano 0010 e 0011. La 0012 e la 0013 non risultano applicate. Sul ramo dopo la PR 55 i link di accesso restano locali anche con web spento e vengono oscurati nella cronologia inviata. Da revisionare e pubblicare.
 - 2026-12-29 [Claude] Sotto ogni modello 3D il proprietario può preparare una bozza per Claude 3D Builds, correggerla, copiarla e aprire Claude. Provato con una pagina finta; non pubblicato.
 - 2026-12-29 [Claude] Revisione di ChatGPT sulla PR 54: i link con una chiave si aprono solo se sono documenti condivisi riconosciuti; corretto un errore casuale del database finto a mezzanotte. Non pubblicato.

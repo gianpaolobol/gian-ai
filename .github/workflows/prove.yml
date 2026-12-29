@@ -33,3 +33,16 @@ jobs:
       - run: npx playwright-core install --with-deps ${{ matrix.motore }}
       - run: npm run test:pagina
         env: { MOTORE: '${{ matrix.motore }}', CHROME: /usr/bin/google-chrome }
+  stress-chat:
+    # Collaudo della modifica su un runner dedicato, separato da build e prove SQL.
+    if: github.event_name == 'pull_request' && github.head_ref == 'perf/chat-lunghe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run test:stress
+        env: { CHROME: /usr/bin/google-chrome }

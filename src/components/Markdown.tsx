@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { caratteri, colori } from '@/lib/tema';
 import { Testo } from './Base';
@@ -17,13 +17,21 @@ function InLinea({ testo }: { testo: string }) {
   });
 }
 
+// Su web ogni ScrollView forza un livello grafico (translateZ). Una risposta
+// con molte tabelle e blocchi di codice ne accumulava decine fuori schermo.
+function Orizzontale({ children }: { children: ReactNode }) {
+  return Platform.OS === 'web'
+    ? <div style={{ overflowX: 'auto', flexShrink: 0 }}>{children}</div>
+    : <ScrollView horizontal style={{ flexGrow: 0 }}>{children}</ScrollView>;
+}
+
 function Codice({ testo }: { testo: string }) {
   const [copiato, setCopiato] = useState(false);
   const copia = async () => { if (await Clipboard.setStringAsync(testo).catch(() => false)) { setCopiato(true); setTimeout(() => setCopiato(false), 1_600); } };
   return (
     <View style={s.blocco}>
       <Pressable role="button" aria-label="Copia il codice" onPress={copia} style={s.copia}><Testo tipo="nota" style={{ fontSize: 13 }}>{copiato ? 'Copiato' : 'Copia'}</Testo></Pressable>
-      <ScrollView horizontal contentContainerStyle={{ padding: 14, paddingTop: 0 }}><Testo selectable style={s.codice}>{testo}</Testo></ScrollView>
+      <Orizzontale><View style={[{ padding: 14, paddingTop: 0 }, Platform.OS === 'web' && ({ width: 'max-content' } as object)]}><Testo selectable style={s.codice}>{testo}</Testo></View></Orizzontale>
     </View>
   );
 }
@@ -32,13 +40,13 @@ const celle = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c)
 function Tabella({ righe }: { righe: string[] }) {
   const [testa, , ...corpo] = righe.map(celle);
   return (
-    <ScrollView horizontal style={{ flexGrow: 0 }}>
+    <Orizzontale>
       <View>{[testa, ...corpo].map((r, i) => (
         <View key={i} role="row" style={s.rigaTabella}>
           {testa.map((_, j) => <Testo key={j} selectable tipo={i ? 'corpo' : 'medio'} style={s.cella}><InLinea testo={r[j] ?? ''} /></Testo>)}
         </View>
       ))}</View>
-    </ScrollView>
+    </Orizzontale>
   );
 }
 
