@@ -1,4 +1,5 @@
 import { FORMATO, leggiFasi, type Avanza } from './flusso';
+import { identita, verifica } from './identita';
 import { VERSIONE, type Permesso } from './consenso';
 import { fetch as fetchExpo } from 'expo/fetch';
 import { Platform } from 'react-native';
@@ -19,15 +20,18 @@ export class ErroreRete extends Error {
 /** Una richiesta che vale solo per quella persona e finché la vuole. `fermata` la blocca prima che parta; una già partita non si richiama. */
 export type SoloDi = { utente: string; fermata: AbortSignal; /** Chiamata un attimo prima dell'invio. */ partita: () => void };
 export async function chiama(percorso: string, init: { avanza?: Avanza; method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
+  const chi = identita();
   const { data } = await supabase().auth.getSession();
   if (init.solo) {
     // Fra qui e l'invio non si aspetta più nulla: né «Annulla» né un altro accesso possono infilarsi in mezzo.
-    if (init.solo.fermata.aborted || data.session?.user.id !== init.solo.utente) throw new ErroreRete('Non ho mandato nulla.', NON_PARTITA);
+    if (chi.signal.aborted || init.solo.fermata.aborted || data.session?.user.id !== init.solo.utente) throw new ErroreRete('Non ho mandato nulla.', NON_PARTITA);
     init.solo.partita();
   }
+  if (chi.id !== undefined) verifica(chi, data.session?.user.id ?? null);
   // Una rete che non risponde non deve lasciare lo schermo in attesa per sempre.
   const limite = new AbortController();
   const interrompi = () => limite.abort();
+  chi.signal.addEventListener('abort', interrompi);
   if (init.signal?.aborted) interrompi();
   init.signal?.addEventListener('abort', interrompi);
   const scadenza = setTimeout(interrompi, init.attesa ?? SCADENZA_MS);
@@ -47,7 +51,8 @@ export async function chiama(percorso: string, init: { avanza?: Avanza; method?:
   } catch (e) {
     if (init.signal?.aborted) throw e;
     throw new ErroreRete(limite.signal.aborted ? 'La risposta non arriva. Controlla la rete e riprova.' : 'Connessione assente. Controlla la rete e riprova.');
-  } finally { clearTimeout(scadenza); }
+  } finally { clearTimeout(scadenza); chi.signal.removeEventListener('abort', interrompi); }
+  verifica(chi);
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { errore?: string; codice?: string } | null;
     throw new ErroreRete(e?.errore ?? 'Il server non risponde. Riprova.', e?.codice);
@@ -69,6 +74,7 @@ export const etichetta = (r: Risposta, repo?: string | null) =>
 
 export async function chiedi(messaggi: Messaggio[], o: { avanza?: Avanza; modello?: string; vocale?: boolean; fonti?: string; memoria?: boolean; rifai?: boolean; /** Etichetta della risposta che si sta rifacendo. */ precedente?: string; /** Copia ridotta dell'immagine allegata, da far vedere all'AI. */ immagine?: string; /** Permesso firmato per una foto. */ guarda?: string; /** Impronta della foto per cui si chiede il permesso. */ permetti?: string; signal?: AbortSignal }): Promise<Risposta> {
   const { signal, avanza, ...resto } = o;
+  const chi = identita();
   // Si taglia sempre dopo una risposta: la sua prova dice al server cosa c'era prima.
   let da = Math.max(0, messaggi.length - 40); while (da > 0 && da < messaggi.length - 1 && messaggi[da - 1].ruolo !== 'assistant') da++;
   const seme = da > 0 ? messaggi[da - 1].prova ?? '' : undefined;
@@ -78,6 +84,7 @@ export async function chiedi(messaggi: Messaggio[], o: { avanza?: Avanza; modell
   const riservata = daGithub || messaggi.some((m) => m.modello?.includes(SEGNO_MEMORIA) || m.modello?.includes(SEGNO_ABILITA));
   const r = await leggiSubito<Risposta>(await chiama('chat', { avanza: Platform.OS === 'web' ? avanza : undefined, body: JSON.stringify({ messaggi: recenti, seme, ...resto, riservata, web: true, github: daGithub }), signal }));
   // In disparte: se non riesce non cambia nulla per chi sta leggendo.
+  verifica(chi);
   if (r.giudizio && !signal?.aborted) chiama('giudica', { body: JSON.stringify({ giudizio: r.giudizio, domanda: recenti.at(-1)?.testo, risposta: r.testo }) }).catch(() => {});
   return r;
 }
@@ -105,7 +112,9 @@ export async function leggiSubito<T>(r: Response): Promise<T> {
 }
 /** Ciò che non sta in dieci richieste del server si fa in due: la prima risponde `continua`, da riportare tale e quale. */
 async function aTappe<T>(percorso: string, corpo: object, signal?: AbortSignal): Promise<T> {
+  const chi = identita();
   const manda = async (c: object) => leggiSubito<any>(await chiama(percorso, { body: JSON.stringify(c), signal })), r = await manda(corpo);
+  verifica(chi);
   return typeof r?.continua === 'string' ? manda({ ...corpo, continua: r.continua }) : r;
 }
 
@@ -113,10 +122,12 @@ export type AbilitaApp = { id: string; nome: string; attiva: boolean; motivo: st
 let giro: Promise<string> | null = null;
 /** Rilegge dalle altre app ciò che è cambiato. Il server dà un'abilità diversa a ogni richiesta: dopo la prima, che dice quante ne restano, vanno insieme. */
 export const aggiornaAbilita = (forza?: string | true): Promise<string> => (giro = !forza && giro ? giro : (async () => {
+  const chi = identita();
   type Esito = { restano: number; errore?: string };
   const una = (): Promise<Esito> => aTappe('abilita', typeof forza === 'string' ? { forza } : {});
   let r = await una();
   for (let fatte = 1; r.restano > 0 && !r.errore && typeof forza !== 'string' && fatte < 40;) {
+    verifica(chi);
     const insieme = Math.min(r.restano, 4), v = await Promise.all(Array.from({ length: insieme }, una)); fatte += insieme;
     r = v.find((x) => x.errore) ?? v.reduce((a, b) => (b.restano < a.restano ? b : a));
   }
@@ -169,6 +180,7 @@ let elenco: Promise<Repo[]> | null = null;
 /** Si chiama anche in anticipo, appena si apre la chat: chi nomina una repo la trova già riconosciuta. Un errore non resta. */
 export const repoDisponibili = (): Promise<Repo[]> => (elenco ??= elencaRepo().catch((e) => { elenco = null; throw e; }));
 /** Dopo aver creato una repo l'elenco va riletto. */
+export function azzeraRichieste() { giro = null; elenco = null; inviate.clear(); controllate.clear(); }
 export const dimenticaRepo = () => { elenco = null; };
 export const nomeRepo = (r: string) => (r === TUTTI ? 'tutte le repo' : r.split('/').at(-1)!);
 
@@ -179,7 +191,9 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   let repo = attuale;
   const daElenco = attuale === TUTTI;
   if (daElenco || riconosciRepo(ultima, [])) {
+    const chi = identita();
     const nominata = riconosciRepo(ultima, await repoDisponibili(), daElenco);
+    verifica(chi);
     if (nominata && (nominata !== TUTTI || !repo)) repo = nominata;
   }
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;
@@ -194,12 +208,15 @@ const inviate = new Map<string, Promise<{ numero: number; url: string }>>();
  */
 export function inviaModifica(repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
   const k = chiaveModifica(repo, modifiche, approvazione), c = inviate.get(k); if (c) return c;
-  const p = scriviModifica(k, repo, titolo, modifiche, approvazione, letta).finally(() => { inviate.delete(k); controllate.delete(k); });
+  const p = scriviModifica(k, repo, titolo, modifiche, approvazione, letta).finally(() => { if (inviate.get(k) === p) { inviate.delete(k); controllate.delete(k); } });
   inviate.set(k, p); return p;
 }
 async function scriviModifica(k: string, repo: string, titolo: string, modifiche: Modifica[], approvazione: number, letta?: number): Promise<{ numero: number; url: string }> {
+  const chi = identita();
   for (let i = 0, rifatta = false; ; i++) {
+    verifica(chi);
     const continua = await preparaModifica(repo, modifiche, approvazione, letta);
+    verifica(chi);
     try { return await leggiSubito(await chiama('modifica', { body: JSON.stringify({ repo, titolo, modifiche, approvazione, continua }) })); }
     catch (e) {
       const { codice } = e as ErroreRete;

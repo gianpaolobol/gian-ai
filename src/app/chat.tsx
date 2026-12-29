@@ -1,3 +1,4 @@
+import { identita } from '@/lib/identita';
 import { Progetti } from '@/components/Progetti';
 import { FASI } from '@/lib/flusso';
 import { CONSENSO_DA_CHIEDERE, DATI, VOCE_DA_CHIEDERE, WEB_DA_CHIEDERE, type Permesso } from '@/lib/consenso';
@@ -146,6 +147,7 @@ export default function Chat() {
   useLayoutEffect(() => { const e = nodo(), sopra = daSopra.current; if (e && sopra) { daSopra.current = null; e.scrollTop = sopra.y + e.scrollHeight - sopra.tutto; } }, [dal]);
   const aperta = useRef<string | null>(null);
   /** Cambia quando si passa a un'altra chat: ciò che era in corso non deve più toccare lo schermo. */
+  const [chi] = useState(identita);
   const turno = useRef(0);
   const interruttore = useRef<AbortController | null>(null);
   const dettatura = useDettatura(preferenze.memoria);
@@ -156,7 +158,11 @@ export default function Chat() {
   const caricaElenco = useCallback(async () => {
     setElenco(await elencaConversazioni());
   }, []);
-  useEffect(() => () => interruttore.current?.abort(), []);
+  useLayoutEffect(() => {
+    const ferma = () => { turno.current++; interruttore.current?.abort(); zitto(); };
+    chi.signal.addEventListener('abort', ferma);
+    return () => { chi.signal.removeEventListener('abort', ferma); ferma(); };
+  }, [chi]);
   // In disparte: ciò che è cambiato nelle altre app è già qui alla prima domanda.
   useEffect(() => { aggiornaAbilita(); }, []);
   const conGithub = Boolean(account?.github);
@@ -232,7 +238,7 @@ export default function Chat() {
         try {
           const id = await salvaMessaggio(conversazione, risposta);
           setMessaggi((m) => m.map((x) => (x.chiave === risposta.chiave ? { ...x, id } : x)));
-          if (sostituisce?.id) await eliminaMessaggio(sostituisce.id);
+          if (!chi.signal.aborted && sostituisce?.id) await eliminaMessaggio(sostituisce.id);
         } catch { if (!c.signal.aborted) setErrore('Risposta ricevuta ma non salvata nella cronologia.'); }
       }
     } catch (e) {
@@ -251,7 +257,7 @@ export default function Chat() {
       const nuovo = await aggiungiRicordi(r.tipo, r.testo);
       const esito = voce({ ruolo: 'assistant', testo: nuovo ? `Me lo ricordo, con qualunque AI:\n\n**${r.testo}**\n\nPuoi cambiarlo o cancellarlo in Memoria.` : 'Questo lo ricordavo già.', modello: SEGNO_MEMORIA });
       if (mio === turno.current) { porta('fondo'); setMessaggi([...cronologia, esito]); }
-      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+      if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
     } catch (e) { if (mio === turno.current) setErrore(e instanceof Error ? e.message : 'Ricordo non salvato. Riprova.'); }
     if (mio === turno.current) setAttesa(false);
   };
@@ -264,28 +270,28 @@ export default function Chat() {
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche, v.id, v.letta);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
   /** Un oggetto 3D intero dalla foto: la struttura prepara il riquadro, la foto parte solo con il tasto. */
   const modella = async (testo: string, cronologia: Voce[], conversazione: string | null) => {
     const esito = voce({ ruolo: 'assistant', testo, modello: 'Gian AI' });
     porta('domanda'); setMessaggi([...cronologia, esito]); setAttesa(false);
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
   /** Creare una repo o pubblicare un sito: la struttura mostra cosa farà e aspetta il tasto. */
   const prepara = async (lavoro: Lavoro, cronologia: Voce[], conversazione: string | null) => {
     const esito = voce({ ruolo: 'assistant', testo: lavoro.tipo === 'crea' ? 'Controlla il nome e scegli chi può vederla.' : 'Controlla e approva: poi il sito va online.', modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80), lavoro });
     porta('fondo'); setMessaggi([...cronologia, esito]); setAttesa(false);
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
   const esegui = async (lavoro: Lavoro, privata: boolean) => {
     const mio = turno.current, conversazione = attuale;
     const scrivi = async (testo: string) => {
       const esito = voce({ ruolo: 'assistant', testo, modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80) });
       if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
-      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+      if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
     };
     if (lavoro.tipo === 'crea') {
       const r = await creaRepo(lavoro.nome, privata);
@@ -295,10 +301,12 @@ export default function Chat() {
     }
     const mia = (await repoDisponibili()).find((r) => nomeRepo(r.nome).toLowerCase() === lavoro.nome);
     if (!mia) throw new Error('Non trovo questa repo fra quelle collegate a Gian AI.');
+    if (chi.signal.aborted) return;
     const { segno, sito } = await pubblicaRepo(mia.nome);
     let ultimo: { fase: string; url?: string } = { fase: 'attesa' };
     for (let i = 0; i < 90 && ultimo.fase === 'attesa' && mio === turno.current; i++) {
       await new Promise((r) => setTimeout(r, i ? 7_000 : 1_500));
+      if (chi.signal.aborted) return;
       ultimo = await statoPubblicazione(segno).catch(() => ultimo);
     }
     const dettagli = ultimo.url ? ` [Dettagli](${ultimo.url})` : '';
@@ -336,8 +344,10 @@ export default function Chat() {
     setErrore(''); setAttesa(true);
     try {
       const foto = await perAI(sulla.foto.id); if (!foto) throw new Error('Questa foto non è più su questo dispositivo.');
-      const { permesso } = await chiedi(prima, { permetti: await improntaFoto(foto), memoria: preferenze.memoria });
-      if (mio !== turno.current) return;
+      const impronta = await improntaFoto(foto);
+      if (chi.signal.aborted) return;
+      const { permesso } = await chiedi(prima, { permetti: impronta, memoria: preferenze.memoria });
+      if (chi.signal.aborted || mio !== turno.current) return;
       if (!permesso) throw new Error('La foto resta qui. Se vuoi farla leggere, allegala di nuovo.');
       permesse.current.set(sulla.foto.id, permesso);
     } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Riprova.'); setAttesa(false); } return; }
@@ -365,16 +375,17 @@ export default function Chat() {
     const mio = turno.current;
     try {
       id = await preparaConversazione(id, testo);
+      if (chi.signal.aborted) return;
       if (mio === turno.current) setAttuale(id);
       await salvaMessaggio(id, { ruolo: 'user', testo: intero });
       caricaElenco().catch(() => {});
     } catch { /* senza cronologia la chat funziona comunque */ }
-    if (mio !== turno.current) return;
+    if (chi.signal.aborted || mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
     const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
     // Se non si sa ancora se il motore c'è, si chiede: intanto la foto non va a nessuna AI al posto suo.
     const pronto = comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null), conto = pronto && !account ? await leggiAccount().catch(() => null) : account;
-    if (mio !== turno.current) return;
+    if (chi.signal.aborted || mio !== turno.current) return;
     if (pronto && !conto?.scultura) { await modella(conto ? SCULTURA_SPENTA : SCULTURA_IGNOTA, cronologia, id); return; }
     const scultura = pronto;
     if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
@@ -382,7 +393,7 @@ export default function Chat() {
 
   const scegli = async () => {
     setErrore(''); const mio = turno.current;
-    try { const f = await scegliFile(); if (!f) return; setApre(true); const a = await allega(f); if (mio === turno.current) setAllegato(a); }
+    try { const f = await scegliFile(); if (!f || chi.signal.aborted) return; setApre(true); const a = await allega(f); if (mio === turno.current) setAllegato(a); }
     catch (e) { if (mio === turno.current) setErrore(e instanceof Error && e.message ? e.message : 'Il file non si apre.'); }
     setApre(false);
   };

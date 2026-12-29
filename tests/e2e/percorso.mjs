@@ -43,6 +43,8 @@ const passo = (t) => console.log('ok ', t);
 try {
   for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita', 'cantiere', 'scultura', 'consenso']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
+  await (await import('./identita.mjs')).isolamento(browser, URL_APP);
+  passo('due schede, cambio diretto e uscita, progetti, allegato, bozza e risposta tardiva');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
   // Dalla schermata Home del telefono: nome, icona e apertura a tutto schermo.

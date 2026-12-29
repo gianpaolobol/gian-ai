@@ -1,4 +1,6 @@
 import { lazy, Suspense } from 'react';
+import { useStato } from '@/lib/stato';
+import { identita } from '@/lib/identita';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Avviso, Bottone, Campo, Testo } from './Base';
@@ -7,13 +9,21 @@ import type { Allegato } from '@/lib/opere';
 
 const Officina = lazy(() => import('./Officina').then(m => ({ default: m.Officina })));
 
-export function Progetti({ allega, chiudi }: { allega: (a: Allegato) => void; chiudi: () => void }) {
+type Props = { allega: (a: Allegato) => void; chiudi: () => void };
+export function Progetti(props: Props) {
+  const { sessione } = useStato();
+  return sessione ? <Schede key={sessione.user.id} {...props} /> : null;
+}
+
+function Schede({ allega, chiudi }: Props) {
+  const [chi] = useState(identita);
   const [lista, aggiorna] = useState<Progetto[]>([]);
   const [p, scegli] = useState<Progetto>();
   const [nome, titolo] = useState(''), [note, scrivi] = useState('');
   const [errore, avvisa] = useState(''), [attesa, aspetta] = useState(true), [conferma, chiedi] = useState(false);
   const apri = (v?: Progetto) => { scegli(v); titolo(v?.nome ?? ''); scrivi(v?.note ?? ''); chiedi(false); avvisa(''); };
   async function esegui(f: () => Promise<void>) {
+    if (chi.signal.aborted) return;
     aspetta(true); avvisa('');
     try { await f(); } catch (e) { avvisa(e instanceof Error ? e.message : 'Riprova.'); }
     finally { aspetta(false); }
@@ -35,7 +45,7 @@ export function Progetti({ allega, chiudi }: { allega: (a: Allegato) => void; ch
         const v = await salvaProgetto(p.nome, nuove, p);
         aggiorna(r => [v, ...r.filter(x => x.id !== p.id)]); apri(v);
       })} /></Suspense>
-      <Bottone testo={'Allega versione ' + p.versione} disabilitato={attesa} onPress={() => allega(scheda(p))} />
+      <Bottone testo={'Allega versione ' + p.versione} disabilitato={attesa} onPress={() => { if (!chi.signal.aborted) allega(scheda(p)); }} />
       {conferma ? <Avviso>La scheda verrà eliminata. Le copie già inviate rimarranno nelle chat.</Avviso> : null}
       <Bottone testo={conferma ? 'Conferma eliminazione' : 'Elimina progetto'} variante="linea" disabilitato={attesa} onPress={() => {
         if (!conferma) { chiedi(true); return; }

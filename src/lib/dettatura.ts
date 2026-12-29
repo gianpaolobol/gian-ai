@@ -1,3 +1,4 @@
+import { identita } from "./identita";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErroreRete } from './api';
 import { haParlato } from './ascolto';
@@ -11,6 +12,7 @@ const MINIMO_MS = 500;
 /** Dettatura nella casella di testo: un tocco avvia, un tocco ferma e restituisce il testo. */
 export function useDettatura(memoria: boolean) {
   const microfono = useMicrofono();
+  const [chi] = useState(identita);
   const [fase, setFase] = useState<FaseDettatura>('spenta');
   /** Registrazione non ancora trascritta per un errore: si può riprovare senza ripetere. */
   const [sospesa, setSospesa] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function useDettatura(memoria: boolean) {
   }, [microfono, tieni]);
 
   const leggi = useCallback(async (uri: string, mio: number): Promise<string | null> => {
+    if (chi.signal.aborted) { scarta(uri); return null; }
     try {
       const testo = await trascrivi(uri, memoria);
       if (mio !== giro.current) return null;
@@ -49,7 +52,7 @@ export function useDettatura(memoria: boolean) {
       if (e instanceof ErroreRete && (e.codice === 'vuoto' || e.codice === 'dimensione' || e.codice === 'formato')) tieni(null);
       throw e;
     }
-  }, [memoria, tieni]);
+  }, [memoria, tieni, chi]);
 
   /** Ferma e trascrive. Restituisce null se nel frattempo è stata annullata. */
   const ferma = useCallback(async (): Promise<string | null> => {

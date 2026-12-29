@@ -1,3 +1,4 @@
+import { identita, verifica } from './identita';
 import { createAudioPlayer, RecordingPresets, setAudioModeAsync, type RecordingOptions } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
@@ -11,6 +12,7 @@ export const REGISTRAZIONE: RecordingOptions = {
 
 /** `memoria`: il server può usare i nomi propri dei ricordi per scriverli giusti. */
 export async function trascrivi(uri: string, memoria: boolean): Promise<string> {
+  const chi = identita();
   let corpo: Blob | Uint8Array<ArrayBuffer>;
   let tipo = 'audio/mp4';
   if (Platform.OS === 'web') {
@@ -19,6 +21,7 @@ export async function trascrivi(uri: string, memoria: boolean): Promise<string> 
   } else {
     corpo = (await new File(uri).bytes()) as Uint8Array<ArrayBuffer>;
   }
+  verifica(chi);
   return (await (await chiama(`trascrivi?memoria=${memoria ? 1 : 0}`, { body: corpo, tipo, attesa: 180_000 })).json()).testo;
 }
 
@@ -59,14 +62,14 @@ function riproduci(uri: string, pulisci: () => void): Promise<void> {
 /** Legge il testo. Prova la voce personale se richiesta, altrimenti quella del dispositivo. */
 export async function parla(testo: string, personale: boolean): Promise<'personale' | 'dispositivo'> {
   zitto();
-  const mia = generazione;
+  const mia = generazione, chi = identita();
   await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-  if (mia !== generazione) return 'dispositivo';
+  if (chi.signal.aborted || mia !== generazione) return 'dispositivo';
   // La sintesi personale accetta fino a 1200 caratteri. Evitare letture troncate.
   if (personale && testo.length <= 1200) {
     try {
       const audio = await (await chiama('voce', { body: JSON.stringify({ testo }) })).arrayBuffer();
-      if (mia !== generazione) return 'dispositivo';
+      if (chi.signal.aborted || mia !== generazione) return 'dispositivo';
       if (Platform.OS === 'web') {
         const uri = URL.createObjectURL(new Blob([audio], { type: 'audio/wav' }));
         await riproduci(uri, () => URL.revokeObjectURL(uri));
@@ -78,6 +81,6 @@ export async function parla(testo: string, personale: boolean): Promise<'persona
       return 'personale';
     } catch { /* il computer di casa può essere spento */ }
   }
-  if (mia === generazione) await dispositivo(testo);
+  if (!chi.signal.aborted && mia === generazione) await dispositivo(testo);
   return 'dispositivo';
 }
