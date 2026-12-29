@@ -41,6 +41,11 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
+## Dettatura nelle app installate
+[Codex] 2026-12-29 — Se il misuratore si interrompe durante la dettatura a schermo bloccato e il parlato è incerto, la registrazione resta sul dispositivo fino a Riprova o Scarta. La scelta dello sfondo si azzera cambiando chat o schermata. Prove simulate, da verificare su dispositivi.
+
+[Codex] 2026-12-29 — Per provare la dettatura in background serve una build nativa con EXPO_PUBLIC_DETTATURA_SFONDO=accesa e la scelta per la singola dettatura. Verificare su iOS e Android blocco schermo, stop, telefonata e limite di 10 minuti. Nessun permesso nuovo attivo nella build ordinaria.
+
 ## Precisazione sui link della PR 56
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 

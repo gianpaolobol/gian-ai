@@ -150,6 +150,8 @@ export default function Chat() {
   const interruttore = useRef<AbortController | null>(null);
   const dettatura = useDettatura(preferenze.memoria);
   const { annulla } = dettatura;
+  const [sfondo, continua] = useState(false);
+  const avvioVoce = useRef(0);
 
   const caricaElenco = useCallback(async () => {
     setElenco(await elencaConversazioni());
@@ -164,12 +166,12 @@ export default function Chat() {
   const conGithub = Boolean(account?.github);
   useEffect(() => { if (conGithub) repoDisponibili().catch(() => {}); }, [conGithub]);
   // Al ritorno dalla voce l'elenco comprende la conversazione appena fatta.
-  useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { zitto(); annulla(); }; }, [caricaElenco, annulla]));
+  useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { avvioVoce.current++; continua(false); zitto(); annulla(); }; }, [caricaElenco, annulla]));
 
   const apriGithub = () => { setErrore(''); setPannello('github'); repoDisponibili().then(setRepo).catch((e) => { setPannello(null); setErrore(e instanceof Error ? e.message : 'GitHub non risponde. Riprova.'); }); };
 
   const nuova = () => {
-    interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; zitto(); annulla();
+    interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; avvioVoce.current++; continua(false); zitto(); annulla();
     setAttesa(false);
     setAttuale(null); setMessaggi([]); setDal(0); daSopra.current = null; setFonte(null); setAllegato(null); setErrore(''); setPannello(null);
   };
@@ -408,7 +410,8 @@ export default function Chat() {
     if (dettatura.sospesa) usaDettato(dettatura.riprova(), false); else setNota('Va bene. Tocca il microfono e parla.');
   };
   /** Account non ancora arrivato = nessun permesso: prima si legge, poi semmai si accende il microfono. */
-  const avviaDettatura = async () => { const mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  const puoContinuare = Platform.OS !== 'web' && process.env.EXPO_PUBLIC_DETTATURA_SFONDO === 'accesa';
+  const avviaDettatura = async () => { const richiesta = ++avvioVoce.current, mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (richiesta !== avvioVoce.current || mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false), puoContinuare && sfondo).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -423,6 +426,7 @@ export default function Chat() {
   const chiudi = useRef(chiudiDettatura);
   chiudi.current = chiudiDettatura;
   useEffect(() => {
+    if (dettatura.fase === 'spenta') continua(false);
     if (dettatura.fase !== 'ascolto') return;
     const t = setTimeout(() => { chiudi.current(false).then(() => setNota('Registrazione di 10 minuti: è il massimo per volta. Tocca di nuovo il microfono per continuare, il testo si aggiunge.')); }, DETTATURA_MS);
     return () => clearTimeout(t);
@@ -563,6 +567,12 @@ export default function Chat() {
             <Testo tipo="nota">Controlla la copia da inviare alle AI e salvare nella chat. I file possono contenere testo invisibile. Le modifiche qui non cambiano la scheda originale.</Testo>
             <TextInput aria-label="Estratto da condividere" multiline maxLength={8000} style={{ color: colori.tenue, height: 74 }} value={allegato.scheda} onChangeText={scheda => setAllegato({ ...allegato, scheda })} />
           </View> : null}
+          {puoContinuare && !occupata && !attesa ? (
+            ascoltando ? (sfondo ? <Testo tipo="nota">Registrazione anche a schermo bloccato · massimo 10 minuti</Testo> : null) :
+            <Pressable role="checkbox" aria-checked={sfondo} onPress={() => { avvioVoce.current++; continua(x => !x); }} style={{ paddingVertical: 10 }}>
+              <Testo tipo="nota">{sfondo ? '☑' : '☐'} Continua la prossima dettatura a schermo bloccato (max 10 min)</Testo>
+            </Pressable>
+          ) : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>
             {dettatura.fase === 'trascrive' ? <Tasto nome="chiudi" etichetta="Smetti di aspettare la trascrizione" misura={20} colore={colori.tenue} onPress={dettatura.lascia} /> : ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
