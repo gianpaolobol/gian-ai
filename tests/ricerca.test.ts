@@ -355,3 +355,12 @@ it('scarta la ricetta incompatibile e consegna la correzione', async () => {
   expect(r.testo).toContain('pomodoro');
   expect(r.testo).not.toContain('prosciutto');
 });
+
+it('non cerca neanche per correggere un menù se il web è vietato', async () => {
+  ai = () => 'Filetto di merluzzo.';
+  const r = await vai('Non cercare. Vorrei un menù vegetariano per cena');
+  expect(r.stato).toBe(200);
+  expect(r.testo).not.toContain('merluzzo');
+  expect(motori()).not.toContain('tavily');
+  expect(motori()).not.toContain('groq-web');
+});

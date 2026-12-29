@@ -38,3 +38,23 @@ describe('coerenza della risposta [Codex]', () => {
     expect(vaCercato('Non cercare. ' + q)).toBe(false);
   });
 });
+
+describe('controesempi della revisione indipendente', () => {
+  it('una premessa corretta non giustifica un concerto in un’altra data', () => {
+    const q = 'Concerti domani sera a Bologna?';
+    expect(incongruenza(q, 'Il 30 dicembre 2026 è domani. Il concerto in programma è il 3 dicembre 2026 alle 20.', false, ora)).toContain('30 dicembre');
+    expect(incongruenza(q, 'Aggiornato il 29 dicembre. Concerto il 30 dicembre 2026.', false, ora)).toBeNull();
+    expect(incongruenza(q, '**Fonti:**\n[Agenda](https://example.test/agenda)', false, ora)).toBeTruthy();
+  });
+  it('riconosce menù e liste negative, senza estenderle ad altre frasi', () => {
+    const q = 'Vorrei un menù vegetariano per cena';
+    expect(vegetariano(q, [])).toBe(true);
+    for (const t of ['Cena con prosciutto.', 'Filetto di merluzzo.', 'Evita il pesce. Pollo al forno.']) expect(incongruenza(q, t, true, ora)).toBeTruthy();
+    expect(incongruenza(q, 'Evita carne, pesce e pollo. Pasta al pomodoro.', true, ora)).toBeNull();
+    expect(incongruenza(q, 'Senza tonno né salmone, con carne vegetale.', true, ora)).toBeNull();
+  });
+  it('una menzione storica non equivale a una carica attuale', () => {
+    expect(incongruenza('Chi è il papa?', 'Francesco è il predecessore. Ora è Leone XIV.', false, ora)).toBeNull();
+    expect(incongruenza('Chi è il papa?', 'Francesco è il predecessore. Il papa è Francesco.', false, ora)).toBeTruthy();
+  });
+});
