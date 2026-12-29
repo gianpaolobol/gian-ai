@@ -19,6 +19,10 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Chat lunghe in collaudo
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 
+## Officina digitale
+
+[Codex] 2026-12-29 — Dalla scheda di progetto si prepara una libreria a vani uguali. Dopo conferma e verifica della versione, un solo ZIP con modello, tavola e stima dei materiali. Studio geometrico, senza verifica strutturale o invio automatico.
+
 ## Schede di progetto
 
 [Codex] 2026-12-29 — Ogni persona può salvare fino a 100 schede private, allegare una copia alla chat e modificare con controllo della versione. Richiede 0017. Il ritorno si interrompe con schede presenti.

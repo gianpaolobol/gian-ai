@@ -1,8 +1,11 @@
+import { lazy, Suspense } from 'react';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Avviso, Bottone, Campo, Testo } from './Base';
 import { eliminaProgetto, progetti, salvaProgetto, scheda, type Progetto } from '@/lib/progetti';
 import type { Allegato } from '@/lib/opere';
+
+const Officina = lazy(() => import('./Officina').then(m => ({ default: m.Officina })));
 
 export function Progetti({ allega, chiudi }: { allega: (a: Allegato) => void; chiudi: () => void }) {
   const [lista, aggiorna] = useState<Progetto[]>([]);
@@ -28,6 +31,10 @@ export function Progetti({ allega, chiudi }: { allega: (a: Allegato) => void; ch
       aggiorna(v => [nuovo, ...v.filter(x => x.id !== nuovo.id)]); apri(nuovo);
     })} />
     {p && !modificato ? <View style={{ gap: 10 }}>
+      <Suspense fallback={<Testo>Carico l’officina…</Testo>}><Officina key={p.id + p.versione} p={p} attesa={attesa} salva={nuove => void esegui(async () => {
+        const v = await salvaProgetto(p.nome, nuove, p);
+        aggiorna(r => [v, ...r.filter(x => x.id !== p.id)]); apri(v);
+      })} /></Suspense>
       <Bottone testo={'Allega versione ' + p.versione} disabilitato={attesa} onPress={() => allega(scheda(p))} />
       {conferma ? <Avviso>La scheda verrà eliminata. Le copie già inviate rimarranno nelle chat.</Avviso> : null}
       <Bottone testo={conferma ? 'Conferma eliminazione' : 'Elimina progetto'} variante="linea" disabilitato={attesa} onPress={() => {
