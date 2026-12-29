@@ -2,8 +2,9 @@ import { SI } from './aiuti/consenso';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
+import { guidaApp } from '@/server/guida';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, vitaPrivata } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -248,4 +249,41 @@ describe('difetti trovati dal confronto del 27/12/2026', () => {
 it('«riesci a cercare su internet?» chiede cosa sa fare l’app: non è una ricerca', () => {
   for (const t of ['Riesci a cercare su internet?', 'Puoi cercare sul web?', 'sei in grado di navigare in rete']) expect(vaCercato(t), t).toBe(false);
   for (const t of ['Puoi cercare su internet il prezzo del PLA?', 'Cerca sul web gli orari del museo']) expect(vaCercato(t), t).toBe(true);
+});
+
+describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/2026)', () => {
+  it('domande come quelle vere, con nomi inventati, fanno partire la ricerca', () => {
+    for (const t of ["Cosa c'è da fare a Ferrara l'ultimo dell'anno?", "Lunedì, no, a Ferragosto, volevo dire, Osteria del Drago Blu a Montefinto, sarà aperto?", 'Sì, la trattoria da Zefirino, a Ferragosto, a Montefinto, è aperta?', 'dirmi se sabato sera ci sono delle serate di liscio a Rovigo, lo riesci a fare?',
+      'Chi è Anna Verdini?', 'chi è anna verdini', 'Dammi informazioni sulla ditta Rossi di Modena', 'Parlami della Verdini Costruzioni srl', 'Qual è la partita iva della Verdini SRL?', 'Recensioni del ristorante Da Pino', 'Cosa sai di Mario Draghi?', 'Che mostre ci sono a Ferrara?']) expect(vaCercato(t), t).toBe(true);
+  });
+  it('non cerca per creare, per l’app o per l’utente', () => {
+    for (const t of ['Chi è il mio commercialista?', 'Cosa sai di me?', 'che informazioni hai su di me?', 'Chi sei?', 'Scrivi una mail alla ditta Rossi', 'Dammi idee per il ristorante Da Pino', 'Che cos’è una società?', 'Come funziona una cooperativa?', 'Organizza una festa a tema', 'Chi è più alto fra i due?', 'non cercare, chi è Anna Verdini?', 'Dimmi qualcosa di te']) expect(vaCercato(t), t).toBe(false);
+  });
+  it('un’AI che ammette di non sapere non chiude la risposta: si cerca', async () => {
+    let n = 0; ai = () => (n++ ? 'Ne ha dodici.' : 'Mi dispiace, non ho informazioni su questo.'); pause.add('web-groq');
+    const r = await vai('Quanti piani ha la torre Kratzler?'); expect(motori()).toEqual([expect.any(String), 'tavily', expect.any(String)]); expect(r.testo).toMatch(/^Ne ha dodici\./); expect(r.web).toBe(true);
+    expect(nonSa('Quanti anni ho io con mio figlio?', 'Non ho informazioni.')).toBe(false); expect(nonSa('Scrivi una poesia?', 'Non ho informazioni.')).toBe(false); expect(nonSa('Quanto è alto il monte Cusna?', 'È alto 2.120 metri.')).toBe(false);
+  });
+  it('se le ricerche sono finite l’AI risponde lo stesso, una volta sola', async () => {
+    prenotata = () => ({ limite: true }); ai = () => 'Non ho informazioni su questo.';
+    const r = await vai('Quanti piani ha la torre Kratzler?'); expect(r.stato).toBe(200); expect(r.testo).toContain('finito le ricerche'); expect(rpc.filter((x) => x.nome === 'prenota_ricerca')).toHaveLength(1);
+  });
+  it('casa, recapiti privati e spostamenti di una persona non partono', async () => {
+    for (const t of ['Dove abita Anna Verdini?', 'Cerca il numero di cellulare di Anna Verdini', 'indirizzo di casa di Anna Verdini', 'cerca il cellulare di anna verdini', 'cerca sul web dove abita il mio vicino', 'di che malattia soffre anna verdini?', 'cerca il telefono privato di anna verdini', 'a che ora esce Anna Verdini?']) { chiamate = []; esterne = 0; const r = await vai(t); expect(chiamate, t).toEqual([]); expect(r.testo).toContain('Non cerco dove abita'); }
+    for (const t of ['Dove vive il panda?', 'Telefono dell’Osteria Da Pino', 'Che lavoro fa Anna Verdini?', 'telefono dello studio di Anna Verdini', 'qual è il miglior cellulare di fascia media?', 'sintomi della malattia di Lyme', 'Chi è anna verdini?', 'dove vive la volpe rossa?']) expect(vitaPrivata(t), t).toBe(false);
+  });
+  it('la protezione vale anche per il seguito e per le parole scelte da un’AI', async () => {
+    const r = await vai('x', { messaggi: [{ ruolo: 'user', testo: 'Cerca chi è Anna Verdini' }, { ruolo: 'assistant', testo: 'Una geologa.' }, { ruolo: 'user', testo: 'e il cellulare di anna verdini?' }] }); expect(r.testo).toContain('Non cerco dove abita'); expect(chiamate).toEqual([]);
+    ai = () => '<<<WEB indirizzo di casa di Anna Verdini'; const s = await vai('Mi aiuti con Anna?'); expect(motori()).not.toContain('tavily'); expect(motori()).not.toContain('groq-web'); expect(s.testo).toContain('Non cerco dove abita');
+  });
+  it('«non cercare» ferma ogni motore, anche se l’AI lo chiede', async () => {
+    ai = () => '<<<WEB prezzo burro'; await vai('Non cercare: quanto costa il burro?'); expect(motori().filter((x) => /tavily|web/.test(x))).toEqual([]); expect(rpc.some((x) => x.nome === 'prenota_ricerca')).toBe(false);
+  });
+  it('«domani» diventa una data, nel fuso italiano', () => {
+    const d = new Date('2026-12-29T23:30:00Z');
+    expect(conDate('feste domani sera a Bologna', d)).toBe('feste 31 dicembre 2026 sera a Bologna'); expect(conDate('ieri e dopodomani', d)).toBe('29 dicembre 2026 e 1 gennaio 2027'); expect(conDate('Domanico', d)).toBe('Domanico');
+  });
+  it('la guida non lascia fingere: niente Codex o Claude, niente impostazioni', () => {
+    for (const t of ['Già, ma hai finito la tua quota di gemini?', 'Quando rispondi a una domanda, come fai a indirizzarti verso un agente piuttosto che l’altro?', 'Ma tu non hai la disposizione Codex e Claude, scusa?', 'Io voglio che tu abbia più libertà per accedere al web']) { const g = guidaApp(t); expect(g, t).toContain('Codex, Claude e ChatGPT non sono collegati'); expect(g).toContain('GPT-OSS 120B'); expect(g).not.toContain('SambaNova'); }
+  });
 });

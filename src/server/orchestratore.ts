@@ -9,10 +9,10 @@ import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
 import { ELENCO_REPO } from './connettore';
-import { guidaApp } from './guida';
+import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
+import { conDate, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoSicuro, redigi } from './invio';
@@ -154,10 +154,10 @@ const quotaFinita = (r: Response, corpo: any) => r.status === 429 && [corpo?.err
 const finoAMezzanotteUtc = () => GIORNO - (Math.floor(Date.now() / 1000) % GIORNO);
 
 function istruzioni(vocale: boolean, web = ''): string {
-  const oggi = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
+  const giorno = (n: number) => new Date(Date.now() + n * GIORNO * 1_000).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'full' });
   return [
     'Sei Gian AI, un assistente chiaro e concreto. Rispondi nella lingua dell’utente, di norma in italiano.',
-    `Oggi è ${oggi}.`,
+    `Oggi è ${giorno(0)}, domani è ${giorno(1)}.`,
     web || 'Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo e spiega che qui non puoi cercarlo.',
     vocale
       ? 'La risposta verrà letta ad alta voce: massimo tre frasi brevi, niente elenchi, simboli, codice o markdown.'
@@ -295,7 +295,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Gli archivi non si prenotano, quindi per un programma non ci sarebbe un punto in cui ricontrollare la chiave: lì cercano solo i motori.
   const archivi = !o.esterna && puoCercare('archivi', dove, env), motoriSi = motoriAttivi(env).filter((m) => puoCercare(m.id, dove, env)), senzaPermesso = Boolean(o.ricerca && privata && !o.consenso.includes('web'));
   const trattenuta = Boolean(o.ricerca && (o.soloSeChiesta && !cercaChiesta(domandaUtente) || (!archivi && !motoriSi.length)));
-  const web = o.fonti || o.soltanto || trattenuta ? undefined : o.ricerca;
+  const web = o.fonti || o.soltanto || trattenuta || senzaWeb(domandaUtente) ? undefined : o.ricerca;
   let motori: Motore[] = web ? motoriSi : [];
   let trovati: Fonte[] = [];
   /** Voci di una banca dati: nella risposta si mostrano una per una. */
@@ -320,6 +320,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
     // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
     if (linkPrivato(chiesto)) return nulla('Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.');
+    // Un punto solo per ogni strada: domanda, seguito («e il suo cellulare?»), parole scelte da un'AI.
+    if ([ultima, chieste, conSeguito(chiesteDaLui)].some(vitaPrivata)) return nulla('Non cerco dove abita una persona, i suoi recapiti privati o i suoi spostamenti. Posso cercare ciò che è pubblico: lavoro, ruolo, aziende, pubblicazioni, incarichi. Se è un professionista o un’azienda, chiedimi i recapiti dell’attività.');
     const passato = passatoDi(ultima);
     const trovato = passato || link ? null : temaDi(ultima);
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.
@@ -365,7 +367,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoria ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoria].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
-            : { query: parole, search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
+            : { query: conDate(parole), search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
@@ -416,7 +418,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // Servirebbe il web, ma la persona non l'ha permesso per le chat riservate: si chiede, senza mandare nulla. A voce si risponde con ciò che si sa.
   if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !(o.soloSeChiesta && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
     return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };
-  if (web && (banca || (motori.length && (incerta || vaCercato(ultima))))) {
+  if (web && (banca || (motori.length && (incerta || vaCercato(ultima) || (!o.esterna && vitaPrivata(ultima)))))) {
     const r = await cerca(o.soloUltima || app ? paroleDa(ultima) : conSeguito(chiesteDaLui));
     if (r) return r;
     riordina();
@@ -499,7 +501,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const grezzo = corpo?.choices?.[0]?.message?.content;
     const scritto = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
     const testo = opera ? sistemaOpera(scritto, opera) : scritto;
-    const parole = web && testo ? chiedeRicerca(testo) : null;
+    // Un'AI che dice «non ho informazioni» senza aver cercato non ha finito: cerca la struttura, con le parole dell'utente.
+    const ammette = Boolean(web && testo && !cercato && !opera && !o.esterna && motori.length && esterne >= 4 && !parlaDiSe(ultima) && nonSa(ultima, testo));
+    const parole = web && testo ? chiedeRicerca(testo) ?? (ammette ? (o.soloUltima || app ? paroleDa(ultima) : conSeguito(chiesteDaLui)) : null) : null;
     if (parole) {
       if (cercato) { segnala('ha chiesto un’altra ricerca'); continue; }
       const r2 = await cerca(parole);
