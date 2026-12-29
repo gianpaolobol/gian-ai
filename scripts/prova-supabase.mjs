@@ -63,6 +63,26 @@ try {
   passo('cambia_consenso: l’API distingue la firma nuova e quella vecchia');
   if (vecchia) { const r = await chat(vecchia, A); assert.equal(r.stato, 200, r.testo); passo('fra migrazione e pubblicazione la versione di oggi continua a rispondere'); }
 
+  // [Codex] Verifica il percorso usato dalle schede sulla vera API locale.
+  sql(file('migrations/0017_progetti.sql'));
+  await finche(async () => (await db(A, 'progetti?select=id')).stato === 200, 'schede non disponibili');
+  const campi = 'select=id,nome,note,versione';
+  const creata = await db(A, 'progetti?' + campi, { method: 'POST', corpo: { nome: 'Mobile', note: 'Prova' } });
+  assert.equal(creata.stato, 201);
+  const scheda = creata.corpo[0];
+  assert.equal(scheda.versione, 1);
+  const viaProgetto = 'progetti?' + campi + '&id=eq.' + scheda.id;
+  assert.deepEqual((await db(B, viaProgetto)).corpo, []);
+  const modifica = { method: 'PATCH', corpo: { note: 'Nuove misure' } };
+  assert.deepEqual((await db(B, viaProgetto, modifica)).corpo, []);
+  const esiti = await Promise.all([1, 2].map(() => db(A, viaProgetto + '&versione=eq.1', modifica)));
+  assert.deepEqual(esiti.map(x => x.stato), [200, 200]);
+  assert.deepEqual(esiti.flatMap(x => x.corpo).map(x => x.versione), [2]);
+  assert.deepEqual((await db(A, viaProgetto + '&versione=eq.1', { method: 'DELETE' })).corpo, []);
+  assert.equal((await db(A, viaProgetto + '&versione=eq.2', { method: 'DELETE' })).corpo.length, 1);
+  sql(file('ritorno/0017.sql'));
+  passo('progetti privati, una modifica su due concorrenti, eliminazione solo della versione attuale');
+
   // Due copie della versione nuova, sullo stesso database.
   const uno = await avvia('.', 8099), due = await avvia('.', 8098);
   for (const base of [uno, due]) for (const chi of [G, A, B]) { const r = await chat(base, chi); assert.equal(r.stato, 200, r.testo); }

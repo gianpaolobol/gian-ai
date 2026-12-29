@@ -90,6 +90,20 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
     if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }
   }
+  if (p === '/rest/v1/progetti') {
+    const lista = stato.progetti ??= [];
+    if (req.method === 'GET') return dai(lista);
+    if (req.method === 'POST') {
+      const progetto = { ...j(), id: crypto.randomUUID(), versione: 1 };
+      lista.push(progetto);
+      return dai(uno ? progetto : [progetto], 201);
+    }
+    const progetto = lista.find(x => 'eq.' + x.id === u.searchParams.get('id') && 'eq.' + x.versione === u.searchParams.get('versione'));
+    if (!progetto) return dai([]);
+    if (req.method === 'PATCH') Object.assign(progetto, j(), { versione: progetto.versione + 1 });
+    if (req.method === 'DELETE') lista.splice(lista.indexOf(progetto), 1);
+    return dai(uno ? progetto : [progetto]);
+  }
   if (p === '/rest/v1/conversazioni') {
     if (req.method === 'GET') return dai([...stato.conversazioni].reverse());
     if (req.method === 'POST') { const c = { id: crypto.randomUUID(), ...j() }; stato.conversazioni.push(c); return dai(uno ? c : [c], 201); }

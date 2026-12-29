@@ -282,6 +282,24 @@ try {
     await premi('Togli il file');
   }
   passo('riapertura locale Word, PDF ed Excel con riferimenti prima di inviare');
+  await p.getByLabel('Apri cronologia').click();
+  await premi('Progetti');
+  await campo('Nome del progetto').fill('Scaffale');
+  await campo('Obiettivi, fonti e decisioni').fill('Larghezza 90 cm, altezza 2 m, profondità 300 mm, spessore 18 mm e 4 ripiani.');
+  await premi('Crea progetto');
+  await premi('Officina · libreria su misura');
+  assert.equal(await campo('Larghezza esterna (mm)').inputValue(), '900');
+  await campo('Materiale in euro al m²').fill('40');
+  await campo('Fonte delle misure e del prezzo').fill('Listino di prova');
+  await premi('Conferma e salva misure');
+  await p.getByRole('button', { name: 'Allega versione 2' }).waitFor();
+  await premi('Officina · libreria su misura');
+  await premi('Conferma misure e preventivo');
+  assert.equal(await scarica('Esporta ZIP v2'), 'libreria-v2.zip');
+  await premi('Allega versione 2');
+  assert.match(await campo('Estratto da condividere').inputValue(), /versione 2/);
+  await premi('Togli il file');
+  passo('scheda privata, salvataggio misure, esportazione ZIP e allegato versione 2');
   await crea('Disegna la pianta di una casa'); await p.getByRole('img', { name: /^Disegno Casa di prova/ }).waitFor(); await p.waitForTimeout(400); await foto('24-pianta');
   for (const f of ['DWG', 'DXF', 'PDF', 'SVG']) assert.equal(await scarica(`Scarica ${f}`), `Casa di prova.${f.toLowerCase()}`); assert.equal(readFileSync('dist/prove/Casa di prova.dwg').subarray(0, 6).toString(), 'AC1024'); assert.match(readFileSync('dist/prove/Casa di prova.svg', 'utf8'), /Soggiorno/);
   passo('pianta da una descrizione, scaricata in DWG, DXF, PDF e SVG');
