@@ -142,10 +142,10 @@ export const server = createServer(async (req, res) => {
   if (p.endsWith('/git/refs') && req.method === 'POST' && stato.rami.includes(j().ref)) return dai({ message: 'Reference already exists' }, 422);
   if (p.endsWith('/pulls') && req.method === 'GET' && u.searchParams.has('head')) return dai(stato.pr.filter((x) => `gianpaolobol:${x.head}` === u.searchParams.get('head')));
   if (p.endsWith('/git/refs') && req.method === 'POST') stato.rami.push(j().ref);
-  if (p.startsWith('/repos/') && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
-  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
+  if (p.startsWith(`/repositories/${stato.idRepo}/`) && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
+  if ((p.startsWith('/repos/') || p.startsWith(`/repositories/${stato.idRepo}/`)) && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
   if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: stato.idRepo, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
-  if (p === '/repos/gianpaolobol/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
+  if (p === `/repositories/${stato.idRepo}/commits`) return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
   if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });
   if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });

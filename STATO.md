@@ -3,6 +3,8 @@
 ## Cos'è
 Assistente personale per iOS, Android e web, scritto e a voce, che usa più modelli AI gratuiti con passaggio automatico dall'uno all'altro.
 
+[Codex] 2026-12-29 — K1. Dopo la scheda GitHub i file, la cronologia e le modifiche usano l’ID della repo. Verificare su repo di prova prima del rilascio.
+
 ## Fase
 `test interno`
 
