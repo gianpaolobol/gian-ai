@@ -1,5 +1,6 @@
 import { WEB_20B, cerca20b, fornitoreVerificato } from './modelli';
 import type { Candidato, Pause } from './orchestratore';
+import type { Trovata } from './profondita';
 
 /**
  * Ricerca sul web, uguale per tutti gli utenti e per tutte le AI. I motori si cambiano solo qui.
@@ -225,12 +226,11 @@ export function fontiGroq(strumenti: unknown): string[] {
   return aperte.length ? aperte : url(false).slice(0, 3);
 }
 
-/** Dieci pagine costano un credito come cinque (controllato il 29/12/2026). Il testo in tutto resta entro 8.000 caratteri: di più, con la domanda, Groq non legge. */
-export const RISULTATI = 10, TESTO_RISULTATI = 8_000;
-export function risultatiTavily(corpo: any): Fonte[] {
-  const buoni = (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI);
-  const spazio = Math.min(1_200, Math.floor(TESTO_RISULTATI / Math.max(1, buoni.length)));
-  return buoni.map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, spazio) }));
+/** Dieci pagine costano un credito come cinque (controllato il 29/12/2026). Cosa se ne legge lo decide `scegli` in profondita.ts. */
+export const RISULTATI = 10;
+export function risultatiTavily(corpo: any): Trovata[] {
+  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
+    .map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, 1_200), intera: typeof r.raw_content === 'string' ? r.raw_content : '', punti: Number(r.score) || 0 }));
 }
 
 /** Testo della pagina di un link. Una pagina quasi vuota o di accesso non è contenuto. */

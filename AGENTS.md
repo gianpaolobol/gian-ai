@@ -680,3 +680,14 @@ Confermato da Gian: il massimo che sta nei piani gratuiti.
 - Proprietario 62 al giorno, invitati 10: migrazione `0013_tetti_ricerca.sql`, ritorno `ritorno/0013.sql`. Si esegue solo con il suo sì; senza, il tetto resta 40 e l'app funziona. Non dipende dalla 0012.
 - GPT-OSS 20B cerca come terzo motore solo con `WEB_GROQ_20B=acceso`. Acceso, 30 delle sue 100 richieste passano dalla chat alla ricerca (`WEB_20B`, `perLaChat`).
 - Prima di accenderlo: workflow `Prova motori`, 12 richieste vere a Groq, solo dal ramo principale e dopo averlo detto a Gian. Si guardano risposte giuste e token a ricerca: il limite di 200.000 token al giorno può contare più delle richieste.
+
+## [Claude] Ricerca più profonda allo stesso costo — 2026-12-29
+
+Richiesta di Gian. Tutto in `src/server/profondita.ts`, senza altre AI in mezzo.
+
+- **Pagine intere.** Tavily le dà nella stessa richiesta (`include_raw_content`). Da ognuna si prendono i brani che contengono le parole della domanda (`brani`), non l'inizio.
+- **Solo le più pertinenti.** `scegli` ordina le pagine, ne legge a fondo tre e delle altre tiene l'anteprima, entro `TESTO_RISULTATI`.
+- **Seconda ricerca** con parole diverse (`riformula`) solo se nessuna pagina contiene due terzi delle parole della domanda (`debole`) e restano 4 richieste esterne. Costa un credito in più e per la persona conta una ricerca sola. Se non riesce si usa la prima. Mai per un programma esterno.
+- La seconda domanda nasce da `base`, già passata da `recapitiDiLavoro`: chi aggiunge un'altra strada parte da lì, mai dalla domanda grezza.
+- «Approfondisci», «confronta», «nel dettaglio» fanno partire prima Tavily. Altrimenti comincia Groq, che cerca per conto suo: lì questa profondità non c'è.
+- `include_usage` dice i crediti usati: se una ricerca ne costa più di uno si scrive nel registro, senza parole dell'utente.
