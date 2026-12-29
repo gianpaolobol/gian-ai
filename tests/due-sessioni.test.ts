@@ -94,6 +94,33 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   ritardo = () => (Math.random() < 0.2 ? caso(300) : caso(15)); attesaAi = () => (Math.random() < 0.05 ? 3_000 : caso(250));
   const P = 6, persone = await Promise.all([...Array(P)].map(persona)), prima = await consumati(), guai: string[] = [], tutte: { k: Chiave; d: Domanda }[] = []; let annullate = 0; const concessi: Record<string, number> = {};
   dopo = (n, _, v) => { const id = n === 'prenota_modello_chiave' && v && v !== 'annullata' ? v : n === 'prenota_ricerca_chiave' ? v?.id : null; if (id) concessi[id] = (concessi[id] ?? 0) + 1; };
+  // I ritardi casuali non garantiscono un minimo di richieste fermate.
+  // Due turni per persona con revoca fra apertura e prima prenotazione,
+  // poi tutte le 120 domande con gli stessi ritardi e guasti di prima.
+  const contaConcessi = dopo, ritardoCasuale = ritardo;
+  ritardo = () => 0;
+  for (const u of persone) for (const stream of [false, true]) {
+    const k = await crea(u) as Chiave;
+    dopo = async (n, a, v) => {
+      await contaConcessi(n, a, v);
+      if (n !== 'apri_chiave') return;
+      expect(v?.esito).toBe('ok');
+      k.chiesta = performance.now();
+      expect(await annulla(k)).toBe('attesa');
+      k.registrata = performance.now();
+    };
+    const { d, r } = await chiedi(k, stream);
+    await r.text();
+    expect(r.status).toBe(401);
+    expect(d.invii).toEqual([]);
+    expect(d.uscite).toEqual([]);
+    expect(await annulla(k)).toBe('confermata');
+    k.confermata = performance.now();
+    annullate++;
+    tutte.push({ k, d });
+  }
+  dopo = contaConcessi;
+  ritardo = ritardoCasuale;
   // Chi guarda non tocca nulla: legge soltanto quanti turni sono aperti, mentre tutto il resto si muove.
   let guarda = true, letture = 0; const osserva = (async () => { while (guarda) { const x = await occhio.sql(`select count(*) from chiavi_api k where k.annullata_il is not null and not exists (select 1 from turni_api t where t.chiave=k.id and not t.finito) and k.annullata_il < clock_timestamp() - interval '5 seconds'`); if (x !== '0') guai.push('annullata da tempo, senza turni e non confermata'); letture++; await pausa(25); } })();
   await Promise.all(persone.map(async (u, i) => {
