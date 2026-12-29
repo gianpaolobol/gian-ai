@@ -81,3 +81,10 @@ it('[Codex] scarta anche una sola proposta incompatibile tra più piatti', () =>
     'Al posto del pollo usa tofu.', 'Il pesce non va bene', 'Sostituisci la pasta al salmone con riso.'])
     expect(incongruenza(q, t, true, ora)).toBeNull();
 });
+
+it('[Codex] limita la negazione alla sua azione e segue le coordinazioni', () => {
+  const verifica = (t: string) => incongruenza('Cena vegetariana', t, true, ora);
+  expect(verifica('La pasta al tonno non è vegetariana. Scegli pasta al pomodoro.')).toBeNull();
+  expect(verifica('Evita il tonno e aggiungi la pancetta.')).toBeTruthy();
+  expect(verifica('Pasta con funghi e pancetta.')).toBeTruthy();
+});

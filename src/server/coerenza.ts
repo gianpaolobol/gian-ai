@@ -29,13 +29,16 @@ export function vegetariano(q: string, ricordi: { testo: string }[]) {
 // La sola menzione resta consultiva. Scarta un ingrediente consigliato,
 // anche nel secondo piatto di un elenco, ma non una sostituzione.
 function propostaAnimale(prosa: string) {
-  for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|oppure|però)\b/i)) {
+  for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|oppure|però)\b|\be\s+(?=aggiungi|usa|unisci|prepara|servi|prova)/i)) {
     for (const m of frase.matchAll(animale)) {
       const prima = frase.slice(0, m.index).trim();
       const dopo = frase.slice(m.index! + m[0].length).trim();
-      if (/^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
+      if (/^(?:non |è (?:da evitare|sconsigliat)|va (?:esclus|evitat|sostituit))/i.test(dopo) ||
+          /^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
           /\b(?:evita\w*|senza|sostituisci|sostituire|invece di|al posto|non|niente|escludi)\b[^,:]*$/i.test(prima)) continue;
-      if (/\b(?:con|aggiungi|unisci|usa)(?:\s+(?:il|la|lo|i|gli|le|del|della|dei|delle))?$/i.test(prima) ||
+      const azione = /\b(?:con|aggiungi|unisci|usa|prepara|servi|prova)\s+([^,:]*)$/i.exec(prima + ' ');
+      const complemento = azione?.[1].trim().replace(/^(?:il|la|lo|i|gli|le|del|della|dei|delle)$/i, '');
+      if (complemento === '' || (complemento && /^(?:[\p{L}]+ ){1,4}e(?: (?:la|il|le|i))?$/iu.test(complemento)) ||
           /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto) (?:al|alla|alle|ai|di)$/i.test(prima) ||
           /^(?:[-•]|\d+\))?$/.test(prima) && /^(?:al forno|alla griglia|in padella|arrosto|ai ferri)\b/i.test(dopo)) return true;
     }

@@ -382,3 +382,14 @@ it('[Codex] non consegna il menù misto come riserva', async () => {
   expect(r.testo).not.toContain('tonno');
   expect(r.testo).toContain('coerente');
 });
+
+it.each(['Evita il tonno e aggiungi la pancetta.', 'Pasta con funghi e pancetta.'])('blocca la proposta coordinata %s', async testo => {
+  ai = () => testo;
+  expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain('coerente');
+});
+
+it('mantiene una spiegazione che esclude il piatto', async () => {
+  const testo = 'La pasta al tonno non è vegetariana. Scegli pasta al pomodoro.';
+  ai = () => testo;
+  expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain(testo);
+});
