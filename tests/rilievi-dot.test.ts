@@ -56,6 +56,25 @@ describe('persone: si guarda di chi è il dato, non se nella frase c’è un’a
       expect(fuori.length, motore).toBeGreaterThan(0); expect(fuori.join(), motore).not.toContain('INDIRIZZO-FITTIZIO-01'); expect(fuori.join()).toContain('burro');
     }
   });
+  /** L'AI chiede una ricerca con parole sue: si guarda cosa arriva davvero al motore. */
+  const sceltaAI = async (storia: { ruolo: 'user' | 'assistant'; testo: string }[], motore: string, parole: string, altro: object) => {
+    const fuori: string[] = []; let n = 0;
+    await percorso(storia, motore, { ...altro, fetch: (async (u: string, i: any) => { const c = JSON.parse(i.body); if (u.includes('tavily') || c.tools) { fuori.push(i.body); return Response.json(u.includes('tavily') ? { results: [{ title: 'Burro', url: 'https://x.it', content: 'burro prezzo' }], usage: { credits: 1 } } : { choices: [{ message: { content: 'Ecco.', executed_tools: [] } }] }); } return Response.json({ choices: [{ message: { content: n++ ? 'Ecco.' : `<<<WEB ${parole}` } }] }); }) as any });
+    return fuori.join('\n');
+  };
+  const PRIMA = [{ ruolo: 'user' as const, testo: 'Parlami del burro di Modena' }, { ruolo: 'assistant' as const, testo: 'Nota: DATO-FITTIZIO-ALFAQ.' }];
+  for (const motore of ['web-groq', 'web-tavily']) for (const [nome, altro] of [['ordinaria', {}], ['riservata', { proprietario: true, riservata: true, consenso: ['groq', 'cloudflare', 'openrouter', 'web'], ricordi: [] }]] as const) {
+    it(`${motore}, chat ${nome}: l’AI non fa uscire un dato di una risposta di prima`, async () => {
+      const f = await sceltaAI([...PRIMA, { ruolo: 'user', testo: 'Scrivi una frase sul burro.' }], motore, 'prezzo burro DATO-FITTIZIO-ALFAQ', altro); expect(f).not.toBe(''); expect(f).not.toMatch(/FITTIZIO|ALFAQ/); expect(f).toContain('burro');
+    });
+  }
+  it('le parole dell’utente, scelte dall’AI anche da una domanda di prima, si usano ancora', async () => {
+    expect(await sceltaAI([...PRIMA, { ruolo: 'user', testo: 'Scrivi una frase sul prezzo.' }], 'web-tavily', 'prezzo burro Modena', {})).toContain('prezzo burro Modena');
+  });
+  it('i ricordi personali del proprietario restano ammessi, la memoria comune no', async () => {
+    const o = (id: number) => ({ proprietario: true, consenso: ['groq', 'cloudflare', 'openrouter', 'web'], soloMemoria: true, ricordi: [{ id, tipo: 'fatto', testo: 'Fa la spesa a Vergato' }] }), S = [{ ruolo: 'user' as const, testo: 'Scrivi il prezzo del burro.' }];
+    expect(await sceltaAI(S, 'web-tavily', 'prezzo burro Vergato', o(7))).toContain('Vergato'); expect(await sceltaAI(S, 'web-tavily', 'prezzo burro Vergato', o(0))).not.toContain('Vergato');
+  });
   it('se il costo è più alto o non è dichiarato non parte la seconda ricerca', async () => {
     for (const usage of [undefined, { credits: 2 }]) {
       let n = 0; await percorso([{ ruolo: 'user', testo: 'Cerca sul web quanto costa l’abbonamento della piscina Verdini' }], 'web-tavily', { fetch: (async (u: string) => { if (u.includes('tavily')) { n++; return Response.json({ results: [{ title: 'Altro', url: 'https://x.it', content: 'nulla' }], usage }); } return Response.json({ choices: [{ message: { content: 'Ecco.' } }] }); }) as any }); expect(n).toBe(1);

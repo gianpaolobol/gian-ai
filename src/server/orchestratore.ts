@@ -12,7 +12,7 @@ import { ELENCO_REPO } from './connettore';
 import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkRiconosciuto, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
+import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, soloAmmesse, fontiGroq, improntaDi, linkDiAccesso, linkRiconosciuto, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { VUOLE_FONDO, debole, riformula, scegli, type Trovata } from './profondita';
@@ -315,9 +315,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
   const cerca = async (chieste: string): Promise<Risposta | null> => {
     cercato = true;
-    // Un'AI che ha davanti i ricordi potrebbe metterli nelle parole da cercare: le sue si usano solo se non ne contengono nessuno.
     const stretta = ristretta && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user' && !vitaPrivata(x.testo)).map((x) => recapitiDiLavoro(paroleDa(x.testo)));
-    const parole = !ristretta || (!stretta && o.ricordi && !portaRicordi(chieste, o.ricordi, sue)) ? chieste : stretta ? paroleDa(ultima) : conSeguito(chiesteDaLui);
+    // Contano solo le sue ultime domande e, dove già deciso, i suoi ricordi personali: mai la memoria comune.
+    const ammesse = stretta ? [] : [...sue.slice(-4), ...(!ristretta ? (o.ricordi ?? []).filter((r) => r.id > 0).map((r) => r.testo) : [])];
+    const parole = soloAmmesse(chieste, ammesse) ? chieste : stretta ? paroleDa(ultima) : conSeguito(chiesteDaLui);
     /** Al motore vanno solo parole dell'utente: le ultime domande servono a capire «e domani?» o «controlla». */
     const daCercare = stretta || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.

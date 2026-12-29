@@ -711,3 +711,10 @@ Dal rilievo di Dot sulla PR 54 (`8c84b586`). Prevale sulle sezioni precedenti.
 - **Memoria comune.** Serve `MEMORIA_COMUNE=acceso` (`comuneAccesa`), spenta di partenza. Si accende solo con un sì di Gian che nomini le AI che la ricevono. La memoria personale non cambia.
 - **Motori.** A Groq e a Tavily vanno solo domande dell'utente, mai le risposte di prima. Restano i ricordi personali del proprietario a Groq, come deciso il 27/12/2026.
 - **Persone.** Scuola e famiglia si riconoscono anche scritte tutte in minuscolo.
+
+## [Claude] Rettifica: parole della ricerca scelte da un'AI — 2026-12-29
+
+Dal rilievo di Dot sulla PR 54 (`d9ada5b0`). Prevale sulle sezioni precedenti.
+
+- `<<<WEB` dice che serve cercare, non cosa far uscire. Le parole dell'AI partono solo se stanno tutte nelle ultime quattro domande dell'utente o, dove già deciso, nei ricordi personali del proprietario (`soloAmmesse`). Una sola parola estranea e parte la domanda dell'utente. `portaRicordi` non esiste più.
+- Con GitHub, file o dati di altre app vale solo l'ultima domanda dell'utente.
