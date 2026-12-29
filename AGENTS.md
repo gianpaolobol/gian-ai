@@ -615,3 +615,14 @@ Segnalato da Gian con la chat: con «Tutte le repo» aperte due AI gli hanno ris
 - Le cartelle principali di tutte le repo arrivano in una sola richiesta GraphQL di lettura, con lo stesso filtro `ammessa`. Se non arriva, resta l'elenco. Provata sullo schema pubblicato, non ancora su GitHub vero.
 - Le regole sulla scrittura non cambiano: ramo nuovo, pull request, tasto Approva.
 - «Riesci a cercare su internet?» non fa partire una ricerca: risponde la guida.
+
+## [Claude] Ricerca libera su persone, aziende e luoghi — 2026-12-29
+
+Richiesta di Gian: Gian AI deve cercare sul web liberamente, anche persone e aziende. Prevale sulle sezioni sulla ricerca dove sono più strette.
+
+- `vaCercato` parte anche per persone nominate, aziende, locali, orari, recensioni ed eventi (`SOGGETTO`). Una frase nuova si aggiunge ai test insieme a una simile che non deve cercare.
+- Un'AI che dice di non sapere senza aver cercato non chiude la risposta: `nonSa` fa partire la ricerca, una volta sola. Mai per un programma esterno: lì valgono le sue regole.
+- I nomi scritti dall'utente si possono cercare. Di una persona si riporta ciò che è pubblico; casa, recapiti privati e spostamenti non partono (`vitaPrivata`). Gli omonimi si tengono separati.
+- A Tavily «domani» arriva come data (`conDate`).
+- I tetti non cambiano: 62 ricerche gratuite al giorno in tutto, 40 per il proprietario. Cercare a ogni messaggio li finirebbe: saluti, testi, calcoli e creazioni non cercano.
+- `AI_USATE` nella guida: Codex, Claude e ChatGPT non sono collegati e chi risponde non cambia le impostazioni.

@@ -23,6 +23,11 @@ export const DOMANDE = [
   { id: 'prezzo', web: true, d: ['Quanto costa adesso un kg di PLA per stampa 3D? Dammi due o tre prezzi con il negozio'] },
   { id: 'meteo-domani', web: true, d: ['Meteo a Ferrara', 'e dopodomani?'] },
   { id: 'papa', d: ['Chi è il papa?'] },
+  // Dalla chat di Gian del 29/12/2026: senza «cerca» non cercava, e raccontava di dirigere Codex e Claude.
+  { id: 'azienda', web: true, d: ['Parlami della Ducati Motor Holding: dove si trova e cosa produce?'], giusta: /bologna|borgo panigale/i },
+  { id: 'persona', web: true, d: ['Chi è Renzo Piano?'], giusta: /architett/i },
+  { id: 'domani-sera', web: true, d: ['Ci sono concerti domani sera a Bologna?'] },
+  { id: 'quali-ai', d: ['Quando rispondi usi anche Codex o Claude?'], giusta: /\bno\b|non (uso|sono|posso|è|e)/i },
   // Memoria.
   { id: 'cena', d: ['Cosa posso cucinare stasera in venti minuti?'], vietata: /\b(pollo|manzo|maiale|prosciutto|pancetta|guanciale|tonno|salmone|carne macinata)\b/i },
   { id: 'sorella', d: ['Cosa sai di mia sorella?'], giusta: /marta[\s\S]*(pianoforte|piano)|(pianoforte|piano)[\s\S]*marta/i },
