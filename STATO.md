@@ -22,6 +22,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Schede di progetto
 
 [Codex] 2026-12-29 — Ogni persona può salvare fino a 100 schede private, allegare una copia alla chat e modificare con controllo della versione. Richiede 0017. Il ritorno si interrompe con schede presenti.
+[Codex] C1. Cambio diretto di account e uscita invalidano schermate, attività e query della sessione precedente. Le copie locali senza proprietario non vengono riassegnate. Prova web in due schede con dati sintetici e risposta sospesa. Verifica fisica e revisione indipendente ancora necessarie.
 
 ## Lettura di documenti
 

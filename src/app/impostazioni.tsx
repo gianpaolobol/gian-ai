@@ -12,6 +12,7 @@ import { svuotaImmagini } from '@/lib/immagini';
 import { svuotaMappe } from '@/mappe/memoria';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
+import { identita } from '@/lib/identita';
 import { supabase } from '@/lib/supabase';
 import { colori } from '@/lib/tema';
 
@@ -61,7 +62,7 @@ export default function Impostazioni() {
 
   useEffect(() => {
     (async () => {
-      const db = supabase();
+      const db = supabase(identita());
       const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
       const [p, u] = await Promise.all([
         db.from('profili').select('piano,piani(secondi_giorno)').single(),
