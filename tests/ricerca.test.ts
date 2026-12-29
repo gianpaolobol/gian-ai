@@ -209,12 +209,12 @@ describe('percorso', () => {
     groqWeb = () => Response.json({ choices: [{ message: { content: 'inventata', executed_tools: [{ type: 'browser_search', name: 'browser.search' }] } }] });
     const r = await vai(); expect(JSON.stringify(r)).not.toContain('inventata'); expect(motori()).toEqual(['groq-web', 'tavily', expect.any(String)]);
   });
-  it('le chat nate da GitHub non cercano mai', async () => {
+  it('l’app dice al server quali chat nascono da GitHub: decide lui se si cerca', async () => {
     const inviati: any[] = [];
     vi.stubGlobal('fetch', async (_: string, i: RequestInit) => { inviati.push(JSON.parse(String(i.body))); return Response.json({}); });
     const u = { ruolo: 'user' as const, testo: TV };
     await chiedi([u], {}); await chiedi([u], { fonti: 'x' }); await chiedi([u, { ruolo: 'assistant', testo: 'x', modello: 'Q · Groq · GitHub: a' }, u], {}); await chiedi([u, { ruolo: 'assistant', testo: 'x', modello: 'Q · Groq · Memoria' }, u], {});
-    expect(inviati.map((x) => x.web)).toEqual([true, false, false, true]);
+    expect(inviati.map((x) => x.web)).toEqual([true, true, true, true]); expect(inviati.map((x) => x.github)).toEqual([false, true, true, false]);
   });
 });
 

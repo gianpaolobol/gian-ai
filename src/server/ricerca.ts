@@ -79,6 +79,14 @@ const LINK = /(?:https?:\/\/|\b(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,20}\/)[^\s<>"'�
  * Nel dubbio si trattiene. Non può riconoscerli tutti: un indirizzo privato fatto di parole normali sembra pubblico.
  */
 export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && nascosto(u)); });
+/**
+ * Un link di condivisione o firmato apre un documento; questi aprono un account: password, sessioni, chiavi di servizi, accessi e recuperi.
+ * Restano fermi anche per il proprietario: letti da un programma si consumano o consegnano l'accesso.
+ */
+const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?in|magic|activat|attiva|unsubscribe|disiscri)/i;
+export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && (u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(u.pathname))); });
+/** Ha incollato il link per farlo leggere? Dentro una mail da correggere è solo testo e non si apre. */
+export const daLeggere = (testo: string) => { const t = testo.replace(LINK, ' ').trim(); return t.length < 12 || /^\W*(?:gian ai[, ]+)?(?:puoi |potresti |mi )?(legg|apri|riassum|riassunt|guard|analizz|controll|estra|spieg|cosa (dice|contiene|c['’]è)|che (cosa )?(dice|c['’]è)|di (che )?cosa parla)/i.test(t); };
 /** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
 export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
 
@@ -173,7 +181,9 @@ export function portaRicordi(chieste: string, ricordi: { testo: string }[], scri
   return pezzi(chieste).some((p) => note.has(p) && !dette.has(p));
 }
 const DATA = /^(0?[1-9]|[12]\d|3[01])[./-](0?[1-9]|1[0-2])[./-](19|20)?\d{2}$|^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$|^(19|20)\d{2}\s?[-/]\s?(19|20)\d{2}$/;
-export const paroleDa = (testo: string) => testo.replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, (x) => (DATA.test(x) ? x : ' ')).replace(/\s+/g, ' ').trim().slice(0, 300);
+/** Il nome di un file allegato non decide una ricerca e non parte. */
+export const senzaNomeFile = (testo: string) => testo.replace(/\n\[file allegato: [^\n]*\]/g, '');
+export const paroleDa = (testo: string) => senzaNomeFile(testo).replace(/\S+@\S+|https?:\/\/\S+|\+?\d[\d ./-]{6,}\d/g, (x) => (DATA.test(x) ? x : ' ')).replace(/\s+/g, ' ').trim().slice(0, 300);
 
 const QUANDO = /\b(oggi|stasera|stamattina|stanotte|domani|dopodomani|ieri|adesso|questa sera)\b/gi;
 /** Indirizzi, nascite e fatti su di sé detti nella domanda di prima non partono con quella nuova: chi li vuole nella ricerca li riscrive. */
