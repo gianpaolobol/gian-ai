@@ -244,3 +244,8 @@ describe('difetti trovati dal confronto del 27/12/2026', () => {
     const r = await vai('Chi è il sindaco di Bologna?'); expect(r.stato).toBe(200); expect(r.testo).toContain('(https://tv.it/oggi)'); expect(r.testo).not.toContain('Elf Me'); expect(r.modello).toBe('Gian AI');
   });
 });
+
+it('«riesci a cercare su internet?» chiede cosa sa fare l’app: non è una ricerca', () => {
+  for (const t of ['Riesci a cercare su internet?', 'Puoi cercare sul web?', 'sei in grado di navigare in rete']) expect(vaCercato(t), t).toBe(false);
+  for (const t of ['Puoi cercare su internet il prezzo del PLA?', 'Cerca sul web gli orari del museo']) expect(vaCercato(t), t).toBe(true);
+});

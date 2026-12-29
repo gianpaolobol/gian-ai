@@ -134,12 +134,14 @@ export const leggiGithub = async (repo: string, domanda: string, signal?: AbortS
 };
 
 /** Se la domanda parla di repo o GitHub sceglie quale leggere: quella nominata, altrimenti l'elenco. */
-export function riconosciRepo(testo: string, repo: Repo[]): string | null {
-  if (!/\b(repo|repos|repository|github)\b/i.test(testo)) return null;
+export function riconosciRepo(testo: string, repo: Repo[], gia = false): string | null {
+  // `gia` = nella chat è aperto l'elenco di tutte: lì basta il nome, senza la parola «repo».
+  const detto = /\b(repo|repos|repository|github)\b/i.test(testo);
+  if (!detto && !gia) return null;
   const piano = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
   const t = piano(testo);
   const nominate = repo.filter((r) => t.includes(piano(r.nome.split('/')[1])));
-  return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? TUTTI;
+  return nominate.sort((a, b) => b.nome.length - a.nome.length)[0]?.nome ?? (detto ? TUTTI : null);
 }
 
 let elenco: Promise<Repo[]> | null = null;
@@ -154,8 +156,9 @@ export async function consultaGithub(messaggi: Messaggio[], attuale: string | nu
   const domande = messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo);
   const ultima = domande.at(-1) ?? '';
   let repo = attuale;
-  if (riconosciRepo(ultima, [])) {
-    const nominata = riconosciRepo(ultima, await repoDisponibili());
+  const daElenco = attuale === TUTTI;
+  if (daElenco || riconosciRepo(ultima, [])) {
+    const nominata = riconosciRepo(ultima, await repoDisponibili(), daElenco);
     if (nominata && (nominata !== TUTTI || !repo)) repo = nominata;
   }
   return repo ? { repo, lettura: await leggiGithub(repo, domande.slice(-2).join('\n').slice(-4_000), signal) } : null;

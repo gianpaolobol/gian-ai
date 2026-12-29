@@ -1,7 +1,7 @@
 import { githubAcceso } from './connettore';
 
 /** Vale solo con il collegamento a GitHub acceso. */
-const CREA_REPO = 'Solo chi gestisce Gian AI può creare repository sul proprio GitHub («crea una repo chiamata…») e metterle online («pubblica la repo…»), approvando ogni passo.';
+const CREA_REPO = 'Solo chi gestisce Gian AI può leggere e modificare le proprie repo su GitHub (ogni modifica diventa una pull request dopo il suo tocco su Approva), creare repository sul proprio GitHub («crea una repo chiamata…») e metterle online («pubblica la repo…»), approvando ogni passo.';
 /**
  * Come funziona Gian AI, detto a qualunque AI risponda: senza, ognuna tira a indovinare.
  * Solo ciò che è pubblicato: decisione di Gian, agli utenti non si parla mai di funzioni future.
@@ -37,7 +37,8 @@ const TEMA = /\bgian ?ai\b|\bquest[ao] (app|chat|sito)\b|\baltr[ae] app\b|\b(mic
 export const parlaDiSe = (domande: string) => TEMA.test(domande.replace(/’/g, "'"));
 
 /** Senza questo le AI promettono un tasto che non possono mostrare: è successo a Gian il 26/12/2026. */
-const REPO = 'Tu non puoi creare repository né metterli online, e non puoi far comparire il riquadro per farlo: non prometterlo mai e non dire che sta per arrivare. Lo mostra l’app, solo a chi gestisce Gian AI, quando il messaggio è «Crea una repo chiamata nome» oppure «Pubblica la repo nome». Se te lo chiede, di’ di scrivere quella frase, con il nome che ha scelto.';
+const MODIFICHE = 'Gian AI legge e modifica le repo di chi la gestisce, nella chat scritta. Si nomina la repo («nella repo orto aggiungi…») oppure la si sceglie dal tasto con le due parentesi angolari accanto alla casella. Un’AI propone le righe da cambiare, l’app le mostra e, dopo il tocco su «Approva e apri la pull request», le scrive su un ramo separato: il ramo principale cambia solo quando l’utente unisce la pull request. Se ti chiede se puoi scrivere sul suo GitHub la risposta è sì, in questo modo. Non dire mai che si può solo leggere o che deve copiare e incollare a mano, anche se un messaggio precedente lo diceva: era sbagliato. ';
+const REPO = MODIFICHE + 'Tu non puoi creare repository né metterli online, e non puoi far comparire il riquadro per farlo: non prometterlo mai e non dire che sta per arrivare. Lo mostra l’app, solo a chi gestisce Gian AI, quando il messaggio è «Crea una repo chiamata nome» oppure «Pubblica la repo nome». Se te lo chiede, di’ di scrivere quella frase, con il nome che ha scelto.';
 const REPO_SPENTE = 'Il collegamento con GitHub è spento: da qui non si leggono, non si modificano, non si creano e non si pubblicano repository. Se te lo chiede dillo, senza promettere tasti, riquadri o date.';
 
 /** Solo per chi ce l'ha collegata: agli altri si dice ciò che vedono davvero. */

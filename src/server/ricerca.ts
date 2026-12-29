@@ -88,10 +88,13 @@ const CARICA = /\bchi\s+(è|e['’]|sono)\s+(oggi\s+|adesso\s+|ora\s+)?(il|la|lo
 const CONTO = /\d\s*(%|per cento)/i, CIFRE = /\d+([.,]\d+)?\s*(%|per cento|€|euro)/gi;
 const eConto = (t: string) => CONTO.test(t) && (t.match(CIFRE) ?? []).length >= 2 && !ADESSO.test(t);
 
+/** «Riesci a cercare su internet?» chiede cosa sa fare l'app: cercando quella frase le AI rispondevano di no. */
+const SA_CERCARE = /^(?:gian ai[, ]+)?(?:ma )?(?:tu )?(?:riesci a|puoi|potresti|sai|sei in grado di)\s+(?:cercare|navigare|andare|fare ricerche)\s+(?:su|sul|in|nel)\s*(?:internet|web|rete|google)\s*\??$/i;
 /** Regole della struttura, uguali per ogni AI. Ciò che sfugge può chiederlo l'AI con `<<<WEB`. */
 export function vaCercato(testo: string): boolean {
   if (/\b(non cercare|senza cercare)\b/i.test(testo)) return false;
   if (linkIn(testo)) return true;
+  if (SA_CERCARE.test(testo.trim())) return false;
   if (testo.length < 600 && ORDINE.test(testo)) return true;
   if (testo.length > 600 || SCRITTURA.test(testo)) return false;
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
