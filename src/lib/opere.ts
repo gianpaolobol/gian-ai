@@ -21,9 +21,9 @@ export function leggiOpere(testo: string): { testo: string; opere: Opera[] } {
   return { testo: resto.replace(/\n{3,}/g, '\n\n').trim(), opere };
 }
 /** Un file allegato resta sul dispositivo: nel messaggio viaggiano solo il nome e la scheda di ciò che contiene. */
-export type TipoAllegato = 'immagine' | 'disegno' | 'solido' | 'pagina';
+export type TipoAllegato = 'immagine' | 'disegno' | 'solido' | 'pagina' | 'lettura';
 export type Allegato = { id: string; tipo: TipoAllegato; nome: string; scheda: string };
-const ALLEGATO = /\n*<<<ALLEGATO (\w+) (immagine|disegno|solido|pagina) ([^\n]*)\n([\s\S]*?)\n<<<FINE ALLEGATO\s*$/;
+const ALLEGATO = /\n*<<<ALLEGATO (\w+) (immagine|disegno|solido|pagina|lettura) ([^\n]*)\n([\s\S]*?)\n<<<FINE ALLEGATO\s*$/;
 export const conAllegato = (testo: string, a: Allegato | null) => (a ? `${testo}\n\n<<<ALLEGATO ${a.id} ${a.tipo} ${a.nome.replace(/\s+/g, ' ').slice(0, 120)}\n${a.scheda.replace(/<<</g, '‹‹‹')}\n<<<FINE ALLEGATO` : testo);
 export function leggiAllegato(testo: string): { testo: string; allegato: Allegato | null } { const m = ALLEGATO.exec(testo); return m ? { testo: testo.slice(0, m.index).trim(), allegato: { id: m[1], tipo: m[2] as TipoAllegato, nome: m[3], scheda: m[4] } } : { testo, allegato: null }; }
 

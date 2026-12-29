@@ -18,7 +18,7 @@ async function conserva(id: string, v: Conservato) {
 }
 /** Apre la scelta del file. Null = annullato. */
 export const scegliFile = () => new Promise<File | null>((ok) => {
-  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,.dwg,.dxf,.svg,.stl,.3mf'; i.style.display = 'none'; i.setAttribute('aria-label', 'File da allegare'); document.body.append(i);
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,.dwg,.dxf,.svg,.stl,.3mf,.pdf,.docx,.xlsx'; i.style.display = 'none'; i.setAttribute('aria-label', 'File da allegare'); document.body.append(i);
   const fine = (f: File | null) => { i.remove(); ok(f); }; i.onchange = () => fine(i.files?.[0] ?? null); i.oncancel = () => fine(null); i.click();
 });
 async function quadro(dati: Uint8Array, lato: number): Promise<HTMLCanvasElement> {
@@ -42,7 +42,14 @@ export async function perScultura(id: string): Promise<string | null> {
 const n = (x: number) => String(Number(x.toFixed(2)));
 /** Legge il file, lo descrive in poche righe e lo conserva qui. */
 export async function allega(file: File): Promise<Allegato> {
-  const tipo = tipoDi(file.name, file.type); if (!tipo) throw new Error('Per ora si allegano immagini, DWG, DXF, SVG, STL e 3MF.'); if (file.size > PESO) throw new Error('Il file è troppo grande: massimo 30 MB.');
+  if (/\.(pdf|docx|xlsx)$/i.test(file.name)) {
+    if (file.size > 12_000_000) throw new Error('Scegli un documento fino a 12 MB.');
+    const { leggiPdf, office } = await import('@/documenti/lettura');
+    const dati = new Uint8Array(await file.arrayBuffer());
+    const scheda = /\.pdf$/i.test(file.name) ? await leggiPdf(dati) : office(dati, /\.docx$/i.test(file.name));
+    return { tipo: 'lettura', nome: file.name, id: crypto.randomUUID().replace(/-/g, ''), scheda };
+  }
+  const tipo = tipoDi(file.name, file.type); if (!tipo) throw new Error('Per ora si allegano PDF, DOCX, XLSX, immagini, DWG, DXF, SVG, STL e 3MF.'); if (file.size > PESO) throw new Error('Il file è troppo grande: massimo 30 MB.');
   let dati = new Uint8Array(await file.arrayBuffer()), scheda = '';
   if (tipo === 'immagine') { const c = await quadro(dati, 1_800); dati = new Uint8Array(await (await new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('Questa immagine non si apre.'))), 'image/png'))).arrayBuffer()); scheda = `Immagine ${c.width} x ${c.height} pixel.`; }
   else if (tipo === 'disegno') { const [{ apriDisegno }, { scheda: descrivi }] = await Promise.all([import('@/vettori/nucleo'), import('@/vettori/cad')]); scheda = descrivi(await apriDisegno(file.name, dati), file.name); }

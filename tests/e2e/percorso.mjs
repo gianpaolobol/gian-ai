@@ -274,6 +274,14 @@ try {
 
   // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); const allega = async (f) => { const [s] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Allega un file' }).click()]); await s.setFiles(f); await p.getByRole('button', { name: 'Togli il file' }).waitFor(); };
+  for (const [file, riferimento] of [['Verbale di cantiere.docx', '[Paragrafo '], ['Verbale di cantiere.pdf', '[Pagina 1]'], ['Spese.xlsx', '!A1]']]) {
+    const prima = stato.richiesteAi.length;
+    await allega('dist/prove/' + file);
+    await p.getByText(riferimento).first().waitFor();
+    assert.equal(stato.richiesteAi.length, prima);
+    await premi('Togli il file');
+  }
+  passo('riapertura locale Word, PDF ed Excel con riferimenti prima di inviare');
   await crea('Disegna la pianta di una casa'); await p.getByRole('img', { name: /^Disegno Casa di prova/ }).waitFor(); await p.waitForTimeout(400); await foto('24-pianta');
   for (const f of ['DWG', 'DXF', 'PDF', 'SVG']) assert.equal(await scarica(`Scarica ${f}`), `Casa di prova.${f.toLowerCase()}`); assert.equal(readFileSync('dist/prove/Casa di prova.dwg').subarray(0, 6).toString(), 'AC1024'); assert.match(readFileSync('dist/prove/Casa di prova.svg', 'utf8'), /Soggiorno/);
   passo('pianta da una descrizione, scaricata in DWG, DXF, PDF e SVG');
