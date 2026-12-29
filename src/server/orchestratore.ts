@@ -1,3 +1,4 @@
+import type { Avanza } from '@/lib/flusso';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
 import { TurnoScaduto } from './turno';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
@@ -30,6 +31,7 @@ export type Quote = {
   pausa(pause: Pause): Promise<void>;
 };
 export type Opzioni = {
+  avanza?: Avanza;
   proprietario: boolean;
   /** Ciò che la persona ha permesso con il tasto. Mai dedotto dal ruolo. */
   consenso: Consenso;
@@ -318,7 +320,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const ultima = senzaNomeFile(messaggi.at(-1)?.testo ?? '');
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
   const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
+  let tentativi = 0;
   const cerca = async (chieste: string): Promise<Risposta | null> => {
+    o.avanza?.('ricerca');
     cercato = true;
     const stretta = ristretta && Boolean(o.soloUltima || app), sue = messaggi.filter((x) => x.ruolo === 'user' && !vitaPrivata(x.testo)).map((x) => recapitiDiLavoro(paroleDa(x.testo)));
     // Contano solo le sue ultime domande e, dove già deciso, i suoi ricordi personali: mai la memoria comune.
@@ -493,6 +497,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     let r: Response;
     let corpo: any;
     /** Ciò che questa AI riceve della conversazione: chi rilegge non può vedere di più. */
+    o.avanza?.(tentativi++ ? 'nuovo' : 'modello');
     const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero;
     esterne--;
     try {
@@ -570,6 +575,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
     if (daLeggere && imp && visto && !riletta && !trovati.length && !allegato && !lungo && !app && !o.vocale && !o.immagine && esterne >= 4 && fine - Date.now() > 14_000
       && daRileggere(ultima, { sospetto: Boolean(visto.sospetto), delicato: imp.delicato, rifatta: imp.rifatta })) {
+      o.avanza?.('verifica');
       const manca = await rileggi(m, inviati, daLeggere, visto.sospetto);
       if (manca) {
         segnala('risposta insufficiente: si rifà');

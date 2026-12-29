@@ -1,3 +1,5 @@
+import { FORMATO, type Avanza } from '@/lib/flusso';
+import { flusso } from '@/server/flusso';
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
 import { ErroreApi, autentica, consegnaApp, fineTurno, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
@@ -32,7 +34,10 @@ function valida(v: any): Messaggio[] {
   return v.map((m: Messaggio) => ({ ruolo: m.ruolo, testo: m.testo }));
 }
 
-export const POST = rotta(async (req) => {
+export const POST = async (req: Request) => req.headers.get('accept') === FORMATO
+  ? flusso(avanza => gestore(avanza)(req)) : gestore()(req);
+
+const gestore = (avanza?: Avanza) => rotta(async (req) => {
   const utente = await autentica(req);
   const corpo = await leggiJson(req, 2_000_000);
   let messaggi = valida(corpo?.messaggi);
@@ -102,7 +107,7 @@ export const POST = rotta(async (req) => {
     }
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
-      consenso,
+      consenso, avanza,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       immagine,
