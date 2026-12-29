@@ -1,8 +1,10 @@
 import { Asset } from 'expo-asset';
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { ErroreRete } from '@/lib/api';
 import { IMMAGINI_DA_CHIEDERE } from '@/lib/consenso';
+import { linkClaude, richiestaClaude } from '@/lib/claude3d';
 import { consegna } from '@/lib/file';
 import { useStato } from '@/lib/stato';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
@@ -29,7 +31,7 @@ const FONT = {
 const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(FONT[k]).uri)).arrayBuffer();
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
-type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
+type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null; /** Cosa ha scritto l'utente per averla. */ chiesta?: string };
 export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'mappa' ? <Mappa opera={p.opera} fresca={p.fresca} onChiedi={p.onChiedi} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
@@ -66,7 +68,24 @@ function Carta({ opera: o }: Props) {
 }
 
 const mm = (x: number) => x.toFixed(x < 10 ? 1 : 0).replace('.', ',').replace(/,0$/, '');
-function Pezzo({ opera: o, onChiedi, base }: Props) {
+/** Solo per il proprietario: il suo piano Claude comprende 3D Builds. Si apre con un tocco e la richiesta la invia lui. */
+function ConClaude({ titolo, chiesta, misure, allegato }: { titolo: string; chiesta: string; misure?: Solido['misure'] | null; allegato: boolean }) {
+  const { account } = useStato(), [aperto, setAperto] = useState(false);
+  if (!account?.proprietario) return null;
+  const apri = () => {
+    const testo = richiestaClaude(titolo, chiesta, misure, allegato), url = linkClaude(testo);
+    // Si copia senza aspettare: Safari apre una pagina solo se lo si chiede dentro il tocco.
+    Clipboard.setStringAsync(testo).catch(() => {}); setAperto(true);
+    if (Platform.OS === 'web') window.open(url, '_blank', 'noopener'); else Linking.openURL(url).catch(() => {});
+  };
+  return (
+    <>
+      <Bottone testo="Progettalo con Claude 3D Builds" variante="linea" onPress={apri} />
+      {aperto ? <Testo tipo="nota" role="status">{`La richiesta è copiata: se in Claude non la trovi già scritta, incollala. La invii tu.${allegato ? ' Allega lì anche il file di partenza.' : ''} Poi scarica lo STL o il 3MF e, se vuoi, allegalo qui.`}</Testo> : null}
+    </>
+  );
+}
+function Pezzo({ opera: o, onChiedi, base, chiesta = '' }: Props) {
   const allegato = base?.allegato ?? null;
   const [pronto, setPronto] = useState<Solido | null>(null), { attesa, errore, setErrore, salva } = useSalva();
   useEffect(() => {
@@ -89,6 +108,7 @@ function Pezzo({ opera: o, onChiedi, base }: Props) {
         <Bottone testo="Scarica 3MF" attesa={attesa === '3mf'} onPress={() => salva('3mf', async () => [nomeFile(o.titolo, '3mf'), (await import('@/solido/esporta')).tremf(pronto.maglia, o.titolo), 'model/3mf'])} />
         <Bottone testo="Scarica STL" variante="linea" attesa={attesa === 'stl'} onPress={() => salva('stl', async () => [nomeFile(o.titolo, 'stl'), (await import('@/solido/esporta')).stl(pronto.maglia), 'model/stl'])} />
       </View> : null}
+      {pronto || errore ? <ConClaude titolo={o.titolo} chiesta={chiesta} misure={m} allegato={Boolean(allegato)} /> : null}
     </>
   );
 }

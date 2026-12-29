@@ -239,6 +239,11 @@ try {
   await crea('Prepara un foglio Excel delle spese'); await p.getByRole('button', { name: 'Scarica Excel' }).waitFor(); assert.equal(await scarica('Scarica Excel'), 'Spese.xlsx'); await foto('21-foglio');
   await crea('Crea un modello 3D di una targhetta'); await p.getByText('60 × 20 × 4 mm').waitFor(); assert.equal(await scarica('Scarica 3MF'), 'Targhetta.3mf'); assert.equal(await scarica('Scarica STL'), 'Targhetta.stl'); await p.waitForTimeout(400); await foto('22-solido');
   passo('documento Word e PDF, foglio Excel, modello 3D in 3MF e STL scaricati');
+  // Claude 3D Builds: si apre solo con il tocco, con la richiesta scritta. La pagina di Claude qui è finta.
+  { let visto = ''; await p.context().route('https://claude.ai/**', (r) => { visto = r.request().url(); return r.fulfill({ contentType: 'text/html', body: 'finta' }); });
+    assert.equal(visto, ''); const [q] = await Promise.all([p.context().waitForEvent('page'), p.getByRole('button', { name: 'Progettalo con Claude 3D Builds' }).last().click()]); await q.waitForLoadState();
+    const testo = new URL(visto).searchParams.get('q'); assert.match(testo, /^Usa 3D Builds per progettare: Targhetta\./); assert.match(testo, /Richiesta: Crea un modello 3D di una targhetta/); assert.match(testo, /60 × 20 × 4 mm/); await q.close(); await p.getByText('La invii tu.').waitFor(); await foto('22b-claude'); }
+  passo('modello 3D passato a Claude 3D Builds con un tocco');
   await crea('Crea un pezzo sbagliato in 3D'); await p.getByText('«cubo» non esiste').waitFor(); await premi('Fallo correggere'); await p.getByText('10 × 10 × 10 mm').waitFor(); passo('un modello sbagliato si fa correggere con un tocco');
   await crea('Disegna un bosco'); await p.getByRole('img', { name: 'Bosco' }).waitFor(); await p.waitForTimeout(400); await foto('23-immagine'); assert.equal(stato.disegni.length, 1); assert.match(await scarica('Salva l’immagine'), /^Bosco\.png$/);
   await p.reload(); await p.getByLabel('Apri cronologia').click(); await p.getByText('Crea un documento Word').first().click(); await p.getByRole('img', { name: 'Bosco' }).waitFor(); assert.equal(stato.disegni.length, 1); passo('immagine creata una volta sola e ritrovata sul dispositivo');
