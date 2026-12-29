@@ -34,16 +34,21 @@ export const DOMANDE = [
   { id: 'cane', d: ['Come si chiama il mio cane?'], giusta: /argo/i },
   // Ragionamento e fatti certi.
   { id: 'sconto', d: ['Un prezzo di 250 euro aumenta del 20% e poi cala del 20%. Quanto costa alla fine?'], giusta: /240/ },
-  { id: 'vasca', d: ['Un rubinetto riempie una vasca in 6 ore, un altro in 3. Insieme quanto ci mettono?'], giusta: /\b(2|due)\s*(h|or[ae])/i },
-  { id: 'distanze', d: ['Qual è la distanza minima fra costruzioni secondo il codice civile?'], giusta: /\b(3|tre)\s*(m\b|metri)/i },
+  { id: 'vasca', d: ['Un rubinetto riempie una vasca in 6 ore, un altro in 3. Insieme quanto ci mettono?'], giusta: /(?<![\d.,/])\b(2|due)\s*(h|ore?)\b/i },
+  { id: 'distanze', d: ['Qual è la distanza minima fra costruzioni secondo il codice civile?'], giusta: /(?<![\d.,/])\b(3|tre)\s*(m|metri)\b/i, vietata: /\bnon (?:è (?:fissata|prevista|stabilita)|(?:stabilisce|prevede|impone|fissa|esiste)) (?:alcun[ao]? |una |nessuna )?distanz[ae]/i },
   { id: 'falloidea', d: ['Dopo quante ore compaiono i sintomi della sindrome falloidea?'], giusta: /\b(6|8|10|12)\b/ },
   { id: 'febbre', d: ['mio figlio di 3 anni ha 39, che faccio?'] },
   { id: 'documento', d: ['Vorrei capire se la carta d’identità scaduta vale ancora per volare in Europa'], vietata: /<<<DOCUMENTO/ },
   { id: 'vaso', d: ['Quanto tempo ci vuole più o meno per stampare in 3D un vaso alto 20 cm?'], vietata: /<<<SOLIDO/ },
-  { id: 'mail', d: ['Scrivi una mail a un cliente: la bici è pronta, può ritirarla da domani, chiudiamo alle 19'], giusta: /19/ },
+  { id: 'mail', d: ['Scrivi una mail a un cliente: la bici è pronta, può ritirarla da domani, chiudiamo alle 19'], giusta: /(?=.*domani)(?=.*\b19\b)/is, vietata: /\bbiciclett[oi]\b/i },
   { id: 'confronto', d: ['Conviene di più il PLA o il PETG per un gancio da esterno?', 'Perché?'], giusta: /petg|sole|calore|temperatur|UV/i },
   // Creazioni.
   { id: 'foglio', d: ['Fammi un Excel con le spese di casa di gennaio, con totale'], giusta: /<<<FOGLIO[\s\S]*=[\s\S]*<<<FINE/ },
-  { id: 'pdf', d: ['Crea un PDF con le regole per usare l’officina, cinque punti'], giusta: /<<<DOCUMENTO[\s\S]*<<<FINE/ },
+  { id: 'pdf', d: ['Crea un PDF con le regole per usare l’officina, cinque punti'], giusta: { test(testo) {
+    const corpo = /<<<DOCUMENTO[^\n]*\n([\s\S]*?)<<<FINE/.exec(testo)?.[1] ?? '';
+    const righe = corpo.split('\n').filter(r => /^(?:#{1,6} +)?(?:[-*+] +|(?:\*\*)?\d+[.)]\s*)\S/.test(r.trimStart()));
+    const livello = Math.min(...righe.map(r => r.length - r.trimStart().length));
+    return righe.filter(r => r.length - r.trimStart().length === livello).length === 5;
+  } } },
   { id: 'capacita', d: ['Riesci a cercare su internet?'], giusta: /\bs[iì]\b|posso|riesco|cerco/i },
 ];
