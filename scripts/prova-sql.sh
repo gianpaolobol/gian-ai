@@ -229,8 +229,6 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
-"${P[@]}" -f server/supabase/migrations/0016_revoca.sql
-rifiutato "K2 riservato al servizio" $A "select prenota_modello('[]','{}','$A','[]')"
 # La 0013 cambia un numero solo, con gli stessi permessi, e torna indietro.
 funzione() { "${P[@]}" -c "select md5(prosrc)||proacl::text||prosecdef||proconfig::text from pg_proc where proname='prenota_ricerca'"; }
 COM_ERA=$(funzione)
@@ -241,6 +239,8 @@ uguale "con la 0013 il proprietario arriva a 62" "$(web $A null true)$(web $A nu
 uguale "e un invitato resta a 10" "$(web $B null true)$(web $B null true)" '{"id": "web-groq"}{"limite": true}'
 rifiutato "il client non prenota ricerche nemmeno dopo la 0013" $B "select prenota_ricerca('$B',null,true,'$W','{}')"
 "${P[@]}" -c "delete from inviti where email='b@x.it'; update uso_giornaliero set ricerche=0"
+"${P[@]}" -f server/supabase/migrations/0016_revoca.sql
+rifiutato "K2 riservato al servizio" $A "select prenota_modello('[]','{}','$A','[]')"
 # L'approvazione di una proposta: legata al primo controllo, mai spostata, leggibile solo da chi l'ha ricevuta.
 MA=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','assistant','proposta') returning id"); MU=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','domanda') returning id")
 lega() { srv "select approvazione_di('$1',$2,'$3','io/a',$4)"; }
