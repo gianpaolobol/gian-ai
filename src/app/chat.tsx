@@ -407,7 +407,9 @@ export default function Chat() {
     if (dettatura.sospesa) usaDettato(dettatura.riprova(), false); else setNota('Va bene. Tocca il microfono e parla.');
   };
   /** Account non ancora arrivato = nessun permesso: prima si legge, poi semmai si accende il microfono. */
-  const avviaDettatura = async () => { const mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  const puoContinuare = Platform.OS !== 'web' && process.env.EXPO_PUBLIC_DETTATURA_SFONDO === 'accesa';
+  const [sfondo, continua] = useState(false);
+  const avviaDettatura = async () => { const mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false), puoContinuare && sfondo).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -422,6 +424,7 @@ export default function Chat() {
   const chiudi = useRef(chiudiDettatura);
   chiudi.current = chiudiDettatura;
   useEffect(() => {
+    if (dettatura.fase === 'spenta') continua(false);
     if (dettatura.fase !== 'ascolto') return;
     const t = setTimeout(() => { chiudi.current(false).then(() => setNota('Registrazione di 10 minuti: è il massimo per volta. Tocca di nuovo il microfono per continuare, il testo si aggiunge.')); }, DETTATURA_MS);
     return () => clearTimeout(t);
@@ -551,6 +554,12 @@ export default function Chat() {
               <View style={s.pastiglia}><Icona nome="allega" misura={16} colore={colori.azzurro} /><Testo role={apre ? 'status' : undefined} tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{allegato?.nome ?? 'Apro il file…'}</Testo></View>
               {allegato ? <Tasto nome="chiudi" etichetta="Togli il file" misura={16} colore={colori.tenue} onPress={() => setAllegato(null)} /> : null}
             </View>
+          ) : null}
+          {puoContinuare && !occupata && !attesa ? (
+            ascoltando ? (sfondo ? <Testo tipo="nota">Registrazione anche a schermo bloccato · massimo 10 minuti</Testo> : null) :
+            <Pressable role="checkbox" aria-checked={sfondo} onPress={() => continua(x => !x)} style={{ paddingVertical: 10 }}>
+              <Testo tipo="nota">{sfondo ? '☑' : '☐'} Continua la prossima dettatura a schermo bloccato (max 10 min)</Testo>
+            </Pressable>
           ) : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>

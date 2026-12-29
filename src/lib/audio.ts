@@ -31,8 +31,9 @@ export function scarta(uri: string | null) {
 /** Safari su iPhone parla solo se la voce è stata avviata almeno una volta da un tocco. */
 export function sblocca() { if (Platform.OS === 'web') Speech.speak(' ', { language: 'it-IT', volume: 0 }); }
 
+let generazione = 0;
 let ferma: (() => void) | null = null;
-export function zitto() { ferma?.(); ferma = null; }
+export function zitto() { generazione++; ferma?.(); ferma = null; }
 
 function dispositivo(testo: string): Promise<void> {
   return new Promise((fine) => {
@@ -58,10 +59,14 @@ function riproduci(uri: string, pulisci: () => void): Promise<void> {
 /** Legge il testo. Prova la voce personale se richiesta, altrimenti quella del dispositivo. */
 export async function parla(testo: string, personale: boolean): Promise<'personale' | 'dispositivo'> {
   zitto();
+  const mia = generazione;
   await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-  if (personale) {
+  if (mia !== generazione) return 'dispositivo';
+  // La sintesi personale accetta fino a 1200 caratteri. Evitare letture troncate.
+  if (personale && testo.length <= 1200) {
     try {
-      const audio = await (await chiama('voce', { body: JSON.stringify({ testo: testo.slice(0, 1_200) }) })).arrayBuffer();
+      const audio = await (await chiama('voce', { body: JSON.stringify({ testo }) })).arrayBuffer();
+      if (mia !== generazione) return 'dispositivo';
       if (Platform.OS === 'web') {
         const uri = URL.createObjectURL(new Blob([audio], { type: 'audio/wav' }));
         await riproduci(uri, () => URL.revokeObjectURL(uri));
@@ -73,6 +78,6 @@ export async function parla(testo: string, personale: boolean): Promise<'persona
       return 'personale';
     } catch { /* il computer di casa può essere spento */ }
   }
-  await dispositivo(testo);
+  if (mia === generazione) await dispositivo(testo);
   return 'dispositivo';
 }
