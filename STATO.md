@@ -137,3 +137,4 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-12-29 [Claude] Segnalato da Gian: con «Tutte le repo» le AI dicevano di non poter scrivere né vedere le cartelle. Corretto e provato con GitHub simulato; non revisionato, non pubblicato.
 - 2026-12-29 [Claude] Ricerca libera chiesta da Gian: persone, aziende, locali ed eventi cercati da soli; chi ammette di non sapere fa partire la ricerca; date vere al posto di «domani». Provato con servizi finti; non revisionato, non pubblicato.
 - 2026-12-29 [Claude] Memoria comune: Gian AI legge dal registro privato i file di memoria di Claude e ChatGPT. Corretti cinque rilievi di Dot sulle PR 45 e 46. Provato con servizi finti; non revisionato, non pubblicato.
+- 2026-12-29 [Claude] L'elenco delle AI si apre sotto il nome in alto e senza la nota in fondo, come chiesto da Gian. Provato su telefono e PC con Chromium; non pubblicato.

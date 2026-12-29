@@ -644,3 +644,7 @@ Richiesta di Gian: ciò che Claude e ChatGPT sanno di lui arriva a Gian AI, rest
 - Valgono le regole dei ricordi, non quelle delle abilità: la chat non si chiude, la ricerca e la rilettura restano. Solo per il proprietario e solo con la memoria accesa. Mai nell'API per altri programmi.
 - «Senza limite» riguarda ciò che si conserva: a ogni domanda vanno all'AI al massimo 2.500 caratteri, i più vicini. Oltre 800 capitoli si aggiunge un secondo manifesto.
 - Il manifesto si unisce nel registro **dopo** aver pubblicato questa versione: con quella di prima sarebbe un'abilità qualunque e chiuderebbe le chat.
+
+## [Claude] Scelta dell'AI sotto il nome — 2026-12-29
+
+Richiesta di Gian: l'elenco delle AI si apre subito sotto «Gian AI» in alto, su telefono e PC (`tendina` in `chat.tsx`), e senza note in fondo. La prova `sottoIlNome` in `percorso.mjs` misura la posizione. «Rifai con» resta in basso, perché si apre dalla risposta.
