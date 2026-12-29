@@ -10,11 +10,12 @@ import { rifiuto } from '@/server/controllo';
 import { attesta, chiusa, classe, provenienza, type Origine } from '@/server/provenienza';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
-import { COMUNE, daComune } from '@/server/memoria';
+import { COMUNE, comuneAccesa, daComune } from '@/server/memoria';
 import { MODELLI } from '@/server/modelli';
 import { DATI, CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
+import { linkPrivato } from '@/server/ricerca';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
 import { Esaurito, rispondi, type Messaggio, type Pause } from '@/server/orchestratore';
@@ -48,6 +49,8 @@ export const POST = rotta(async (req) => {
   // sconosciuta spegneva la ricerca dal secondo messaggio in poi (segnalato da Gian il 26/12/2026).
   if (corpo.riservata !== false && !prima.size) prima.add('?');
   if (fonti) prima.add('g');
+  // La pagina aperta da un link con una chiave è riservata come un file: stessi permessi, stesse AI, e la chat resta chiusa anche dopo (rilievo di Dot sulla PR 50).
+  if (utente.proprietario && linkPrivato(messaggi.at(-1)!.testo)) prima.add('f');
   // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
   const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
   const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), originale = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
@@ -90,7 +93,7 @@ export const POST = rotta(async (req) => {
   const [salvati, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
   const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita.filter((x) => !COMUNE.test(x.id));
   // La memoria comune segue l'interruttore della memoria. Prima i ricordi salvati qui: li ha approvati lui.
-  const comuni = conMemoria && utente.proprietario ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
+  const comuni = conMemoria && utente.proprietario && comuneAccesa() ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
   try {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);

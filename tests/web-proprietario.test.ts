@@ -24,7 +24,7 @@ beforeEach(() => {
       return new Response(null, { status: 204 });
     }
     fuori.push({ url, corpo: a });
-    if (url.includes('tavily')) return Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/a', content: 'Testo', raw_content: 'Testo della pagina. '.repeat(20) }] });
+    if (url.includes('tavily')) return Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/a', content: 'Testo', raw_content: 'Testo della pagina. '.repeat(20) }], usage: { credits: 1 } });
     return Response.json({ choices: [{ message: { content: ai() } }] });
   });
 });
@@ -35,7 +35,7 @@ const vai = async (testo: string, altro: object = {}) => {
   return { stato: r.status, ...(await r.json()) } as any;
 };
 const motore = () => fuori.filter((c) => c.url.includes('tavily') || c.corpo.tools), alle = () => fuori.filter((c) => !motore().includes(c));
-const CHIAVE = 'https://drive.x.it/f?token=abcSEGRETO';
+const CHIAVE = 'https://drive.google.com/file/d/abcSEGRETO/view?usp=sharing';
 
 describe('web senza freni per il proprietario', () => {
   it('legge un link di condivisione che ha incollato; alle AI la chiave non arriva', async () => {
@@ -46,7 +46,10 @@ describe('web senza freni per il proprietario', () => {
   it('un invitato no, e i link che aprono un account mai', async () => {
     email = 'amico@x.it'; expect((await vai(`Riassumi ${CHIAVE}`)).testo).toContain('chiave personale'); expect(fuori).toEqual([]);
     email = 'io@x.it';
-    for (const l of ['https://x.it/reset?token=abc', 'https://x.it/a?access_token=abc', 'https://x.it/verify/550e8400-e29b-41d4-a716-446655440000', 'https://x.it/?api_key=abc']) { esterne = 0; fuori = []; expect(linkDiAccesso(l), l).toBe(true); expect((await vai(`Leggi ${l}`)).testo, l).toContain('chiave personale'); expect(fuori, l).toEqual([]); }
+    for (const l of ['https://x.it/reset?token=abc', 'https://x.it/a?access_token=abc', 'https://x.it/verify/550e8400-e29b-41d4-a716-446655440000', 'https://x.it/?api_key=abc', 'https://x.it/forgot-password?token=abc', 'https://x.it/password/change?token=abc', 'https://x.it/invite?token=abc', 'https://x.it/%70assword/change?token=abc']) { esterne = 0; fuori = []; expect(linkDiAccesso(l), l).toBe(true); expect((await vai(`Leggi ${l}`)).testo, l).toContain('chiave personale'); expect(fuori, l).toEqual([]); }
+  });
+  it('un link con una chiave su un sito non riconosciuto resta fermo anche con «Leggi»', async () => {
+    for (const l of ['https://x.it/f?token=abcSEGRETO', 'https://drive.google.com/altro?token=abcSEGRETO']) { esterne = 0; fuori = []; expect((await vai(`Leggi ${l}`)).testo, l).toContain('chiave personale'); expect(fuori, l).toEqual([]); }
   });
   it('in una chat con GitHub si cerca: parte solo la domanda, il codice resta fra le AI', async () => {
     const r = await vai('Cerca sul web l’ultima versione di Expo', { fonti: 'config.ts\nconst nomeInterno = 42', github: true });

@@ -691,3 +691,40 @@ Richiesta di Gian. Tutto in `src/server/profondita.ts`, senza altre AI in mezzo.
 - La seconda domanda nasce da `base`, già passata da `recapitiDiLavoro`: chi aggiunge un'altra strada parte da lì, mai dalla domanda grezza.
 - «Approfondisci», «confronta», «nel dettaglio» fanno partire prima Tavily. Altrimenti comincia Groq, che cerca per conto suo: lì questa profondità non c'è.
 - `include_usage` dice i crediti usati: se una ricerca ne costa più di uno si scrive nel registro, senza parole dell'utente.
+
+## [Claude] Rettifica: rilievi di Dot sulle PR 45-53 — 2026-12-29
+
+Prevale sulle sezioni precedenti dove dicono altro.
+
+- **Persone.** Il perimetro sta solo in `src/server/persone.ts`, uguale per Groq, Tavily, archivi, seguito e seconda ricerca. Ogni dato chiesto si giudica guardando di chi è: un'azienda o un mestiere altrove nella frase non aprono nulla. Un caso nuovo si aggiunge a `CHIUSE` o `APERTE` in `tests/rilievi-dot.test.ts`, che prova il percorso vero con zero invii. Una domanda privata di prima non viaggia con quella nuova.
+- **Link con una chiave.** Da solo si apre solo su un servizio di condivisione noto (`DI_CONDIVISIONE`); altrove basta un ordine («Leggi …»). «Non aprire» vale. La pagina letta è riservata come un file: stessi permessi, chat chiusa anche dopo.
+- **Memoria comune.** Non va ai motori di ricerca né a chi addestra (`memoriaSua`); se serve alla domanda, chi non può leggerla risponde per ultimo. Le voci guaste si scartano in `abilitaValide`.
+- **GPT-OSS 20B.** Ricerca e chat usano lo stesso id, `groq-20b`, quindi lo stesso contatore. `WEB_20B` e `perLaChat` non esistono più. `Prova motori` parla solo con Groq, riceve solo la sua chiave e si ferma al primo esito diverso da 200.
+- **Seconda ricerca.** Mai se la domanda esclude qualcosa, se il costo della prima non è dichiarato o supera un credito. Oltre un credito Tavily si ferma fino a domani. Costa un credito in più: non è «allo stesso costo».
+- **Repo.** Le cartelle si chiedono per nome del proprietario, non per titolare della chiave. Un rifiuto o due nomi non scelgono nulla, con o senza la parola «repo».
+- Limite: sono regole sulle parole. Riconoscono le frasi comuni, non ogni formulazione.
+
+## [Claude] Rettifica: memoria comune spenta e niente risposte ai motori — 2026-12-29
+
+Dal rilievo di Dot sulla PR 54 (`8c84b586`). Prevale sulle sezioni precedenti.
+
+- **Memoria comune.** Serve `MEMORIA_COMUNE=acceso` (`comuneAccesa`), spenta di partenza. Si accende solo con un sì di Gian che nomini le AI che la ricevono. La memoria personale non cambia.
+- **Motori.** A Groq e a Tavily vanno solo domande dell'utente, mai le risposte di prima. Restano i ricordi personali del proprietario a Groq, come deciso il 27/12/2026.
+- **Persone.** Scuola e famiglia si riconoscono anche scritte tutte in minuscolo.
+
+## [Claude] Rettifica: parole della ricerca scelte da un'AI — 2026-12-29
+
+Dal rilievo di Dot sulla PR 54 (`d9ada5b0`). Prevale sulle sezioni precedenti.
+
+- `<<<WEB` dice che serve cercare, non cosa far uscire. Le parole dell'AI partono solo se stanno tutte nelle ultime quattro domande dell'utente o, dove già deciso, nei ricordi personali del proprietario (`soloAmmesse`). Una sola parola estranea e parte la domanda dell'utente. `portaRicordi` non esiste più.
+- Con GitHub, file o dati di altre app vale solo l'ultima domanda dell'utente.
+
+## [Claude] Rettifica: link con una chiave, solo documenti riconosciuti — 2026-12-29
+
+Dal rilievo R54-B1 di ChatGPT sulla PR 54 (`70d1b60f`). Prevale sulle sezioni precedenti.
+
+- Un link con una chiave si apre solo se sito **e** forma del percorso sono in `DOCUMENTI` (`src/server/ricerca.ts`). «Leggi» su un altro sito non basta: con quella regola tre link inventati per cambiare password o accettare un invito arrivavano a Tavily.
+- Un servizio si aggiunge a `DOCUMENTI` solo con la forma esatta che apre un documento, mai con il solo nome del sito, e con un caso che resta fermo in `tests/rilievi-dot.test.ts`.
+- `linkDiAccesso` guarda il percorso decodificato e vince sempre.
+- `soloAmmesse` conta anche le lettere singole.
+- Nel database finto l'ora è una per tutta l'operazione, come `now()`.

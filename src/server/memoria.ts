@@ -40,6 +40,8 @@ export function testoMemoria(scelti: Ricordo[]): string {
 
 /** Un'abilità del registro il cui nome comincia così è memoria scritta da Claude e ChatGPT, non un'altra app. */
 export const COMUNE = /^memoria(-|$)/;
+/** Spenta di partenza: portarla dal registro alle AI è una decisione di Gian, distinta dall'averla scritta (rilievo di Dot sulla PR 54). */
+export const comuneAccesa = (env: Record<string, string | undefined> = process.env) => env.MEMORIA_COMUNE === 'acceso';
 const RIGA_MAX = 400;
 /**
  * Memoria comune (richiesta di Gian, 29/12/2026): Claude e ChatGPT scrivono ognuno il suo file nel registro privato, il server li tiene aggiornati

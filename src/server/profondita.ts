@@ -23,6 +23,8 @@ export function copre(testo: string, domanda: string): number {
 
 /** La stessa domanda in poche parole: i motori trovano pagine diverse. Null se non cambierebbe nulla. */
 export function riformula(domanda: string): string | null {
+  // «Documenti pubblici ma non il fascicolo»: senza il «non» si cercherebbe proprio ciò che è escluso.
+  if (/(?<!\p{L})(non|né|senza|tranne|eccetto|salvo|esclus[oaie]|escludi|mai|niente|nessun[oa]?|solo|soltanto)(?!\p{L})/iu.test(domanda)) return null;
   const p = [...new Set(parole(domanda))].slice(0, 8), nuova = p.join(' ');
   return p.length < 2 || pulisci(nuova) === pulisci(domanda).replace(/[^\p{L}\p{N} ]/gu, '').trim() ? null : nuova;
 }

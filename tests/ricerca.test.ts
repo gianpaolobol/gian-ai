@@ -4,7 +4,7 @@ import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { guidaApp } from '@/server/guida';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, recapitiDiLavoro, vitaPrivata } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, soloAmmesse, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, recapitiDiLavoro, vitaPrivata } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -136,10 +136,10 @@ describe('percorso', () => {
     const r = await vai('Il ponte è già aperto?'); expect(r.web).toBe(true); expect(motori().at(-1)).toBe('groq-web');
     esterne = 0; chiamate = []; vi.stubEnv('GROQ_API_KEY', ''); vi.stubEnv('OPENROUTER_APIKEY', '');
   });
-  it('AI che chiede la ricerca con Groq occupato: Tavily riceve le sue parole e lei risponde', async () => {
+  it('AI che chiede la ricerca con Groq occupato: Tavily riceve le parole dell’utente e lei risponde', async () => {
     pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte Modena apertura');
     const r = await vai('Il ponte è già aperto?', { memoria: false });
-    expect(chiamate[1].corpo.query).toBe('ponte Modena apertura'); expect(r.testo).toMatch(/^È aperto\.\n\nFonti/);
+    expect(chiamate[1].corpo.query).toBe('Il ponte è già aperto?'); expect(r.testo).toMatch(/^È aperto\.\n\nFonti/);
   });
   it('con i ricordi davanti l’AI non sceglie le parole da cercare: valgono quelle dell’utente', async () => {
     pause.add('web-groq'); let n = 0; ai = () => (n++ ? 'È aperto.' : '<<<WEB ponte vicino a via Segreta');
@@ -155,9 +155,9 @@ describe('percorso', () => {
     for (const t of ['Trova tutte le informazioni su una persona che lavora in Alstom', 'Trovami notizie su Modena', 'Controlla su internet']) expect(vaCercato(t), t).toBe(true);
     for (const t of ['Controlla questa frase', 'Trova un titolo per il mio libro']) expect(vaCercato(t), t).toBe(false);
   });
-  it('le parole scelte da un’AI si usano solo se non contengono ricordi che l’utente non ha scritto', () => {
-    const ricordi = [{ testo: 'La sorella Marta Verdi lavora in Fantasia Srl' }];
-    expect(portaRicordi('orari farmacie Modena', ricordi, ['e domani?'])).toBe(false); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca mia sorella'])).toBe(true); expect(portaRicordi('Marta Verdi architetto', ricordi, ['cerca Marta Verdi'])).toBe(false); expect(portaRicordi('FANTASÌA srl', ricordi, ['x'])).toBe(true);
+  it('le parole scelte da un’AI si usano solo se stanno tutte in ciò che è ammesso', () => {
+    expect(soloAmmesse('orari farmacie Modena', ['Quali farmacie ci sono a Modena?', 'e gli orari?'])).toBe(true); expect(soloAmmesse('Marta Verdi architetto', ['cerca mia sorella'])).toBe(false); expect(soloAmmesse('Marta Verdi architetto', ['cerca Marta Verdi'])).toBe(false);
+    expect(soloAmmesse('FANTASÌA srl', ['x'])).toBe(false); expect(soloAmmesse('prezzo del burro 42', ['prezzo burro'])).toBe(false); expect(soloAmmesse('prezzo del burro', ['Prezzo burro?'])).toBe(true); expect(soloAmmesse('Zoë 北京', ['zoe'])).toBe(false); expect(soloAmmesse('…', ['x'])).toBe(false); expect(soloAmmesse('prezzo burro X Y Z', ['prezzo burro'])).toBe(false);
   });
   it('la stessa ricerca non passa da una persona all’altra e un link con una chiave non parte', async () => {
     expect(await improntaDi('00000000-0000-4000-8000-0000000000aa', TV, giorno)).not.toBe(await improntaDi('altro', TV, giorno));
@@ -186,7 +186,7 @@ describe('percorso', () => {
     const r = await vai(D); expect(motori()).toEqual(['tavily', expect.any(String)]); expect(r.web).toBe(true); expect(r.testo).toContain('Fonti:');
     expect(chiamate[0].corpo).toMatchObject({ query: D, include_domains: ['instagram.com'] }); expect(chiamate[0].corpo.country).toBeUndefined();
     expect(JSON.stringify(chiamate[0])).not.toContain('via Segreta');
-    esterne = 0; chiamate = []; tavily = () => Response.json({ results: [] });
+    esterne = 0; chiamate = []; tavily = () => Response.json({ results: [], usage: { credits: 1 } });
     const v = await vai('Cosa dicono su Reddit di Bologna?'); expect(motori()).toEqual(['tavily', 'tavily']); expect(chiamate[1].corpo.include_domains).toEqual(['reddit.com']); expect(v.stato).toBe(200); expect(v.testo).toMatch(/^Non ho trovato contenuti pubblici su Reddit/); expect(etichetta(v)).toBe('Gian AI');
     esterne = 0; chiamate = []; prenotata = () => ({ limite: true });
     expect((await vai(D)).testo).toBe('Per oggi hai finito le ricerche sul web.'); expect(chiamate).toEqual([]);
