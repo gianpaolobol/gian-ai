@@ -3,6 +3,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { cella, calcolaFormula, excel, formula, leggiFogli } from '@/documenti/excel';
 import { pdf } from '@/documenti/pdf';
+import { PDFDocument } from 'pdf-lib';
+import { pdf as disegnoPdf } from '@/vettori/resa';
 import { leggiBlocchi } from '@/documenti/testo';
 import { word } from '@/documenti/word';
 
@@ -73,4 +75,16 @@ describe('fogli', () => {
     expect(calcolaFormula(f, 0, 'D4+A2')).toBeUndefined(); expect(calcolaFormula([{ nome: 'x', righe: [[{ f: 'A1+1', s: 'numero' }]] }], 0, 'A1')).toBeUndefined(); expect(calcolaFormula(f, 0, 'VLOOKUP(1,A1:B2,2)')).toBeUndefined();
   });
   it('scrive Excel', () => { writeFileSync('dist/prove/doc.xlsx', excel(CONTI, 'Computo')); const s = strFromU8(unzipSync(excel(CONTI, 'x'))['xl/worksheets/sheet1.xml']); expect(s).toContain('<f>SUM(D2:D3)</f><v>4350</v>'); });
+});
+
+it('riapre sia il PDF di testo sia la tavola vettoriale', async () => {
+  const testo = await pdf('Una nota.', 'Nota', caratteri);
+  const tavola = await disegnoPdf([
+    { t: 'linea', layer: 'A', colore: '#000000', spessore: 0.3, chiusa: false, p: [[0, 0], [1, 1]] },
+  ], 'm', 'Pianta', caratteri.normale);
+  for (const [dati, titolo] of [[testo, 'Nota'], [tavola, 'Pianta']] as const) {
+    const file = await PDFDocument.load(dati);
+    expect(file.getPageCount()).toBe(1);
+    expect(file.getTitle()).toBe(titolo);
+  }
 });

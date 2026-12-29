@@ -28,7 +28,7 @@ export function impagina(l: number, h: number, unita: string): { foglio: string;
   const [L, H] = l >= h ? [297, 210] : [210, 297], [u, v] = prova(L, H); return { foglio: 'A4', L, H, scala: null, k: Math.min(u / (l || 1), v / (h || 1)) };
 }
 export async function pdf(s: Segno[], unita: string, titolo: string, carattere: ArrayBuffer): Promise<Uint8Array> {
-  const [{ PDFDocument, rgb, degrees, LineCapStyle }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
+  const { PDFDocument, rgb, degrees, LineCapStyle, fontkit } = await import('../documenti/pdf');
   const d = await PDFDocument.create(); d.registerFontkit(fontkit); d.setTitle(titolo); d.setCreator('Gian AI'); d.setProducer('Gian AI'); const f = await d.embedFont(carattere, { subset: true }), noti = new Set(f.getCharacterSet());
   const b = ingombro(s) ?? [[0, 0], [1, 1]], l = b[1][0] - b[0][0], h = b[1][1] - b[0][1], g = impagina(l, h, unita), P = 72 / 25.4, p = d.addPage([g.L * P, g.H * P]), ox = (g.L - l * g.k) / 2, oy = 22 + (g.H - 32 - h * g.k) / 2;
   const m = ([x, y]: Punto): Punto => [(ox + (x - b[0][0]) * g.k) * P, (oy + (y - b[0][1]) * g.k) * P], tinta = (c: string) => { const v = parseInt(suCarta(c).slice(1), 16); return rgb((v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255); }, scrivibile = (t: string) => [...t.normalize('NFC').replace(/²/g, '2').replace(/³/g, '3').replace(/⌀/g, 'Ø')].filter((c) => noti.has(c.codePointAt(0)!)).join('');
