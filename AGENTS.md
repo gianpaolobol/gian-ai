@@ -634,3 +634,13 @@ Dal rilievo di Dot sulla PR 45 (`b54303eb` su GIA-112).
 
 - Le cartelle di tutte le repo si chiedono solo con `GITHUB_REPO_AMMESSI=tutte`. Con un elenco ristretto resta l'elenco: la domanda porterebbe qui anche i nomi di repo non ammesse.
 - Con l'elenco aperto una parola sola uguale al nome di una repo non la apre: servono un'azione e nessun articolo davanti (`soloNome`). Un rifiuto o due repo diverse non scelgono nulla.
+
+## [Claude] Memoria comune di Claude, ChatGPT e Gian AI — 2026-12-29
+
+Richiesta di Gian: ciò che Claude e ChatGPT sanno di lui arriva a Gian AI, resta aggiornato e cresce senza limite.
+
+- La fonte sta nel registro privato, cartella `memoria/`: ogni AI scrive solo il proprio file. Qui, che è pubblico, mai contenuti, nemmeno nei test.
+- Usa il giro delle abilità: un manifesto con nome `memoria` o `memoria-…`. Nessuna tabella nuova. Il database sceglie i capitoli che c'entrano; `daComune` li trasforma in ricordi senza numero, una riga per fatto.
+- Valgono le regole dei ricordi, non quelle delle abilità: la chat non si chiude, la ricerca e la rilettura restano. Solo per il proprietario e solo con la memoria accesa. Mai nell'API per altri programmi.
+- «Senza limite» riguarda ciò che si conserva: a ogni domanda vanno all'AI al massimo 2.500 caratteri, i più vicini. Oltre 800 capitoli si aggiunge un secondo manifesto.
+- Il manifesto si unisce nel registro **dopo** aver pubblicato questa versione: con quella di prima sarebbe un'abilità qualunque e chiuderebbe le chat.
