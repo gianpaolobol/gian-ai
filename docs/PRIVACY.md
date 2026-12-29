@@ -7,7 +7,7 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 | Dato | Dove va | Cosa resta |
 |---|---|---|
 | Registrazione di una domanda | Server EAS, poi Groq per la trascrizione, se il permesso «voce» è acceso. I nomi propri dei ricordi partono solo se la memoria è accesa e Groq ha anche il permesso per i dati riservati | Gian AI non la salva. Per la conservazione presso Groq valgono i suoi termini |
-| Testo di domande e risposte | Il fornitore del modello che risponde | Le chat, scritte e a voce, restano su Supabase come testo, visibili solo all'utente |
+| Testo di domande e risposte | Il fornitore del modello che risponde | Le chat, scritte e a voce, restano su Supabase come testo, associate all’account |
 | Risposta da leggere con la voce personale | Computer di Gian, dal tunnel protetto | File temporaneo, cancellato subito |
 | Campione e profilo della voce | Solo computer di Gian | Fino a `prepara.py elimina` |
 | Parti di repository GitHub ammessi, solo se la domanda li riguarda | Groq, Cloudflare o OpenRouter. Mai Gemini, neppure nei turni successivi della stessa chat | Il testo letto non viene salvato. La risposta, che può citarlo, resta nella chat |
@@ -22,3 +22,15 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 - I registri del server contengono id del modello e codice HTTP, mai testi, audio, email o chiavi.
 - Eliminando l'account si cancellano chat, memoria e contatori.
 - L'informativa per gli utenti è in `src/app/dati.tsx`, adatta alla prova con pochi amici invitati. Prima di un'apertura al pubblico va rivista da chi se ne occupa per mestiere, con un recapito del titolare.
+
+## [Codex] Funzioni in collaudo, 29 dicembre 2026
+
+Queste indicazioni si applicano quando la funzione corrispondente è disponibile.
+
+| Funzione | Dati e destinazione | Limite |
+|---|---|---|
+| Revoca confermata, 0016 | Nuovi controlli su prenotazioni di modelli e ricerca, anche a risposta iniziata | Una richiesta già autorizzata può completarsi |
+| Lettore di documenti | Nome ed estratto modificabile inviati con la chat ai fornitori ammessi | La lettura è parziale e il testo estratto può includere elementi invisibili |
+| Schede, 0017 | Nome e note su Supabase, comprese le misure salvate | Una copia inviata in chat segue la conservazione di quella chat. Le esportazioni locali restano sul dispositivo |
+| Dettatura su app abilitata | Audio temporaneo sul dispositivo, trascrizione tramite Groq | La modalità a schermo bloccato richiede una scelta per ogni registrazione. Durata massima dieci minuti |
+| Chat locale del proprietario | Strata sul computer. Pagina e accesso online, ricordi da Supabase a ogni invio se attivati. Il piano si copia solo su conferma | Il sistema può sincronizzare gli appunti. Nessuna esecuzione automatica del piano |
