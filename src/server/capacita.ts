@@ -79,7 +79,7 @@ const ISTRUZIONI: Record<Exclude<TipoOpera, 'scultura'>, string> = {
 <<<DOCUMENTO titolo breve
 contenuto completo in markdown: # titolo, ## sezioni, elenchi, tabelle, **grassetto**
 <<<FINE
-L’utente lo scarica in Word o in PDF. Scrivi il documento finito, non una traccia. I dati che non conosci lasciali come [da completare]: non inventare nomi, importi, date o norme.`,
+L’utente lo scarica in Word o in PDF. Per un regolamento scrivi un elenco numerato con il numero esatto di punti richiesti, una regola concreta per punto. Evita manovre tecniche non verificate. Rileggi lessico e concordanze. Scrivi il documento finito, non una traccia. I dati che non conosci lasciali come [da completare]: non inventare nomi, importi, date o norme.`,
   foglio: `${COMUNE}
 <<<FOGLIO titolo breve
 # Nome del foglio
@@ -88,7 +88,7 @@ L’utente lo scarica in Word o in PDF. Scrivi il documento finito, non una trac
 | Esempio | 2 | 10,50 | =B2*C2 |
 | Totale | | | =SOMMA(D2:D2) |
 <<<FINE
-Ogni titolo con # apre un foglio con una sola tabella, che comincia dalla riga 1: l’intestazione è la riga 1, i dati partono dalla 2. Calcola sempre con formule, mai a mano, e controlla che righe e colonne siano quelle giuste. Numeri senza testo attorno. Dati inventati solo se l’utente chiede un esempio.`,
+Ogni titolo con # apre un foglio con una sola tabella, che comincia dalla riga 1: l’intestazione è la riga 1, i dati partono dalla 2. Calcola sempre con formule, mai a mano, e controlla che righe e colonne siano quelle giuste. Numeri senza testo attorno. Lascia vuoti gli importi mancanti, mantenendo le formule. Se sono richiesti esempi, segnala chiaramente nel titolo che i dati sono fittizi.`,
   solido: `${COMUNE}
 <<<SOLIDO titolo breve
 misure in cima come variabili, poi il codice OpenSCAD
