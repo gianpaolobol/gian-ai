@@ -27,6 +27,7 @@ export class Revocata extends Error {}
 export type EsitoPrenotazione = { id?: string; risposta?: Salvata; limite?: boolean };
 /** Ciò che la struttura offre all'orchestratore: contatori, tetto per persona e riuso delle ricerche uguali. */
 export type Ricerca = {
+  autorizzaArchivio?: () => Promise<boolean>;
   prenota(motori: Candidato[], pause: Pause, impronta: string | null, prima: boolean): Promise<EsitoPrenotazione>;
   salva(impronta: string, r: Salvata): Promise<void>;
   /** Una prenotazione che non si capisce ferma la domanda, invece di proseguire senza web: per i programmi non si sa più se il turno vale. */

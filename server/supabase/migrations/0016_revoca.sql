@@ -17,7 +17,8 @@ begin
   end if;
   return coalesce(to_jsonb(attivi) @> p_consenso,false);
 end $$;
-revoke all on function public.consenso_ancora(uuid,jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.consenso_ancora(uuid,jsonb) from public, anon, authenticated;
+grant execute on function public.consenso_ancora(uuid,jsonb) to service_role;
 
 create function public.prenota_modello(p_candidati jsonb,p_pause jsonb,p_utente uuid,p_consenso jsonb) returns text
 language plpgsql security definer set search_path = '' as $$

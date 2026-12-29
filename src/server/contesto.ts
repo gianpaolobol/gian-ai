@@ -321,6 +321,9 @@ export const quoteConConsenso = (utente: string, consenso: Consenso): Quote => (
 
 export const ricercaPer = (utente: string, riusa: boolean, consenso?: Consenso): Ricerca => ({
   ambito: utente, riusa,
+  autorizzaArchivio: async () => consenso !== undefined && await rpc<unknown>('consenso_ancora', {
+    p_utente: utente, p_consenso: consenso,
+  }) === true,
   prenota: (motori, pause, impronta, prima) => rpc<EsitoPrenotazione>('prenota_ricerca', { p_consenso: consenso,
     p_utente: utente, p_impronta: impronta, p_prima: prima, p_candidati: motori.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto, giorno })), p_pause: pause,
   }),
