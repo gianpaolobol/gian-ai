@@ -59,6 +59,7 @@ beforeEach(async () => {
       if (/\/repos\/gianpaolobol\/[\w-]+$/.test(via.pathname)) return Response.json({ id: 7, full_name: 'gianpaolobol/prova', private: false, owner: { login: 'gianpaolobol' }, default_branch: 'main' });
       if (via.pathname === '/user/repos') return metodo === 'POST' ? Response.json({ full_name: 'io/nuova', html_url: 'https://github.com/io/nuova' }, { status: 201 }) : Response.json([{ id: 7, full_name: 'gianpaolobol/prova', owner: { login: 'gianpaolobol' }, pushed_at: '' }]);
       if (via.pathname.endsWith('/runs')) return Response.json({ workflow_runs: [] });
+      if (via.pathname === '/graphql') return Response.json({ data: { repository: { databaseId: 7, isPrivate: false, description: null, owner: { login: 'gianpaolobol' }, defaultBranchRef: { target: { oid: 'c'.repeat(40) } } } } });
       if (via.pathname.endsWith('/dispatches')) return new Response(null, { status: 204 });
       if (metodo === 'POST' && via.pathname.endsWith('/pulls')) return Response.json({ number: 5, html_url: 'https://github.com/io/a/pull/5' }, { status: 201 });
       if (metodo !== 'GET') return Response.json({}, { status: 201 });

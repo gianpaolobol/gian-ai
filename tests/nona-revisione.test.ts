@@ -61,6 +61,7 @@ let corpoLento: (dove: string) => Promise<void> | void = () => {}; beforeEach(()
 function servizi(via: URL, p: string, metodo: string, i: RequestInit): Response {
   if (via.hostname === 'api.github.com') {
     if (/^\/repos\/[\w-]+\/[\w-]+$/.test(p)) return Response.json(scheda);
+    if (p === '/graphql') return Response.json({ data: { repository: { databaseId: scheda.id, isPrivate: scheda.private, description: scheda.description ?? null, owner: scheda.owner, defaultBranchRef: { target: { oid: String(scheda.id).repeat(40) } } } } });
     if (p.endsWith('/git/refs')) { const { ref } = JSON.parse(String(i.body)); if (rami.has(ref)) return Response.json({ message: 'Reference already exists' }, { status: 422 }); rami.add(ref); return Response.json({}, { status: 201 }); }
     if (metodo === 'POST' && p.endsWith('/pulls')) { const { head } = JSON.parse(String(i.body)), x = { head, number: pr.length + 5, html_url: `https://github.com/${R}/pull/${pr.length + 5}` }; pr.push(x); return Response.json(x, { status: 201 }); }
     if (metodo !== 'GET') return Response.json({}, { status: 201 });
@@ -145,11 +146,13 @@ describe('I4: un’approvazione, una pull request, qualunque cosa succeda', () =
   it('ramo già creato, qualunque sia il testo del 422', async () => { const c = MODIFICA(1); await app.inviaModifica(R, 'Prova', c, 100 + giro); su = (d) => { if (d.endsWith('/git/refs')) return Response.json({ message: 'altre parole' }, { status: 422 }); }; const t = (await (await manda('modifica', { repo: R, modifiche: c })).json()).continua; expect((await (await manda('modifica', { repo: R, titolo: 'Prova', modifiche: c, continua: t })).json()).numero).toBe(5); expect(pr).toHaveLength(1); });
 });
 
+/** La prima richiesta dice chi è la repo. Per pubblicare porta anche la versione, nella stessa risposta. */
+const SCHEDA = /(repos\/gianpaolobol\/prova|\/graphql)$/, prima = (nome: string) => nome === 'pubblicazione' ? '→POST /graphql' : `→GET /repos/${R}`;
 describe('I5 e I8: prima si sa che la repo è di Gian ed è ammessa, poi si chiede altro', () => {
   const LAVORI: Record<string, () => Promise<Response>> = { file: () => manda('github', { repo: R, domanda: 'come funziona il programma principale?' }), storia: () => manda('github', { repo: R, domanda: 'x', parte: 'storia' }), controllo: () => manda('modifica', { repo: R, modifiche: MODIFICA(2) }), pubblicazione: () => manda('cantiere', { azione: 'pubblica', repo: R }) };
-  const NO: Record<string, () => void> = { 'di un altro': () => { scheda.owner.login = 'altri'; }, 'senza proprietario': () => { delete scheda.owner; }, 'proprietario vuoto': () => { scheda.owner = {}; }, 'proprietario non testo': () => { scheda.owner = { login: ['gianpaolobol'] }; }, 'senza ID': () => { delete scheda.id; }, 'rinviata': () => { su = (d) => { if (d.endsWith(R)) return new Response('{}', { status: 301 }); }; }, 'non trovata': () => { su = (d) => { if (d.endsWith(R)) return new Response('{}', { status: 404 }); }; } };
-  for (const [nome, via] of Object.entries(LAVORI)) for (const modo of ['tutte', '7']) for (const [come, f] of Object.entries(NO)) it(`${nome}, ammessi=${modo}, ${come}: parte solo la scheda`, async () => { vi.stubEnv('GITHUB_REPO_AMMESSI', modo); f(); const r = await via(); await r.text(); expect(r.status).toBe(403); expect(invii()).toEqual([`→GET /repos/${R}`]); });
-  for (const [nome, via] of Object.entries(LAVORI)) it(`${nome}: finché la scheda non è arrivata non parte altro`, async () => { let libera!: () => void; const b = new Promise<void>((r) => { libera = r; }); su = async (d) => { if (d.endsWith(R)) await b; }; scheda.private = false; const r = via(); await aspetta(40); expect(invii()).toEqual([`→GET /repos/${R}`]); libera(); await (await r).text(); expect(invii().length).toBeGreaterThan(1); });
+  const NO: Record<string, () => void> = { 'di un altro': () => { scheda.owner.login = 'altri'; }, 'senza proprietario': () => { delete scheda.owner; }, 'proprietario vuoto': () => { scheda.owner = {}; }, 'proprietario non testo': () => { scheda.owner = { login: ['gianpaolobol'] }; }, 'senza ID': () => { delete scheda.id; }, 'rinviata': () => { su = (d) => { if (SCHEDA.test(d)) return new Response('{}', { status: 301 }); }; }, 'non trovata': () => { su = (d) => { if (SCHEDA.test(d)) return new Response('{}', { status: 404 }); }; } };
+  for (const [nome, via] of Object.entries(LAVORI)) for (const modo of ['tutte', '7']) for (const [come, f] of Object.entries(NO)) it(`${nome}, ammessi=${modo}, ${come}: parte solo la scheda`, async () => { vi.stubEnv('GITHUB_REPO_AMMESSI', modo); f(); const r = await via(); await r.text(); expect(r.status).toBe(403); expect(invii()).toEqual([prima(nome)]); });
+  for (const [nome, via] of Object.entries(LAVORI)) it(`${nome}: finché la scheda non è arrivata non parte altro`, async () => { let libera!: () => void; const b = new Promise<void>((r) => { libera = r; }); su = async (d) => { if (SCHEDA.test(d)) await b; }; scheda.private = false; const r = via(); await aspetta(40); expect(invii()).toEqual([prima(nome)]); libera(); await (await r).text(); expect(invii().length).toBeGreaterThan(1); });
   it('controllata e poi passata a un altro, anche con l’ID ammesso: non si legge e non si scrive', async () => {
     for (const modo of ['tutte', '7']) for (const f of [() => { scheda.owner.login = 'altri'; }, () => { delete scheda.owner; }, () => { scheda.id = 8; }]) { vi.stubEnv('GITHUB_REPO_AMMESSI', modo); scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } }; giro++; const c = { repo: R, titolo: 'Prova', modifiche: MODIFICA(1) }, t = (await (await manda('modifica', c)).json()).continua; ordine = []; f(); const r = await manda('modifica', { ...c, continua: t }); expect([403, 409]).toContain(r.status); expect(invii()).toEqual([`→GET /repos/${R}`]); }
   });
@@ -281,5 +284,17 @@ describe('K1: GitHub è spento se non lo si accende apposta', () => {
   it('sul server GitHub si raggiunge da due punti soli, entrambi dietro l’interruttore', async () => {
     const { readFileSync, readdirSync } = await import('node:fs'), file = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|tsx)$/.test(f) && readFileSync(`src/${f}`, 'utf8').includes('api.github.com')).sort(); expect(file).toEqual(['server/abilita.ts', 'server/github.ts']);
     for (const f of file) { const t = readFileSync(`src/${f}`, 'utf8'), righe = t.split('\n').filter((x) => x.includes('fetch(`${API}')); expect(righe, f).toHaveLength(1); expect(t.slice(t.lastIndexOf('export async function', t.indexOf(righe[0])), t.indexOf(righe[0])), f).toContain('esigiGithub();'); }
+  });
+  it('acceso: se il nome passa a un’altra repo dopo il controllo, si pubblica solo la versione della repo controllata', async () => {
+    for (const quando of ['mai', 'prima', 'dopo']) {
+      ordine = []; scheda.private = false; scheda.id = quando === 'prima' ? 8 : 7; let corpo: any; su = (d, i) => { if (d.endsWith('/dispatches')) corpo = JSON.parse(String(i.body)); }; dopo = (d) => { if (quando === 'dopo' && d.endsWith('/graphql')) scheda.id = 8; };
+      vi.stubEnv('GITHUB_REPO_AMMESSI', '7'); const r = await manda('cantiere', { azione: 'pubblica', repo: R }); await r.text();
+      if (quando === 'prima') { expect(r.status).toBe(403); expect(corpo).toBeUndefined(); continue; }
+      expect(r.status).toBe(200); expect(corpo.inputs.commit).toBe('7'.repeat(40)); expect(invii()).toEqual(['→POST /graphql', '→POST /repos/gianpaolobol/gian-ai/actions/workflows/pubblica-app.yml/dispatches']);
+    }
+  });
+  it('il workflow prende solo il commit chiesto, e il codice pubblicato è quello', async () => {
+    const { readFileSync } = await import('node:fs'), w = readFileSync('.github/workflows/pubblica-app.yml', 'utf8');
+    expect(w).toContain('fetch -q --depth 1 "https://github.com/$REPO.git" "$COMMIT"'); expect(w).toContain('checkout -q FETCH_HEAD'); expect(w).toContain('"$COMMIT" =~ ^[0-9a-f]{40}$');
   });
 });

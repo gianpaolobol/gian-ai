@@ -75,6 +75,18 @@ export async function github(percorso: string, o: { grezzo?: boolean; method?: '
   if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) throw new ErroreApi(429, 'github', 'GitHub ha raggiunto il limite di richieste. Riprova tra qualche minuto.');
   return r;
 }
+/**
+ * Chi è la repo e qual è la sua ultima versione, in una risposta sola: con due richieste per nome, in mezzo il nome potrebbe passare a un'altra repo e il
+ * commit sarebbe il suo. Il commit è l'impronta del contenuto: chi poi lo chiede per nome a un'altra repo o trova lo stesso contenuto o non trova nulla.
+ */
+export async function versioneAmmessa(repo: string): Promise<{ commit: string; privata: boolean }> {
+  const [, , di, nome] = baseRepo(repo).split('/');
+  const r = await github('/graphql', { method: 'POST', corpo: { query: 'query Versione($di:String!,$nome:String!){repository(owner:$di,name:$nome,followRenames:false){databaseId isPrivate description owner{login} defaultBranchRef{target{oid}}}}', variables: { di, nome } } });
+  const v = r.ok ? ((await r.json().catch(() => null)) as any) : null, x = v?.errors ? null : v?.data?.repository;
+  if (!x || !ammessa({ id: x.databaseId, private: x.isPrivate, description: x.description, owner: x.owner, default_branch: '' })) throw new ErroreApi(403, 'github', 'Questa repo non è fra quelle collegate a Gian AI, oppure GitHub non la mostra.');
+  const commit = String(x.defaultBranchRef?.target?.oid ?? '');
+  return { commit: /^[0-9a-f]{40}$/.test(commit) ? commit : '', privata: x.isPrivate !== false };
+}
 /** Le parti accessorie possono mancare senza bloccare la risposta. */
 const facoltativo = async (percorso: string): Promise<any> => {
   try { const r = await github(percorso); return r.ok ? await r.json() : null; } catch { return null; }

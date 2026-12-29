@@ -1,6 +1,6 @@
 import { NOME_REPO } from '@/lib/cantiere';
 import { ErroreApi } from './contesto';
-import { CENTRALE, MARCHIO, baseRepo, github, schedaAmmessa } from './github';
+import { CENTRALE, MARCHIO, baseRepo, github, versioneAmmessa } from './github';
 
 /**
  * Crea repository e avvia le pubblicazioni, sempre dopo l'approvazione del proprietario.
@@ -24,14 +24,12 @@ export async function creaRepo(nome: string, descrizione: string, privata: boole
 
 export async function pubblica(repo: string): Promise<{ segno: string; sito: string }> {
   if (repo.toLowerCase() === CENTRALE.toLowerCase()) throw no('Gian AI non pubblica sé stessa da qui.', 403);
-  const { base, principale, privata } = await schedaAmmessa(repo);
+  const { commit, privata } = await versioneAmmessa(repo);
   const nome = repo.split('/')[1].toLowerCase();
   if (!NOME_REPO.test(nome)) throw no('Il nome di questa repo non può diventare un indirizzo web.');
   if (privata) throw no('Questa repo è privata: per pubblicarla senza costi deve essere pubblica. Si cambia su GitHub, in Settings.');
-  // Si pubblica esattamente la versione di adesso, anche se il ramo cambia mentre il lavoro è in coda.
-  const rif = await github(`${base}/git/ref/heads/${principale.split('/').map(encodeURIComponent).join('/')}`);
-  if (!rif.ok) throw no('Questa repo è vuota: serve prima una pagina da pubblicare.');
-  const commit = ((await rif.json()) as { object: { sha: string } }).object.sha;
+  // Si pubblica esattamente la versione letta insieme all'identità della repo. Il workflow la scarica per nome ma chiede quel commit: o è proprio quello, o si ferma.
+  if (!commit) throw no('Questa repo è vuota: serve prima una pagina da pubblicare.');
   const segno = crypto.randomUUID().slice(0, 8);
   const r = await github(`${baseRepo(CENTRALE)}/actions/workflows/${FLUSSO}/dispatches`, { method: 'POST', corpo: { ref: 'main', inputs: { repo, commit, segno } } });
   if (r.status === 403 || r.status === 404) throw no('Alla chiave di GitHub manca il permesso «Actions» sulla repo di Gian AI.', 403);
