@@ -111,7 +111,7 @@ export const server = createServer(async (req, res) => {
     return dai(stato.ricordi);
   }
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
-  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
+  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso, ricerche: 4 }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
   if (p === '/user/repos' && req.method === 'POST') { const r = j(); stato.github.push(['POST', p, r]); stato.create.push({ id: 900000020, full_name: `gianpaolobol/${r.name}`, private: r.private, description: r.description, owner: { login: 'gianpaolobol' }, default_branch: 'main', pushed_at: '2026-12-26T00:00:00Z' }); return dai({ full_name: `gianpaolobol/${r.name}`, html_url: `https://github.com/gianpaolobol/${r.name}` }, 201); }
   if (p === '/graphql') { const { di, nome } = j().variables, r = stato.create.find((x) => x.full_name === `${di}/${nome}`); return dai({ data: { repository: r ? { databaseId: r.id, isPrivate: r.private, description: r.description, owner: r.owner, defaultBranchRef: { target: { oid: 'c'.repeat(40) } } } : null } }); }

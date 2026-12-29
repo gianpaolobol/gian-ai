@@ -93,7 +93,7 @@ export function gratuito(m: Modello): boolean {
 }
 
 /** La verifica del proprietario vale 30 giorni, poi va ripetuta. */
-const GIORNI_VERIFICA = 30;
+export const GIORNI_VERIFICA = 30;
 
 /**
  * Un fornitore è attivo solo con la chiave E con una verifica recente dell'account gratuito.
