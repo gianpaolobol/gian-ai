@@ -47,6 +47,10 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 [Codex] 2026-12-29 — Isolate la lista scorrevole e le risposte Markdown, sostituite le misure forzate delle righe con ResizeObserver sui testi lunghi. Stress anche sui push in main, con soglie invariate.
 
 
+## Permessi durante la risposta
+
+[Codex] 2026-12-29 — K2. Dopo 0011 installare 0016 prima del codice. Il server ricontrolla i permessi a ogni prenotazione di modelli, giudice e ricerca e prima di ogni consultazione di archivi con dati riservati. Una revoca ferma le prenotazioni successive anche a domanda aperta. Non richiama dati già spediti né ritira prenotazioni già concesse. Per il ritorno ripristinare il codice prima di ritorno/0016.sql.
+
 ## Registro aggiornamenti
 - 2026-12-29 [Codex] Ramo separato per i PDF. Su due build Expo web locali, somma dei cinque script iniziali compressi singolarmente con gzip livello 6: home da 1.043.488 a 484.382 byte, chat da 1.083.071 a 523.965 byte. Le librerie si scaricano al primo PDF. Tempi su iPhone ancora da misurare.
 - 2026-12-29 [Codex] Verificati sito Expo, ultimo workflow di pubblicazione e schema Supabase in sola lettura. Il registro delle migrazioni è vuoto, ma tabelle e funzioni confermano 0010 e 0011. La 0012 e la 0013 non risultano applicate. Sul ramo dopo la PR 55 i link di accesso restano locali anche con web spento e vengono oscurati nella cronologia inviata. Da revisionare e pubblicare.

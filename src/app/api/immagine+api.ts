@@ -1,4 +1,4 @@
-import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiJson, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiJson, prenotaUso, quoteConConsenso, rotta } from '@/server/contesto';
 import { rilevaCosto } from '@/server/costi';
 import { puoDisegnare } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
@@ -19,7 +19,8 @@ export const POST = rotta(async (req) => {
   if (vietata(prompt)) throw new ErroreApi(422, 'vietata', 'Questa immagine non si può creare.');
   const seme = Number.isInteger(c.seme) ? Math.abs(c.seme) % 2_147_483_647 : 1;
   // La descrizione può nascere da una chat riservata e qui non si vede: serve sempre il permesso.
-  if (!puoDisegnare(await leggiConsenso(utente.id))) throw new ErroreApi(403, 'consenso_immagini', 'Per disegnare serve il tuo permesso. Non ho mandato nulla.');
+  const consenso = await leggiConsenso(utente.id), quote = quoteConConsenso(utente.id, consenso);
+  if (!puoDisegnare(consenso)) throw new ErroreApi(403, 'consenso_immagini', 'Per disegnare serve il tuo permesso. Non ho mandato nulla.');
   const turno = new Turno();
   await prenotaUso(utente.id, SECONDI, turno).catch((e) => { turno.concludi(); throw e; });
   let liberi = GENERATORI.filter((g) => fornitoreAttivo(g.fornitore)), pause: Record<string, number> = {};

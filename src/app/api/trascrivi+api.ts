@@ -1,5 +1,5 @@
 import { AUDIO_MAX } from '@/lib/limiti';
-import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quote, rotta } from '@/server/contesto';
+import { ErroreApi, autentica, consegnaApp, fineTurno, leggiConsenso, leggiCorpo, leggiRicordi, prenotaUso, quoteConConsenso, rotta } from '@/server/contesto';
 import { insieme } from '@/server/insieme';
 import { puoRispondere, puoTrascrivere } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
@@ -24,7 +24,7 @@ export const POST = rotta(async (req) => {
   const estensione = TIPI[(req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()];
   if (!estensione) throw new ErroreApi(415, 'formato', 'Formato audio non supportato.');
   if (!fornitoreAttivo('groq')) throw new ErroreApi(503, 'esaurito', 'La trascrizione vocale non è attiva.');
-  const consenso = await leggiConsenso(utente.id);
+  const consenso = await leggiConsenso(utente.id), quote = quoteConConsenso(utente.id, consenso);
   if (!puoTrascrivere(consenso)) throw new ErroreApi(403, 'consenso_voce', 'Per dettare serve il tuo permesso. La registrazione non è stata mandata a nessuno.');
   const audio = await leggiCorpo(req, AUDIO_MAX);
   if (audio.byteLength < 1_000) throw new ErroreApi(400, 'vuoto', 'Non ho sentito nulla. Riprova.');

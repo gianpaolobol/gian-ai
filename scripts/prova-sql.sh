@@ -239,6 +239,8 @@ uguale "con la 0013 il proprietario arriva a 62" "$(web $A null true)$(web $A nu
 uguale "e un invitato resta a 10" "$(web $B null true)$(web $B null true)" '{"id": "web-groq"}{"limite": true}'
 rifiutato "il client non prenota ricerche nemmeno dopo la 0013" $B "select prenota_ricerca('$B',null,true,'$W','{}')"
 "${P[@]}" -c "delete from inviti where email='b@x.it'; update uso_giornaliero set ricerche=0"
+"${P[@]}" -f server/supabase/migrations/0016_revoca.sql
+rifiutato "K2 riservato al servizio" $A "select prenota_modello('[]','{}','$A','[]')"
 # L'approvazione di una proposta: legata al primo controllo, mai spostata, leggibile solo da chi l'ha ricevuta.
 MA=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','assistant','proposta') returning id"); MU=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','domanda') returning id")
 lega() { srv "select approvazione_di('$1',$2,'$3','io/a',$4)"; }
@@ -416,6 +418,7 @@ uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (sele
 # Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
 "${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
+"${P[@]}" -f server/supabase/ritorno/0016.sql
 "${P[@]}" -f server/supabase/ritorno/0013.sql
 "${P[@]}" -f server/supabase/ritorno/0015.sql
 "${P[@]}" -f server/supabase/ritorno/0011.sql

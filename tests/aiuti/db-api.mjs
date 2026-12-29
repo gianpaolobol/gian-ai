@@ -112,7 +112,12 @@ export class DbApi {
     }
     return null;
   }
+  ancora(a) {
+    const v = this.permessi.get(this.turni.get(a.p_turno)?.utente ?? a.p_utente);
+    return !a.p_consenso || !v || a.p_consenso.every(x => v.permessi.includes(x));
+  }
   prenota_modello_chiave(a) {
+    if (!this.ancora(a)) return 'annullata';
     if (!this.vivo(a.p_turno)) { this.pause(a.p_pause); return 'annullata'; }
     this.turni.get(a.p_turno).visto = this.ora(); return this.prenota_modello(a);
   }
@@ -122,6 +127,7 @@ export class DbApi {
     const id = this.prenota_modello(a); if (id === null) return {}; if (a.p_prima && r) r.ricerche++; return { id };
   }
   prenota_ricerca_chiave(a) {
+    if (!this.ancora(a)) return { annullata: true };
     const t = this.turni.get(a.p_turno); if (!this.vivo(a.p_turno) || !this.chiavi.find((k) => k.id === t.chiave).web) { this.pause(a.p_pause); return { annullata: true }; }
     t.visto = this.ora(); return this.prenota_ricerca({ ...a, p_utente: t.utente });
   }
@@ -144,7 +150,9 @@ export class DbApi {
   }
   /** Come PostgREST: funzione sconosciuta o argomenti con nomi diversi = 404; errore della funzione = 400, senza cambiare nulla. */
   chiama(nome, a) {
-    const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
+    const extra = nome === 'prenota_modello' ? ['p_consenso?', 'p_utente?']
+      : ['prenota_modello_chiave', 'prenota_ricerca_chiave'].includes(nome) ? ['p_consenso?'] : [];
+    const vuole = FIRME[nome]?.concat(extra); if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
     const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni]);
     // Come now() in PostgreSQL: l'ora è una per tutta la transazione, anche a cavallo della mezzanotte.
     const vera = this.ora, adesso = vera(); this.ora = () => adesso;
