@@ -94,6 +94,33 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   ritardo = () => (Math.random() < 0.2 ? caso(300) : caso(15)); attesaAi = () => (Math.random() < 0.05 ? 3_000 : caso(250));
   const P = 6, persone = await Promise.all([...Array(P)].map(persona)), prima = await consumati(), guai: string[] = [], tutte: { k: Chiave; d: Domanda }[] = []; let annullate = 0; const concessi: Record<string, number> = {};
   dopo = (n, _, v) => { const id = n === 'prenota_modello_chiave' && v && v !== 'annullata' ? v : n === 'prenota_ricerca_chiave' ? v?.id : null; if (id) concessi[id] = (concessi[id] ?? 0) + 1; };
+  // I ritardi casuali non garantiscono un minimo di richieste fermate.
+  // Due turni per persona con revoca fra apertura e prima prenotazione,
+  // poi tutte le 120 domande con gli stessi ritardi e guasti di prima.
+  const contaConcessi = dopo, ritardoCasuale = ritardo;
+  ritardo = () => 0;
+  for (const u of persone) for (const stream of [false, true]) {
+    const k = await crea(u) as Chiave;
+    dopo = async (n, a, v) => {
+      await contaConcessi(n, a, v);
+      if (n !== 'apri_chiave') return;
+      expect(v?.esito).toBe('ok');
+      k.chiesta = performance.now();
+      expect(await annulla(k)).toBe('attesa');
+      k.registrata = performance.now();
+    };
+    const { d, r } = await chiedi(k, stream);
+    await r.text();
+    expect(r.status).toBe(401);
+    expect(d.invii).toEqual([]);
+    expect(d.uscite).toEqual([]);
+    expect(await annulla(k)).toBe('confermata');
+    k.confermata = performance.now();
+    annullate++;
+    tutte.push({ k, d });
+  }
+  dopo = contaConcessi;
+  ritardo = ritardoCasuale;
   // Chi guarda non tocca nulla: legge soltanto quanti turni sono aperti, mentre tutto il resto si muove.
   let guarda = true, letture = 0; const osserva = (async () => { while (guarda) { const x = await occhio.sql(`select count(*) from chiavi_api k where k.annullata_il is not null and not exists (select 1 from turni_api t where t.chiave=k.id and not t.finito) and k.annullata_il < clock_timestamp() - interval '5 seconds'`); if (x !== '0') guai.push('annullata da tempo, senza turni e non confermata'); letture++; await pausa(25); } })();
   await Promise.all(persone.map(async (u, i) => {
@@ -117,6 +144,26 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   process.stderr.write(`\nPostgreSQL, ${P} persone, ${annullate} chiavi annullate, ${tutte.length} domande: uscite ${c((d) => d.uscite.length > 0)}, fermate 401 ${c((d) => d.stato === 401)}, quote finite 503 ${c((d) => d.stato === 503)}, invii ${tutte.reduce((n, x) => n + x.d.invii.length, 0)}, massimo ${Math.max(...tutte.map((x) => x.d.richieste))} richieste, ${letture} letture dell'osservatore, guai ${guai.length}\n`);
   expect(guai).toEqual([]); expect(c((d) => d.uscite.length > 0)).toBeGreaterThan(5); expect(c((d) => d.stato === 401)).toBeGreaterThan(10); expect(negati).toBeGreaterThan(5);
 }, 180_000);
+
+it.skipIf(!PG)('K2 la revoca fra due prenotazioni vale anche a turno aperto', async () => {
+  const u = await persona(), k = await crea(u);
+  if (typeof k === 'string') throw new Error(k);
+  const t = crypto.randomUUID(), s = altre[0];
+  const aperto = await s.rpc('apri_chiave', { p_turno: t, p_impronta: k.impronta, p_massimo: 100, p_secondi: 1, p_argomento: 'cultura' });
+  expect(aperto.corpo.esito).toBe('ok');
+  const a = { p_consenso: ['groq', 'web'], p_candidati: [{ id: 'k2', fornitore: 'k2', minuto: 10, giorno: 10 }], p_pause: {} };
+  const perApp = { ...a, p_utente: u }, perChiave = { ...a, p_turno: t };
+  try {
+    expect((await s.rpc('prenota_modello_chiave', perChiave)).corpo).toBe('k2');
+    await altre[1].sql(`select cambia_consenso('${u}','{}','{web}',${VERSIONE},'{}')`);
+    expect((await s.rpc('prenota_modello_chiave', perChiave)).corpo).toBe('annullata');
+    expect((await s.rpc('prenota_ricerca_chiave', { ...perChiave, p_prima: true })).corpo).toEqual({ annullata: true });
+    expect((await s.rpc('prenota_modello', perApp)).corpo).toBeNull();
+    expect((await s.rpc('prenota_ricerca', { ...perApp, p_impronta: null, p_prima: true })).corpo).toEqual({});
+    expect((await s.rpc('prenota_giudizio', { p_utente: u, p_impronta: 'k2', p_candidati: a.p_candidati, p_consenso: a.p_consenso })).corpo).toBeNull();
+    expect((await s.rpc('prenota_modello', { ...perApp, p_consenso: ['groq'] })).corpo).toBe('k2');
+  } finally { await s.rpc('fine_turno', { p_turno: t }); }
+});
 
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {
   const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, tardive = 0, inviate = 0, lavorate = 0, fermate = 0; attesaAi = () => caso(60);
@@ -187,3 +234,17 @@ it.skipIf(!PG)('se tutte le AI falliscono, la chiusura senza consegna consente s
   expect(chiusure).toEqual([[false, false, 'confermata']]);
   expect(d.uscite).toHaveLength(0);
 }, 60_000);
+
+it.skipIf(!PG)('K3 PostgreSQL e server concordano su ricordi Unicode e permessi', async () => {
+  const u = await persona(), k = await crea(u);
+  if (typeof k === 'string') throw new Error(k);
+  await altre[0].sql(`update chiavi_api set ricordi=true where utente='${u}'`);
+  await altre[0].sql(`insert into ricordi(utente,tipo,testo) values ('${u}','fatto','Caffè | "blu" 🌊'), ('${u}','regola','Breve')`);
+  const t = new Turno();
+  try {
+    const v = await chiaveAperta(t, k.impronta, 100, 1, 'cultura');
+    if (!v || v === 'limite') throw new Error('apertura');
+    expect(v.ricordi?.map(x => x.testo).sort()).toEqual(['Breve', 'Caffè | "blu" 🌊']);
+    expect(v.consenso).toContain('groq');
+  } finally { await fineTurno(t); }
+});

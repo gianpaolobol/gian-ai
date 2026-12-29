@@ -66,7 +66,11 @@ export class DbApi {
     for (const [id, t] of this.turni) if (t.utente === k.utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
     if (this.turni.has(a.p_turno)) throw new Error('turno già aperto');
     this.turni.set(a.p_turno, { utente: k.utente, chiave: k.id, giorno: oggi, secondi: a.p_secondi, chiuso: false, finito: false, visto: this.ora() });
-    return { esito, prova: createHash('sha256').update([a.p_turno, a.p_impronta, k.utente, k.id, k.web, k.ricordi].join('|')).digest('hex'), classifica: [], consenso: this.permessi.get(k.utente) ?? {}, utente: k.utente, chiave: k.id, web: k.web, ricordi: k.ricordi ? this.ricordi.get(k.utente) ?? [] : null };
+    const consenso = this.permessi.get(k.utente) ?? {}, ricordi = k.ricordi ? this.ricordi.get(k.utente) ?? [] : null;
+    const base = [a.p_turno, a.p_impronta, k.utente, k.id, k.web, k.ricordi];
+    const dati = a.p_versione === 2 ? JSON.stringify(['v2', ...base.map(String), consenso.versione?.toString() ?? null,
+      JSON.stringify(consenso.permessi ?? []), ...(ricordi ?? []).map(x => JSON.stringify([String(x.id), x.tipo, x.testo]))]) : base.join('|');
+    return { esito, prova: createHash('sha256').update(dati).digest('hex'), classifica: [], consenso, utente: k.utente, chiave: k.id, web: k.web, ricordi };
   }
   /** Con `p_turno`: la prenotazione dell'app, che apre anche il turno. */
   prenota_uso(a) {
@@ -87,6 +91,11 @@ export class DbApi {
     r.secondi += a.p_secondi; r.richieste++; r.minuto = min; r.delMinuto = nel + 1; i.giorno = oggi; i.richieste = tutte + 1; return 'ok';
   }
   apri_lavoro(a) {
+    if ('p_messaggio' in a || 'p_impronta' in a) {
+      if (!this.padrone(a.p_utente)) return 'riservato';
+      const v = this.approvazioni.get(a.p_messaggio);
+      if (!v || v.utente !== a.p_utente || v.impronta !== a.p_impronta || (this.messaggi && this.messaggi.get(a.p_messaggio) !== a.p_utente)) return 'proposta';
+    }
     if (this.rinunciati.has(a.p_turno)) return 'rinunciato'; if (this.elimina(a.p_utente)) return 'eliminazione'; const p = this.persone.get(a.p_utente); if (!p || p.proprietario === null) return 'non_invitato';
     for (const [id, t] of this.turni) if (t.utente === a.p_utente && t.finito && t.visto < this.ora() - 86_400 * S) this.turni.delete(id);
     if (this.turni.has(a.p_turno)) throw new Error('turno già aperto');
@@ -103,7 +112,12 @@ export class DbApi {
     }
     return null;
   }
+  ancora(a) {
+    const v = this.permessi.get(this.turni.get(a.p_turno)?.utente ?? a.p_utente);
+    return !a.p_consenso || !v || a.p_consenso.every(x => v.permessi.includes(x));
+  }
   prenota_modello_chiave(a) {
+    if (!this.ancora(a)) return 'annullata';
     if (!this.vivo(a.p_turno)) { this.pause(a.p_pause); return 'annullata'; }
     this.turni.get(a.p_turno).visto = this.ora(); return this.prenota_modello(a);
   }
@@ -113,6 +127,7 @@ export class DbApi {
     const id = this.prenota_modello(a); if (id === null) return {}; if (a.p_prima && r) r.ricerche++; return { id };
   }
   prenota_ricerca_chiave(a) {
+    if (!this.ancora(a)) return { annullata: true };
     const t = this.turni.get(a.p_turno); if (!this.vivo(a.p_turno) || !this.chiavi.find((k) => k.id === t.chiave).web) { this.pause(a.p_pause); return { annullata: true }; }
     t.visto = this.ora(); return this.prenota_ricerca({ ...a, p_utente: t.utente });
   }
@@ -135,7 +150,9 @@ export class DbApi {
   }
   /** Come PostgREST: funzione sconosciuta o argomenti con nomi diversi = 404; errore della funzione = 400, senza cambiare nulla. */
   chiama(nome, a) {
-    const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
+    const extra = nome === 'prenota_modello' ? ['p_consenso?', 'p_utente?']
+      : ['prenota_modello_chiave', 'prenota_ricerca_chiave'].includes(nome) ? ['p_consenso?'] : [];
+    const vuole = FIRME[nome]?.concat(extra); if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
     const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni]);
     // Come now() in PostgreSQL: l'ora è una per tutta la transazione, anche a cavallo della mezzanotte.
     const vera = this.ora, adesso = vera(); this.ora = () => adesso;
@@ -145,9 +162,9 @@ export class DbApi {
 export const FIRME = {
   approvazione_di: ['p_utente', 'p_messaggio', 'p_impronta', 'p_repo', 'p_dati'],
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
-  prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
+  prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento', 'p_versione?'],
   prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
-  apri_lavoro: ['p_utente', 'p_turno'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
+  apri_lavoro: ['p_utente', 'p_turno', 'p_messaggio?', 'p_impronta?'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
   prenota_modello: ['p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
   restituisci_uso: ['p_utente', 'p_delta', 'p_pause', 'p_giorno'], correggi_uso: ['p_utente', 'p_delta', 'p_pause'], registra_esiti: ['p_esiti'],
 };

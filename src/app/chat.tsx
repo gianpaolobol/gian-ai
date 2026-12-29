@@ -55,10 +55,15 @@ function useBozza(allegato: Allegato | null) {
   const peso = useMemo(() => conAllegato('', allegato).length, [allegato]);
   const [stato, setStato] = useState<number | 'vuota' | 'pronta'>('vuota');
 
+  const ultimoStato = useRef(stato);
   const aggiorna = useCallback((t: string) => {
     testo.current = t;
     const n = t.length + peso;
-    setStato(n > TESTO_MAX ? n : t.trim() ? 'pronta' : 'vuota');
+    const prossimo = n > TESTO_MAX ? n : /\S/.test(t) ? 'pronta' : 'vuota';
+    if (prossimo !== ultimoStato.current) {
+      ultimoStato.current = prossimo;
+      setStato(prossimo);
+    }
     if (Platform.OS !== 'web') setNativo(t);
   }, [peso]);
   useLayoutEffect(() => aggiorna(testo.current), [aggiorna]);
@@ -134,24 +139,8 @@ export default function Chat() {
     if (e && meta.current?.dove === 'fondo') e.scrollTop = e.scrollHeight;
   }, [messaggi]);
 
-  // Prima misuriamo tutte le risposte visibili insieme, poi il browser può
-  // saltare quelle fuori schermo senza stimarne l’altezza o smontare il testo.
-  useLayoutEffect(() => {
-    if (Platform.OS !== 'web' || !foglio.current || typeof CSS === 'undefined' || !CSS.supports('content-visibility', 'auto')) return;
-    const righe = Array.from((foglio.current as unknown as HTMLElement).querySelectorAll<HTMLElement>('[data-risposta]'));
-    const altezze = righe.map((r) => r.getBoundingClientRect().height);
-    righe.forEach((r, i) => {
-      if (altezze[i] < 1000) return;
-      r.style.containIntrinsicBlockSize = `auto ${altezze[i]}px`;
-      r.style.contentVisibility = 'auto';
-    });
-    return () => {
-      for (const r of righe) {
-        r.style.removeProperty('content-visibility');
-        r.style.removeProperty('contain-intrinsic-block-size');
-      }
-    };
-  }, [dal, messaggi, larghezza]);
+  // Sul web le risposte hanno altezza reale anche fuori schermo. Il contenimento
+  // CSS isola la cronologia senza rimisurare tutte le righe a ogni aggiunta.
   // Sul web si corregge prima che lo schermo si ridisegni, così non si vede nemmeno un lampo.
   useLayoutEffect(() => { const e = nodo(), sopra = daSopra.current; if (e && sopra) { daSopra.current = null; e.scrollTop = sopra.y + e.scrollHeight - sopra.tutto; } }, [dal]);
   const aperta = useRef<string | null>(null);
@@ -456,6 +445,14 @@ export default function Chat() {
     ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), mostraFoto: () => ora.current.mostraFoto(), consenti: (c) => ora.current.consenti(c), tolto: (...a) => ora.current.tolto(...a),
   }), []);
 
+  // Digitazione, misuratore del microfono e tasto di scorrimento non cambiano la storia.
+  const righeChat = useMemo(() => messaggi.slice(dal).map((m, k) => {
+    const index = dal + k;
+    return m.ruolo === 'user'
+      ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
+      : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} chiesta={chiestaPer(messaggi, index)} fare={fare} />;
+  }), [messaggi, dal, ultimaMia, attesa, copiato, inLettura, basi, fare]);
+
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
   const cronologia = (
     <View style={s.cronologia}>
@@ -505,7 +502,7 @@ export default function Chat() {
 
         <View style={{ flex: 1 }}>
         {/* Niente elenco virtuale: smontava e rimisurava le risposte lunghe durante lo scorrimento, e su iPhone il testo saltava. */}
-        <ScrollView ref={lista} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" {...TOCCO}
+        <ScrollView ref={lista} style={[{ flex: 1 }, Platform.OS === 'web' && ({ contain: 'strict' } as object)]} keyboardShouldPersistTaps="handled" {...TOCCO}
           contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20 }, !messaggi.length && { justifyContent: 'center' }]}
           onLayout={(e) => { vista.current.alta = e.nativeEvent.layout.height; misura(); }}
           onScroll={({ nativeEvent: n }) => { vista.current = { y: n.contentOffset.y, alta: n.layoutMeasurement.height, tutto: n.contentSize.height }; misura(); }}
@@ -521,12 +518,7 @@ export default function Chat() {
             <View style={{ alignItems: 'center' }}><Pressable role="button" aria-label="Conversazione a voce" onPress={() => router.push('/voce')} style={({ pressed }) => [{ borderRadius: 999 }, pressed && { opacity: 0.7 }]}><Sfera dimensione={220} /></Pressable></View>
           ) : null}
           {dal > 0 && messaggi.length ? <Bottone testo="Mostra i messaggi precedenti" variante="testo" onPress={altri} /> : null}
-          {messaggi.slice(dal).map((m, k) => {
-            const index = dal + k;
-            return m.ruolo === 'user'
-              ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
-              : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} chiesta={chiestaPer(messaggi, index)} fare={fare} />;
-          })}
+          {righeChat}
             <View style={{ gap: 12 }}>
               {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
@@ -579,9 +571,9 @@ export default function Chat() {
             {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
               <TextInput {...INTERNO} {...ingresso} aria-label="Messaggio" onChangeText={scrivi} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
                 multiline style={s.ingresso}
-                onKeyPress={(e) => {
+                onKeyPress={Platform.OS !== 'web' || !larga ? undefined : (e) => {
                   const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
-                  if (Platform.OS === 'web' && larga && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
+                  if (n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
                 }} />
             )}
             {attesa ? <Tasto nome="ferma" etichetta="Interrompi" onPress={() => { interruttore.current?.abort(); }} />
@@ -656,7 +648,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
   }, [v.testo]);
   const { repo } = v;
   return (
-    <View {...(Platform.OS === 'web' ? { dataSet: { risposta: '1' } } : {})} style={{ gap: 10 }}>
+    <View style={{ gap: 10 }}>
       {p.testo ? <Markdown testo={p.testo} /> : null}
       {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} chiesta={chiesta} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
       {fonti.length ? (

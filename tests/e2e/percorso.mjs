@@ -178,7 +178,7 @@ try {
   passo('domanda a voce, trascrizione, risposta, scambio in cronologia, poi torna ad ascoltare');
 
   await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await detta.waitFor();
-  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await p.getByText(/richieste alle AI su/).waitFor(); await foto('13-impostazioni');
   assert.equal(await p.getByText('Collaudo dei fornitori').count(), 0);
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');
   passo('impostazioni e piani');
