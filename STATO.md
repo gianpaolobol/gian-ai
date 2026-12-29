@@ -3,6 +3,8 @@
 ## Cos'è
 Assistente personale per iOS, Android e web, scritto e a voce, che usa più modelli AI gratuiti con passaggio automatico dall'uno all'altro.
 
+[Codex] 2026-12-29 — K1. Dopo la scheda GitHub i file, la cronologia e le modifiche usano l’ID della repo. Verificare su repo di prova prima del rilascio.
+
 ## Fase
 `test interno`
 
@@ -16,16 +18,21 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
 5. Risposte in tempo reale (streaming).
 
+## Tempi di risposta
+[Codex] 2026-12-29 — Solo per richieste esatte di auguri o capacità della chat senza storico si evita una seconda AI. Attesa facoltativa ridotta per conti semplici. Restano le revisioni per temi delicati, dubbi e rigenerazioni.
+
 ## Chat lunghe in collaudo
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 
 ## Blocchi
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
-- GitHub: collegamento previsto acceso per decisione di Gian. Finché resta K1, non rinominare o sostituire le repo mentre Gian AI le usa. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
+- GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
 ## Precisazione sui link della PR 56
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
+## Coerenza delle risposte
+[Codex] 2026-12-29 — Controlli su date italiane, preferenze vegetariane, fonti prive di testo, documenti di viaggio e pontefice in carica. Date e ingredienti segnalati senza eliminare risposte ambigue. Da riconfrontare prima della pubblicazione.
 ## Proposte GitHub
 
 [Codex] 2026-12-29 — K4. La seconda tappa ricontrolla proprietario, messaggio e proposta quando apre il turno. Applicare 0014 dopo 0011 e prima del codice. Per tornare indietro ripristinare prima il codice, poi ritorno/0014.sql.
@@ -36,6 +43,9 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
+## Fluidità della cronologia web
+[Codex] 2026-12-29 — Isolate la lista scorrevole e le risposte Markdown, sostituite le misure forzate delle righe con ResizeObserver sui testi lunghi. Stress anche sui push in main, con soglie invariate.
+
 
 ## Registro aggiornamenti
 - 2026-12-29 [Codex] Ramo separato per i PDF. Su due build Expo web locali, somma dei cinque script iniziali compressi singolarmente con gzip livello 6: home da 1.043.488 a 484.382 byte, chat da 1.083.071 a 523.965 byte. Le librerie si scaricano al primo PDF. Tempi su iPhone ancora da misurare.
