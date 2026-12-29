@@ -415,6 +415,7 @@ uguale "la verifica dopo il rilascio è tutta vera" "$("${P[@]}" -f server/supab
 uguale "chi non ha ancora scelto non ha dato nulla nemmeno dopo il rilascio" "$("${P[@]}" -c "$SRV select leggi_consenso('$B')")" "{}"
 "${P[@]}" -c "drop schema riserva cascade" 2>/dev/null
 # Il rilascio della PR 44: copia, 0010 e 0011 in una sola transazione, verifica, ritorno.
+"${P[@]}" -c "insert into auth.users values ('$B','b@x.it') on conflict do nothing" -c "insert into conversazioni (utente,titolo) values ('$B','di B'),('$A','altra')" -c "insert into messaggi (conversazione,utente,ruolo,testo) select id,utente,'user','ciao '||titolo from conversazioni" -c "insert into ricordi (utente,testo) select '$A','r'||n from generate_series(1,500-(select count(*) from ricordi where utente='$A')) n" -c "insert into inviti values ('z@x.it',false) on conflict do nothing" -c "insert into consensi (utente,permessi,versione) values ('$B','{web}',2) on conflict (utente) do update set permessi='{web}'"
 "${P[@]}" -f server/supabase/rilascio/copia-0011.sql
 uguale "nemmeno la seconda copia si legge dall'app" "$(utente $A 'select count(*) from riserva_0011.messaggi' | grep -c 'permission denied')" 1
 due() { cat server/supabase/migrations/001[01]_*.sql; }
@@ -425,8 +426,24 @@ V() { "${P[@]}" -f server/supabase/rilascio/verifica-0011.sql; }
 uguale "la verifica della 0011 è tutta vera" "$(V | grep -c '|t$') $(V | grep -vc '|t$')" "6 0"
 "${P[@]}" -c "grant execute on function public.fine_turno to authenticated" -c "grant insert on public.turni_api to authenticated"
 uguale "e si accorge di un permesso di troppo" "$(V | grep -c '|f$')" 2
-"${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -f server/supabase/ritorno/0010.sql
-uguale "dopo il ritorno chat e ricordi sono quelli della copia" "$("${P[@]}" -c "select (select count(*) from messaggi)=(select count(*) from riserva_0011.messaggi) and (select count(*) from ricordi)=(select count(*) from riserva_0011.ricordi)")" t
+"${P[@]}" -c "revoke execute on function public.fine_turno from authenticated" -c "revoke insert on public.turni_api from authenticated"
+# La copia serve solo se si sa tornare indietro: dati persi, rovinati e nati dopo, con le migrazioni e dopo il loro ritorno.
+impronta() { "${P[@]}" -c "select md5(string_agg(x, ',' order by x)) from (select 'm'||to_jsonb(m)::text x from messaggi m where testo<>'dopo' union all select 'c'||to_jsonb(c)::text from conversazioni c union all select 'r'||to_jsonb(r)::text from ricordi r union all select 'i'||to_jsonb(i)::text from inviti i union all select 'p'||to_jsonb(p)::text from profili p union all select 's'||to_jsonb(s)::text from consensi s) y"; }
+GIUSTA=$(impronta); uguale "la prova ha dati di ogni tipo" "$("${P[@]}" -c "select (select count(*)>0 from messaggi) and (select count(*)>1 from conversazioni) and (select count(*)>500-1 from ricordi) and (select count(*)>0 from inviti) and (select count(*)>1 from profili) and (select count(*)>0 from consensi)")" t
+guasta() { "${P[@]}" -c "delete from conversazioni where titolo='resta'" -c "update conversazioni set titolo='rovinata'" -c "update ricordi set testo='rovinato' where id%2=0" -c "delete from ricordi where id%5=0" -c "update inviti set proprietario=not proprietario" -c "update consensi set permessi='{}'" -c "update messaggi set testo='rovinato'" -c "delete from profili where id='$B'" >/dev/null
+  "${P[@]}" -c "insert into messaggi (conversazione,utente,ruolo,testo) select id,utente,'user','dopo' from conversazioni limit 1" >/dev/null; }
+for quando in "con la 0011" "dopo il ritorno"; do
+  guasta; [ "$(impronta)" != "$GIUSTA" ] || exit 1
+  [ "$quando" = "con la 0011" ] && uguale "la verifica si accorge di righe cambiate o sparite" "$(V | grep -c '|f$')" 1
+  "${P[@]}" -f server/supabase/rilascio/ripristino-0011.sql
+  uguale "ripristino $quando: ogni riga identica, quelle nuove restano" "$(impronta) $("${P[@]}" -c "select count(*)>0 from messaggi where testo='dopo'")" "$GIUSTA t"
+  "${P[@]}" -c "delete from messaggi where testo='dopo'"
+  if [ "$quando" = "con la 0011" ]; then uguale "e la verifica torna tutta vera" "$(V | grep -c '|t$')" 6; "${P[@]}" -f server/supabase/ritorno/0011.sql; "${P[@]}" -f server/supabase/ritorno/0010.sql; fi
+done
+uguale "il limite dei ricordi è tornato attivo e un messaggio nuovo non riusa un numero vecchio" "$( (utente $A "insert into ricordi (testo) values ('uno di troppo')" || true) | grep -c 'memoria piena') $("${P[@]}" -c "insert into messaggi (conversazione,utente,ruolo,testo) select id,utente,'user','nuovo' from conversazioni limit 1 returning id > (select max(id) from riserva_0011.messaggi)" -c "delete from messaggi where testo='nuovo'")" "1 t"
+"${P[@]}" -c "delete from auth.users where id='$B'"; "${P[@]}" -f server/supabase/rilascio/ripristino-0011.sql
+uguale "un account eliminato dopo la copia non ricompare" "$("${P[@]}" -c "select (select count(*) from profili where id='$B')+(select count(*) from conversazioni where utente='$B')")" 0
+
 "${P[@]}" -c "drop schema riserva_0011 cascade" 2>/dev/null
 uguale "e si può rifare" "$("${P[@]}" -c "select count(*) from messaggi where testo='resta' and prova is null") $("${P[@]}" -c "select relrowsecurity from pg_class where relname='consensi'")" "1 t"
 echo "$n controlli superati"

@@ -10,7 +10,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Prossimi passi
-1. Primo rilascio limitato della PR 44, con GitHub e motore 3D spenti (`docs/RILASCIO.md`), poi prova su iPhone, compreso il parlato. Subito dopo: K1, K2, K3 e K4.
+1. Primo rilascio limitato della PR 44, con GitHub acceso e motore 3D spento (`docs/RILASCIO.md`), poi prova su iPhone, compreso il parlato. Subito dopo: K1, K2, K3 e K4.
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
 3. Voce personale: per ora resta quella del dispositivo; Gian la sostituirà quando vorrà (`VOCE_URL`, `VOCE_TOKEN`).
 4. Build TestFlight/APK. Richiesta di Gian (26/12/2026): lì la registrazione continua anche quando si passa a un'altra app, e in `src/server/guida.ts` le AI devono dirlo.
@@ -18,7 +18,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 
 ## Blocchi
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
-- GitHub: spento nella PR 44 finché le operazioni non sono legate all'identificativo della repo (K1). Lo accende solo Gian con `GITHUB_CONNETTORE=acceso`, dopo la revisione. Quanto segue vale da allora.
+- GitHub: Gian ha deciso di pubblicare con il collegamento acceso (`GITHUB_CONNETTORE=acceso`, non ancora impostata), conoscendo il rischio K1, che si corregge subito dopo.
 - GitHub: tutte le repo del proprietario sono collegate dal 26/12/2026, per decisione di Gian. `GITHUB_TOKEN_REPO` rigenerata da Gian il 26/12/2026, ora senza scadenza: serve una nuova pubblicazione e la prova online. La scrittura non è ancora stata revisionata da un'altra AI.
 
 ## Componenti condivisi
@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] PR 44: ripristino dei dati dalla copia, provato riga per riga su un database temporaneo; la verifica confronta i valori e non più il numero di righe (osservazione di Dot). Registrata la decisione di Gian: GitHub acceso. Il codice dell'app non cambia.
 - 2026-12-29 [Claude] PR 44, undicesima revisione di ChatGPT (K1): il collegamento con GitHub è spento di partenza, chiavi e permessi non toccati. K2–K4 registrati per dopo. Copia e verifica per la `0011` pronte e provate solo su un database temporaneo. Attende la verifica circoscritta.
 - 2026-12-28 [Claude] PR 44, decima revisione di ChatGPT (J1–J4): risposta del database legata a turno e chiave, approvazione legata al messaggio salvato e a una repo sola, corpi di errore letti prima della fine, conto delle dieci richieste separato per domanda nelle prove. La `0011` è cambiata, mai eseguita su Supabase. Provato solo con servizi finti. Da rivedere da ChatGPT.
 - 2026-12-28 [Claude] PR 44: la seconda tappa di un modello 3D spedisce la foto una volta sola (rilievo di Dot). Cambia la `0011`, mai eseguita sul database vero. Provata solo con servizi simulati; attende la decima revisione.

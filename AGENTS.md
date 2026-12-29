@@ -595,3 +595,11 @@ Dall'undicesima revisione di ChatGPT sulla PR 40 (`fe44a7a2`, K1), presa in cari
 - Non si accende finché letture e scritture non usano l'identificativo della repo, con revisione. Un controllo in più prima di una scrittura non basta.
 - Le abilità già lette restano nel database e si usano; non si aggiornano.
 - **Dopo il rilascio, registrati e non corretti:** K2, un permesso tolto vale dalla domanda successiva e non per quella già aperta; K3, `prova` di `apri_chiave` non lega il contenuto dei ricordi né il loro permesso, quindi niente ricordi riservati ai programmi; K4, una tappa valida scrive anche se il messaggio è stato cancellato da un'altra scheda (non raggiungibile con GitHub spento).
+
+## [Claude] Rettifica: GitHub acceso per decisione di Gian — 2026-12-29
+
+Prevale sulla sezione precedente dove dice di non accenderlo.
+
+- Descritto il rischio K1 e chiesto se lo accettava, Gian ha risposto: «GITHUB DEVE ESSERE ACCESO». Nel primo rilascio si imposta `GITHUB_CONNETTORE=acceso`. L'interruttore resta, spento di partenza, per poterlo chiudere senza toccare le chiavi.
+- K1 resta aperto e si corregge subito dopo. Fino ad allora non si rinominano o sostituiscono repo mentre Gian AI ci lavora. Con GitHub acceso torna raggiungibile anche K4.
+- Una copia dei dati si dichiara utile solo se il suo ripristino è stato provato: `rilascio/ripristino-0011.sql`, in `test:sql`.
