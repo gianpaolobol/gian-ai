@@ -187,3 +187,17 @@ it.skipIf(!PG)('se tutte le AI falliscono, la chiusura senza consegna consente s
   expect(chiusure).toEqual([[false, false, 'confermata']]);
   expect(d.uscite).toHaveLength(0);
 }, 60_000);
+
+it.skipIf(!PG)('K3 PostgreSQL e server concordano su ricordi Unicode e permessi', async () => {
+  const u = await persona(), k = await crea(u);
+  if (typeof k === 'string') throw new Error(k);
+  await altre[0].sql(`update chiavi_api set ricordi=true where utente='${u}'`);
+  await altre[0].sql(`insert into ricordi(utente,tipo,testo) values ('${u}','fatto','Caffè | "blu" 🌊'), ('${u}','regola','Breve')`);
+  const t = new Turno();
+  try {
+    const v = await chiaveAperta(t, k.impronta, 100, 1, 'cultura');
+    if (!v || v === 'limite') throw new Error('apertura');
+    expect(v.ricordi?.map(x => x.testo).sort()).toEqual(['Breve', 'Caffè | "blu" 🌊']);
+    expect(v.consenso).toContain('groq');
+  } finally { await fineTurno(t); }
+});
