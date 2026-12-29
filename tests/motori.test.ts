@@ -3,19 +3,20 @@ import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { puoCercare } from '@/server/destinatari';
-import { MODELLI, WEB_20B, perLaChat } from '@/server/modelli';
+import { MODELLI } from '@/server/modelli';
 import { rispondi } from '@/server/orchestratore';
 import { MOTORI, motoriAttivi } from '@/server/ricerca';
 
 const oggi = new Date().toISOString().slice(0, 10), env = { GROQ_API_KEY: 'g', TAVILY_KEY: 't', FORNITORI_GRATUITI_VERIFICATI: `groq:${oggi},tavily:${oggi}` }, acceso = { ...env, WEB_GROQ_20B: 'acceso' };
 const venti = MODELLI.find((m) => m.id === 'groq-20b')!;
 describe('GPT-OSS 20B come terzo motore', () => {
-  it('spento di partenza; acceso è l’ultimo e chat più ricerca restano entro 100 richieste', () => {
-    expect(motoriAttivi(env).map((m) => m.id)).toEqual(['web-groq', 'web-tavily']); expect(motoriAttivi(acceso).map((m) => m.id)).toEqual(['web-groq', 'web-tavily', 'web-groq-20b']);
-    expect(perLaChat(venti, env).giorno).toBe(100); expect(perLaChat(venti, acceso).giorno + WEB_20B).toBe(100); expect(MOTORI.find((m) => m.id === 'web-groq-20b')!.giorno).toBe(WEB_20B);
+  it('spento di partenza; acceso è l’ultimo e chat e ricerca usano lo stesso contatore di 100 richieste', () => {
+    expect(motoriAttivi(env).map((m) => m.id)).toEqual(['web-groq', 'web-tavily']); expect(motoriAttivi(acceso).map((m) => m.id)).toEqual(['web-groq', 'web-tavily', 'groq-20b']);
+    // Stesso id = stessa riga in uso_modelli: anche accendendolo a metà giornata, o con copie del server diverse, la somma non supera il limite.
+    const m = MOTORI.find((x) => x.id === 'groq-20b')!; expect(m.id).toBe(venti.id); expect(m.giorno).toBe(venti.giorno); expect(venti.giorno).toBe(100);
   });
   it('con dati riservati segue lo stesso permesso di Groq', () => {
-    const p = { proprietario: true, chiuso: true, consenso: ['web'] }; expect(puoCercare('web-groq-20b', p, {})).toBe(false); expect(puoCercare('web-groq-20b', { ...p, consenso: ['web', 'groq'] }, {})).toBe(true); expect(puoCercare('web-groq-20b', { ...p, consenso: ['web', 'groq'] }, { DESTINATARI_RISERVATI: 'tavily' })).toBe(false);
+    const p = { proprietario: true, chiuso: true, consenso: ['web'] }; expect(puoCercare('groq-20b', p, {})).toBe(false); expect(puoCercare('groq-20b', { ...p, consenso: ['web', 'groq'] }, {})).toBe(true); expect(puoCercare('groq-20b', { ...p, consenso: ['web', 'groq'] }, { DESTINATARI_RISERVATI: 'tavily' })).toBe(false);
   });
   it('risponde quando gli altri due sono esauriti, con il suo nome', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {}); const usati: string[] = [], fermi = new Set<string>();

@@ -106,8 +106,8 @@ const CARTELLE = /\b(cartell[ae]|sottocartell[ae]|director(y|ies)|struttur[ae])\
 async function cartelleRepo(): Promise<(Repo & { cartelle: string[] | null })[] | null> {
   // Con un elenco ristretto la domanda porterebbe qui anche le cartelle di repo non ammesse, prima di scartarle: si resta all'elenco.
   if (!tutte()) return null;
-  const r = await github('/graphql', { method: 'POST', corpo: { query: 'query Cartelle{viewer{repositories(first:100,affiliations:OWNER,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{databaseId nameWithOwner isPrivate description pushedAt owner{login} object(expression:"HEAD:"){... on Tree{entries{name type}}}}}}}' } });
-  const v = r.ok ? ((await r.json().catch(() => null)) as any) : null, nodi = v?.errors ? null : v?.data?.viewer?.repositories?.nodes;
+  const r = await github('/graphql', { method: 'POST', corpo: { query: 'query Cartelle($di:String!){repositoryOwner(login:$di){repositories(first:100,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{databaseId nameWithOwner isPrivate description pushedAt owner{login} object(expression:"HEAD:"){... on Tree{entries{name type}}}}}}}', variables: { di: PROPRIETARIO } } });
+  const v = r.ok ? ((await r.json().catch(() => null)) as any) : null, nodi = v?.errors ? null : v?.data?.repositoryOwner?.repositories?.nodes;
   if (!Array.isArray(nodi)) return null;
   return nodi.filter((x) => x && typeof x.nameWithOwner === 'string' && ammessa({ id: x.databaseId, private: x.isPrivate, description: x.description, owner: x.owner, default_branch: '' })).map((x) => ({
     nome: x.nameWithOwner, privato: x.isPrivate !== false, descrizione: x.description ?? '', aggiornato: String(x.pushedAt ?? '').slice(0, 10),

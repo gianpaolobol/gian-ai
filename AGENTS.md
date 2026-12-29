@@ -691,3 +691,15 @@ Richiesta di Gian. Tutto in `src/server/profondita.ts`, senza altre AI in mezzo.
 - La seconda domanda nasce da `base`, già passata da `recapitiDiLavoro`: chi aggiunge un'altra strada parte da lì, mai dalla domanda grezza.
 - «Approfondisci», «confronta», «nel dettaglio» fanno partire prima Tavily. Altrimenti comincia Groq, che cerca per conto suo: lì questa profondità non c'è.
 - `include_usage` dice i crediti usati: se una ricerca ne costa più di uno si scrive nel registro, senza parole dell'utente.
+
+## [Claude] Rettifica: rilievi di Dot sulle PR 45-53 — 2026-12-29
+
+Prevale sulle sezioni precedenti dove dicono altro.
+
+- **Persone.** Il perimetro sta solo in `src/server/persone.ts`, uguale per Groq, Tavily, archivi, seguito e seconda ricerca. Ogni dato chiesto si giudica guardando di chi è: un'azienda o un mestiere altrove nella frase non aprono nulla. Un caso nuovo si aggiunge a `CHIUSE` o `APERTE` in `tests/rilievi-dot.test.ts`, che prova il percorso vero con zero invii. Una domanda privata di prima non viaggia con quella nuova.
+- **Link con una chiave.** Da solo si apre solo su un servizio di condivisione noto (`DI_CONDIVISIONE`); altrove basta un ordine («Leggi …»). «Non aprire» vale. La pagina letta è riservata come un file: stessi permessi, chat chiusa anche dopo.
+- **Memoria comune.** Non va ai motori di ricerca né a chi addestra (`memoriaSua`); se serve alla domanda, chi non può leggerla risponde per ultimo. Le voci guaste si scartano in `abilitaValide`.
+- **GPT-OSS 20B.** Ricerca e chat usano lo stesso id, `groq-20b`, quindi lo stesso contatore. `WEB_20B` e `perLaChat` non esistono più. `Prova motori` parla solo con Groq, riceve solo la sua chiave e si ferma al primo esito diverso da 200.
+- **Seconda ricerca.** Mai se la domanda esclude qualcosa, se il costo della prima non è dichiarato o supera un credito. Oltre un credito Tavily si ferma fino a domani. Costa un credito in più: non è «allo stesso costo».
+- **Repo.** Le cartelle si chiedono per nome del proprietario, non per titolare della chiave. Un rifiuto o due nomi non scelgono nulla, con o senza la parola «repo».
+- Limite: sono regole sulle parole. Riconoscono le frasi comuni, non ogni formulazione.

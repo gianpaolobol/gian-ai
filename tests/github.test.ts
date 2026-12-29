@@ -151,19 +151,19 @@ const conGrafo = (risposta: () => Response) => { const prima = fetch; vi.stubGlo
 it('le cartelle di tutte le repo arrivano in una richiesta, solo di quelle ammesse', async () => {
   vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte');
   const e = [{ name: 'src', type: 'tree' }, { name: 'README.md', type: 'blob' }];
-  conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: [nodo(7, 'penna-viva', 'gianpaolobol', e), nodo(8, 'altra', 'gianpaolobol', e), nodo(7, 'finta', 'altri', e), null] } } } }));
+  conGrafo(() => Response.json({ data: { repositoryOwner: { repositories: { nodes: [nodo(7, 'penna-viva', 'gianpaolobol', e), nodo(8, 'altra', 'gianpaolobol', e), nodo(7, 'finta', 'altri', e), null] } } } }));
   const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'Elenca le repo e le cartelle' }))).json();
   expect(fonti).toContain('gianpaolobol/penna-viva (privato): src'); expect(fonti).toContain('gianpaolobol/altra (privato): src'); expect(fonti).not.toMatch(/finta|README/);
   expect(richieste.filter((r) => r.url.includes('api.github.com'))).toHaveLength(1);
 });
 it('senza cartelle, o se GitHub non le dà, resta l’elenco', async () => {
-  for (const no of [() => new Response('x', { status: 502 }), () => Response.json({ errors: [{}] }), () => new Response('non json'), () => Response.json({ data: { viewer: null } })]) {
+  for (const no of [() => new Response('x', { status: 502 }), () => Response.json({ errors: [{}] }), () => new Response('non json'), () => Response.json({ data: { repositoryOwner: null } })]) {
     conGrafo(no); const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'le cartelle' }))).json(); expect(fonti).toContain('penna-viva'); expect(fonti).not.toContain('con le cartelle');
   }
 });
 it('molte repo: non si supera lo spazio e si dice quante mancano', async () => {
   vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte'); const e = Array.from({ length: 12 }, (_, i) => ({ name: `cartella-${i}`, type: 'tree' }));
-  conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: Array.from({ length: 100 }, (_, i) => nodo(i + 1, `repo-${i}`, 'gianpaolobol', e)) } } } }));
+  conGrafo(() => Response.json({ data: { repositoryOwner: { repositories: { nodes: Array.from({ length: 100 }, (_, i) => nodo(i + 1, `repo-${i}`, 'gianpaolobol', e)) } } } }));
   const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'cartelle' }))).json(); expect(fonti.length).toBeLessThanOrEqual(MAX_FONTI); expect(fonti).toMatch(/Altre \d+ repo non ci stanno/);
 });
 

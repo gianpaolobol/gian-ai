@@ -24,7 +24,7 @@ beforeEach(() => {
       return new Response(null, { status: 204 });
     }
     fuori.push({ url, corpo: a });
-    if (url.includes('tavily')) return Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/a', content: 'Testo', raw_content: 'Testo della pagina. '.repeat(20) }] });
+    if (url.includes('tavily')) return Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/a', content: 'Testo', raw_content: 'Testo della pagina. '.repeat(20) }], usage: { credits: 1 } });
     return Response.json({ choices: [{ message: { content: ai() } }] });
   });
 });

@@ -15,6 +15,7 @@ import { MODELLI } from '@/server/modelli';
 import { DATI, CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
+import { linkPrivato } from '@/server/ricerca';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
 import { Esaurito, rispondi, type Messaggio, type Pause } from '@/server/orchestratore';
@@ -48,6 +49,8 @@ export const POST = rotta(async (req) => {
   // sconosciuta spegneva la ricerca dal secondo messaggio in poi (segnalato da Gian il 26/12/2026).
   if (corpo.riservata !== false && !prima.size) prima.add('?');
   if (fonti) prima.add('g');
+  // La pagina aperta da un link con una chiave è riservata come un file: stessi permessi, stesse AI, e la chat resta chiusa anche dopo (rilievo di Dot sulla PR 50).
+  if (utente.proprietario && linkPrivato(messaggi.at(-1)!.testo)) prima.add('f');
   // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
   const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
   const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), originale = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));

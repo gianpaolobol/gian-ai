@@ -125,10 +125,13 @@ function accetta(esito: string): void {
   throw new ErroreApi(stato, esito, messaggio);
 }
 
+/** Una voce guasta si scarta qui: più avanti farebbe cadere la rotta con il turno già aperto (rilievo di Dot sulla PR 47). */
+const abilitaValide = (v: unknown): AbilitaScelta[] => (Array.isArray(v) ? v : []).filter((x): x is AbilitaScelta => oggetto(x) && typeof x.id === 'string' && typeof x.nome === 'string' && Array.isArray(x.voci))
+  .map((x) => ({ ...x, voci: x.voci.filter((y: unknown) => oggetto(y) && typeof y.titolo === 'string' && typeof y.testo === 'string') }));
 /** Prenota l'uso, apre il turno e legge ciò che l'orchestratore ha imparato, in una sola richiesta. */
 export async function iniziaChat(utente: string, secondi: number, argomento: Argomento, esiti: Esito[], testo: string | null, turno: Turno): Promise<{ classifica: Classifica; abilita: AbilitaScelta[]; consenso: Consenso }> {
   const v = await apri<Record<string, unknown>>(turno, 'inizia_chat', { p_utente: utente, p_secondi: secondi, p_argomento: argomento, p_esiti: esiti, p_testo: testo }, secondi, esitoChat);
-  return { classifica: Array.isArray(v.classifica) ? v.classifica : [], abilita: Array.isArray(v.abilita) ? v.abilita : [], consenso: capisciConsenso(v.consenso) };
+  return { classifica: Array.isArray(v.classifica) ? v.classifica : [], abilita: abilitaValide(v.abilita), consenso: capisciConsenso(v.consenso) };
 }
 /**
  * Il turno di una rotta che non prenota l'uso ma spedisce, scrive o consegna: GitHub, modelli 3D, giudizi, abilità, inviti. Senza, un account eliminato

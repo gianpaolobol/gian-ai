@@ -1,4 +1,6 @@
-import { WEB_20B, cerca20b, fornitoreVerificato } from './modelli';
+import { cerca20b, fornitoreVerificato } from './modelli';
+import { DA_RISERVATO } from './persone';
+export { recapitiDiLavoro, vitaPrivata } from './persone';
 import type { Candidato, Pause } from './orchestratore';
 import type { Trovata } from './profondita';
 
@@ -6,17 +8,17 @@ import type { Trovata } from './profondita';
  * Ricerca sul web, uguale per tutti gli utenti e per tutte le AI. I motori si cambiano solo qui.
  * - Groq cerca e risponde in una sola richiesta (GPT-OSS 120B con `browser_search`).
  * - Tavily restituisce solo risultati: la risposta la scrive l'AI di turno. 1.000 crediti al mese, una ricerca semplice ne usa uno.
- * - Il terzo, GPT-OSS 20B con lo stesso strumento, ha un suo limite di 100 richieste al giorno. Resta spento finché `WEB_GROQ_20B=acceso` non lo accende:
- *   prima va confrontato con il workflow `Prova motori`. Acceso, la chat ne lascia 30 (`WEB_20B` in modelli.ts).
+ * - Il terzo, GPT-OSS 20B con lo stesso strumento, usa lo stesso contatore della chat (`groq-20b`): insieme non superano mai 100 richieste al giorno,
+ *   nemmeno accendendolo a metà giornata. Resta spento finché `WEB_GROQ_20B=acceso`: prima va confrontato con il workflow `Prova motori`.
  * Verificati il 25/12/2026: gratuiti, senza carta, utilizzabili in un'app per altre persone.
  */
-export type Motore = Candidato & { id: 'web-groq' | 'web-tavily' | 'web-groq-20b' };
+export type Motore = Candidato & { id: 'web-groq' | 'web-tavily' | 'groq-20b' };
 export const MOTORI: (Motore & { chiave: string; /** Assente = i risultati li legge l'AI di turno. */ ia?: { modello: string; id: string; etichetta: string } })[] = [
   { id: 'web-groq', fornitore: 'groq', minuto: 1, giorno: 30, chiave: 'GROQ_API_KEY', ia: { modello: 'openai/gpt-oss-120b', id: 'groq-120b', etichetta: 'GPT-OSS 120B' } },
   { id: 'web-tavily', fornitore: 'tavily', minuto: 10, giorno: 32, chiave: 'TAVILY_KEY' },
-  { id: 'web-groq-20b', fornitore: 'groq', minuto: 1, giorno: WEB_20B, chiave: 'GROQ_API_KEY', ia: { modello: 'openai/gpt-oss-20b', id: 'groq-20b', etichetta: 'GPT-OSS 20B' } },
+  { id: 'groq-20b', fornitore: 'groq', minuto: 5, giorno: 100, chiave: 'GROQ_API_KEY', ia: { modello: 'openai/gpt-oss-20b', id: 'groq-20b', etichetta: 'GPT-OSS 20B' } },
 ];
-export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] => MOTORI.filter((m) => (m.id !== 'web-groq-20b' || cerca20b(env)) && env[m.chiave] && fornitoreVerificato(m.fornitore, env));
+export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] => MOTORI.filter((m) => (m.id !== 'groq-20b' || cerca20b(env)) && env[m.chiave] && fornitoreVerificato(m.fornitore, env));
 
 export type Fonte = { titolo: string; url: string; testo: string };
 export type Salvata = { testo: string; modello: string; fornitore: string; id: string };
@@ -84,13 +86,20 @@ const LINK = /(?:https?:\/\/|\b(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,20}\/)[^\s<>"'�
  */
 export const linkPrivato = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && nascosto(u)); });
 /**
- * Un link di condivisione o firmato apre un documento; questi aprono un account: password, sessioni, chiavi di servizi, accessi e recuperi.
+ * Un link di condivisione apre un documento; questi aprono un account: password, sessioni, chiavi di servizi, accessi e recuperi.
  * Restano fermi anche per il proprietario: letti da un programma si consumano o consegnano l'accesso.
  */
-const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?in|magic|activat|attiva|unsubscribe|disiscri)/i;
+const DI_ACCESSO = /^(.*(password|passwd|secret|api_?key|session_?id|access_?token|refresh_?token|id_?token)|session|sid|pwd|jwt|auth|code)$/i, PAGINA_DI_ACCESSO = /(session|reset|recover|recuper|verif|confirm|conferm|log-?in|sign-?in|sso|oauth|magic|activat|attiva|account|unsubscribe|disiscri)/i;
 export const linkDiAccesso = (testo: string) => [...testo.matchAll(LINK)].some(([g]) => { const u = apri(g); return Boolean(u && (u.username || u.password || [...u.searchParams.keys()].some((k) => DI_ACCESSO.test(k)) || PAGINA_DI_ACCESSO.test(u.pathname))); });
-/** Ha incollato il link per farlo leggere? Dentro una mail da correggere è solo testo e non si apre. */
-export const daLeggere = (testo: string) => { const t = testo.replace(LINK, ' ').trim(); return t.length < 12 || /^\W*(?:gian ai[, ]+)?(?:puoi |potresti |mi )?(legg|apri|riassum|riassunt|guard|analizz|controll|estra|spieg|cosa (dice|contiene|c['’]è)|che (cosa )?(dice|c['’]è)|di (che )?cosa parla)/i.test(t); };
+/** Servizi in cui quel codice è la condivisione di un documento, e gli archivi con indirizzo firmato. Altrove un «token» può essere qualunque cosa. */
+const DI_CONDIVISIONE = /(^|\.)(docs\.google\.com|drive\.google\.com|dropbox\.com|1drv\.ms|onedrive\.live\.com|sharepoint\.com|icloud\.com|wetransfer\.com|we\.tl|notion\.(so|site)|canva\.com|figma\.com|s3[.\w-]*\.amazonaws\.com|storage\.googleapis\.com)$/i;
+/** «Leggi …», «Riassumi …»: un ordine esplicito su quel link. */
+const ORDINE_LINK = /^\W*(?:gian ai[, ]+)?(?:puoi |potresti |mi )?(legg|apri|riassum|riassunt|guard|analizz|controll|estra|spieg|cosa (dice|contiene|c['’]è)|che (cosa )?(dice|c['’]è)|di (che )?cosa parla)/i, NON_APRIRLO = /(?<!\p{L})(?:non|senza|mai|evita(?: di)?)\s+(?:\p{L}+\s+)?(?:apr|legg|guard|visit|consult|usar)/iu;
+const senzaLink = (testo: string) => testo.replace(LINK, ' ').trim();
+/** Ha incollato il link per farlo leggere? Dentro una mail da correggere è solo testo, e «non aprire» vuol dire non aprire. */
+export const daLeggere = (testo: string) => { const t = senzaLink(testo); return !NON_APRIRLO.test(t) && (!t || ORDINE_LINK.test(t)); };
+/** Incollato da solo si apre soltanto un link di condivisione riconosciuto; su un altro sito serve l'ordine esplicito. */
+export const linkRiconosciuto = (testo: string) => ORDINE_LINK.test(senzaLink(testo)) || [...testo.matchAll(LINK)].every(([g]) => { const u = apri(g); return !u || !nascosto(u) || DI_CONDIVISIONE.test(u.hostname); });
 /** Ciò che resta di quei link nel testo che va alle AI: solo il sito. */
 export const oscuraLink = (testo: string) => testo.replace(LINK, (g) => { const u = apri(g); return u && nascosto(u) ? `${u.origin}/[link privato tolto]` : g; });
 
@@ -121,34 +130,6 @@ const DI_CASA = /\b(mi[oaei]|miei|nostr[oaie]|di me|su di me|gian ai|quest[ao] (
 /** Le parole per creare qualcosa: nominare un ristorante mentre si scrive il suo menù non è una ricerca. */
 const parlaDiQualcuno = (t: string) => !DI_CASA.test(t) && !DA_CREARE.test(t) && SOGGETTO.some((r) => r.test(t));
 
-/**
- * Casa, recapiti privati, spostamenti e salute di una persona: non si cercano, qualunque AI risponda e comunque sia scritto il nome (rilievo di Dot sulla PR 46).
- * Nel dubbio si chiude: chi vuole il telefono di uno studio o di un'azienda lo dice e la ricerca parte.
- */
-const PRIVATO = /\b(dov['’ ]?\s?e? ?(abita|vive|dorme|risiede|sta di casa)|(indirizzo|via|citofono) (di casa|privato|personale)|a che indirizzo|residenza di|domicilio di|(il |numero di |numero )?(cellulare|telefonino)( privato| personale)? di|(numero|telefono|email|mail|recapit[oi]|contatt[oi]) (privat[oiae]|personal[ei])|targa di|codice fiscale di|spostamenti di|abitudini di|a che ora (esce|torna|rientra)|dove si trova (adesso|ora|in questo momento)|(malatti[ae]|diagnosi|cartella clinica|stato di salute|salute|terapi[ae]) (di|ha|del|della)|di (cosa|che|quale)( malattia| patologia)? (è malat[oa]|soffre)|è incinta)(?!\p{L})/iu;
-/** Non è una persona: aziende, animali, prodotti, luoghi. Un articolo da solo («dove vive il panda») non è un nome. */
-const NON_PERSONA = /\b(fondazione|associazione|cooperativa|onlus|consorzio|condominio|aziend[ae]|ditta|societ[aà]|studio|negozio|ristorante|trattoria|osteria|pizzeria|hotel|albergo|farmacia|clinica|ospedale|comune|ufficio|assistenza|servizio clienti|srl|spa|marca|fascia|generazione|lavoro|auto|moto|animal[ei]|piant[ae]|fung[oh]i?|malattia di (alzheimer|parkinson|crohn|lyme))\b/i;
-const VICINO = /\b(vicin[oa]|ex|mogli?e|marito|fidanzat[oa]|ragazz[oa]|amic[oa]|colleg[ah]i?|capo|insegnante|prof(essore|essoressa)?|dottor(e|essa)?|signor[ae]?)\b/i;
-/** «Targa di Bologna»: una provincia, non il proprietario di un'auto. Se segue un altro nome resta una persona. */
-const TARGA_LUOGO = /\btarg(?:a|he) di (?:agrigento|alessandria|ancona|aosta|arezzo|asti|bari|bergamo|bologna|bolzano|brescia|cagliari|catania|como|cremona|cuneo|ferrara|firenze|foggia|forl[iì]|genova|grosseto|latina|lecce|livorno|lucca|mantova|messina|milano|modena|napoli|novara|padova|palermo|parma|pavia|perugia|pesaro|pescara|piacenza|pisa|pistoia|prato|prova|ravenna|reggio emilia|reggio calabria|rimini|roma|rovigo|salerno|sassari|savona|siena|siracusa|taranto|torino|trento|treviso|trieste|udine|varese|venezia|verona|vicenza|viterbo)(?!\s+\p{L}|\p{L})/iu;
-/** Un cellulare è spesso un numero di lavoro (rilievi di Gian, 29/12/2026): si cerca comunque sia scritta la domanda, ma cercando i recapiti di lavoro (`recapitiDiLavoro`), gli unici che si riportano. */
-const CELLULARE = /\b(il |numero di |numero )?(cellulare|telefonino) di(?!\p{L})/iu;
-/** Il numero di un ex, di un vicino o di un familiare non è un recapito di lavoro. */
-const NUMERO_DI_LEGAME = /\b(cellulare|telefonino|telefono|numero)\b.{0,40}?(?<!\p{L})(mi[oa]|tu[oa]|su[oa])\s+(vicin[oa]|ex|moglie|marito|fidanzat[oa]|compagn[oa]|ragazz[oa])(?!\p{L})/iu;
-const LEGAME = /(?<!\p{L})(vicin[oa]|ex|moglie|marito|fidanzat[oa]|compagn[oa]|ragazz[oa])(?!\p{L})/iu;
-export function vitaPrivata(testo: string): boolean {
-  // Si toglie solo la richiesta del numero: se la stessa frase chiede anche casa o spostamenti resta chiusa.
-  if (testo.length < 2_000 && NUMERO_DI_LEGAME.test(testo)) return true;
-  if (testo.length < 2_000 && CELLULARE.test(testo) && !LEGAME.test(testo)) return PRIVATO.test(testo.replace(new RegExp(CELLULARE.source, 'giu'), ' '));
-  const m = testo.length < 2_000 ? PRIVATO.exec(testo) : null;
-  if (!m || NON_PERSONA.test(testo) || (/^targa/i.test(m[0]) && TARGA_LUOGO.test(testo))) return false;
-  const resto = testo.slice(m.index + m[0].length).replace(/[?!.,;:]+/g, ' ').trim();
-  if (VICINO.test(resto) || /^(?:\S+\s+){0,3}\p{Lu}\p{L}+/u.test(resto)) return true;
-  // Tutto minuscolo, come si scrive in fretta o si detta: due parole senza articolo davanti sono un nome.
-  return /^(?!(il|lo|la|i|gli|le|l|un|uno|una|chi|cui|tutti|ogni)\b)\p{L}{2,}\s+\p{L}{2,}/iu.test(resto);
-}
-/** Al motore va la richiesta dei recapiti di lavoro, non del cellulare di una persona. */
-export const recapitiDiLavoro = (parole: string) => parole.replace(new RegExp(CELLULARE.source, 'giu'), ' contatti di lavoro di').trim();
 /** «Non cercare»: nessun motore parte, nemmeno se lo chiede l'AI. */
 export const senzaWeb = (testo: string) => /\b(non cercare|senza cercare|non (andare|guardare) (su|sul|in) (internet|web|rete)|senza (internet|web))\b/i.test(testo);
 
@@ -170,7 +151,7 @@ export function vaCercato(testo: string): boolean {
   if (linkIn(testo)) return true;
   if (SA_CERCARE.test(testo.trim())) return false;
   if (testo.length < 600 && ORDINE.test(testo)) return true;
-  if (testo.length > 600 || SCRITTURA.test(testo)) return false;
+  if (testo.length > 600 || SCRITTURA.test(testo) || DA_RISERVATO.test(testo)) return false;
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
   if (socialIn(testo) && !DA_CREARE.test(testo) && (/\b(cercare|trova(mi|re)?)\b/i.test(testo) || (DOMANDA.test(testo) && !CAPACITA.test(testo)))) return true;
   if (eConto(testo)) return false;

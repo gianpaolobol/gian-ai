@@ -21,9 +21,11 @@ jobs:
         env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
         run: |
           # Ambiente `development`: ci stanno solo le chiavi delle AI e dei motori. Mai quello di produzione.
-          trap 'rm -f "$RUNNER_TEMP/ai"' EXIT
+          trap 'rm -f "$RUNNER_TEMP/ai" "$RUNNER_TEMP/groq"' EXIT
           npx --yes eas-cli@28.5.0 env:pull development --non-interactive --path "$RUNNER_TEMP/ai" > /dev/null
           if grep -oE '^[A-Z0-9_]+=' "$RUNNER_TEMP/ai" | grep -vE '^(GEMINI_API_KEY|GROQ_API_KEY|OPENROUTER_APIKEY|CLOUDFLARE_TOKEN|CLOUDFLARE_ACCOUNT_ID|TAVILY_KEY|FORNITORI_GRATUITI_VERIFICATI)=$' > /dev/null; then echo "::error::nell'ambiente development c'è una variabile non prevista"; exit 1; fi
           while IFS='=' read -r k v; do v="${v%\"}"; v="${v#\"}"; [ -n "$v" ] && echo "chiave presente: $k" && [ "$k" != FORNITORI_GRATUITI_VERIFICATI ] && echo "::add-mask::$v"; done < "$RUNNER_TEMP/ai"
           unset EXPO_TOKEN
-          node --env-file="$RUNNER_TEMP/ai" tests/motori/prova.mjs
+          # Allo strumento arriva solo la chiave che gli serve.
+          grep -E '^GROQ_API_KEY=' "$RUNNER_TEMP/ai" > "$RUNNER_TEMP/groq"; rm -f "$RUNNER_TEMP/ai"
+          node --env-file="$RUNNER_TEMP/groq" tests/motori/prova.mjs
