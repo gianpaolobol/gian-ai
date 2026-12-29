@@ -67,14 +67,14 @@ Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): il rilascio limitato pr
 
 ### Prima
 1. Su Expo `GITHUB_CONNETTORE=acceso`, da impostare al momento della pubblicazione; `MOTORE_3D` non deve esistere. Le chiavi di GitHub restano dove sono. Finché K1 non è corretto non si rinominano o sostituiscono repo mentre Gian AI ci lavora.
-2. Qualifica della `0011` in un database separato, mai quello vero: `0010`, `0011`, `verifica-0011.sql`, ritorno, di nuovo `0011`. In locale lo fa `npm run test:sql` su PostgreSQL 16, con sessioni insieme; su un progetto Supabase di prova (gratuito) resta da fare, perché ruoli e API lì sono quelli veri.
+2. Qualifica della `0011` in un database separato, mai quello vero: `0010`, `0011`, `controllo-0011.sql`, `verifica-0011.sql`, ritorno, di nuovo `0011`. In locale lo fa `npm run test:sql` su PostgreSQL 16, con sessioni insieme; su un progetto Supabase di prova (gratuito) resta da fare, perché ruoli e API lì sono quelli veri.
 3. Prova minima nell'ambiente di prova, con due ospiti inventati: ognuno vede solo le sue chat e i suoi ricordi; una chiave annullata durante una risposta; un account eliminato durante una risposta, con più copie del server; app chiusa a metà (`runTask`); nessun fornitore a pagamento quando i gratuiti sono esauriti; Safari e Chrome.
 
 ### Database vero, con l'app online ancora vecchia
-1. `rilascio/copia-0011.sql`. 2. `0010`, poi `0011`, in una sola transazione. 3. `rilascio/verifica-0011.sql`: sei righe, tutte `true`. 4. Solo dopo si pubblica.
+1. In una sola transazione: `begin;`, `rilascio/copia-0011.sql`, `0010`, `0011`, `rilascio/controllo-0011.sql`, `commit;`. Le scritture aspettano qualche secondo; se un solo dato cambia si annulla tutto. 2. `rilascio/verifica-0011.sql`: cinque righe, tutte `true`. 3. Solo dopo si pubblica.
 
 ### Se mancano o sono cambiati dei dati
-`rilascio/ripristino-0011.sql`: riporta profili, chat, messaggi, ricordi, inviti e permessi ai valori della copia, tutto o niente. Ciò che è nato dopo resta; ricompare anche ciò che una persona ha cancellato dopo la copia. Provato su PostgreSQL 16 temporaneo con righe cancellate e rovinate, prima e dopo il ritorno. La copia sta nello stesso database: non protegge da un guasto di Supabase. Contatori d'uso e voti delle AI non si ripristinano.
+`rilascio/ripristino-0011.sql`: solo per dati persi davvero e con il sì di Gian. Riporta profili, chat, messaggi e ricordi ai valori della copia, tutto o niente. Mai inviti e permessi: potrebbe riaccendere ciò che è stato revocato. Ciò che è nato dopo resta; ricompare anche ciò che una persona ha cancellato dopo la copia. Provato su PostgreSQL 16 temporaneo con righe cancellate e rovinate, prima e dopo il ritorno. La copia sta nello stesso database: non protegge da un guasto di Supabase. Contatori d'uso e voti delle AI non si ripristinano.
 
 ### Ritorno
 Prima si ripubblica `35b10e4`, poi `ritorno/0011.sql` e `ritorno/0010.sql`. Si perdono chiavi dei programmi, conti dell'API, turni e legami delle proposte. Chat e ricordi restano. `riserva_0011` si toglie entro 7 giorni.
