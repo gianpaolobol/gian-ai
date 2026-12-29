@@ -321,7 +321,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
     if (linkPrivato(chiesto)) return nulla('Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.');
     // Un punto solo per ogni strada: domanda, seguito («e il suo cellulare?»), parole scelte da un'AI.
-    if ([ultima, chieste, conSeguito(chiesteDaLui)].some(vitaPrivata)) return nulla('Non cerco dove abita una persona, i suoi recapiti privati o i suoi spostamenti. Posso cercare ciò che è pubblico: lavoro, ruolo, aziende, pubblicazioni, incarichi. Se è un professionista o un’azienda, chiedimi i recapiti dell’attività.');
+    if ([ultima, chieste, conSeguito(chiesteDaLui)].some(vitaPrivata)) return nulla('Non cerco dove abita una persona, i suoi recapiti privati o i suoi spostamenti. Posso cercare ciò che è pubblico: lavoro, ruolo, aziende, pubblicazioni, incarichi. Se ti serve un numero di lavoro, scrivi il mestiere o «di lavoro»: per esempio «cellulare di lavoro di» e il nome.');
     const passato = passatoDi(ultima);
     const trovato = passato || link ? null : temaDi(ultima);
     // YouTube e le reti aperte hanno una via diretta; gli altri social restano a Tavily.

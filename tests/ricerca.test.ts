@@ -296,3 +296,11 @@ it('lavoro, studi e profili pubblici di una persona nominata si cercano; la vita
   for (const t of ['Che lavoro mi consigli?', 'Che studi servono per fare il geometra?', 'Dove ha lavorato di più il ferro?', 'Tutto quello che si sa fare con la pasta', 'Il mio profilo è troppo lungo?']) expect(vaCercato(t), t).toBe(false);
   for (const t of ['Dove abita Mario Rovelli?', 'Numero di cellulare di Mario Rovelli', 'Spostamenti di Mario Rovelli', 'Tutto quello che trovi su dove abita Mario Rovelli']) expect(vitaPrivata(t), t).toBe(true);
 });
+
+it('il cellulare di lavoro si cerca, quello di una persona qualunque no', () => {
+  for (const t of ['Numero di cellulare di Mario Rovelli, idraulico', 'Cellulare di Anna Verdini architetta', 'Cellulare di lavoro di Mario Rovelli', "Cellulare dell'elettricista Mario Rovelli"]) {
+    expect(vitaPrivata(t), t).toBe(false);
+    expect(vaCercato(t), t).toBe(true);
+  }
+  for (const t of ['Numero di cellulare di Mario Rovelli', 'Cellulare di Mario Rovelli e dove abita, è un idraulico', 'Dove abita Mario Rovelli, avvocato?', 'Cellulare privato di Mario Rovelli, idraulico', 'Cellulare di Anna Verdini, la mia ex, avvocata']) expect(vitaPrivata(t), t).toBe(true);
+});
