@@ -25,7 +25,9 @@ beforeAll(async () => {
   await gruppo[0].sql('update impostazioni set attivo=true, max_richieste_giorno=1000000, max_richieste_minuto_utente=100000, richieste=0'); await gruppo[0].sql('update piani set secondi_giorno=1000000');
 });
 afterAll(() => { for (const s of [...gruppo, ...altre, ...(occhio ? [occhio] : [])]) s.chiudi(); });
+let guastoAi: () => boolean;
 beforeEach(() => {
+  guastoAi = () => Math.random() < 0.2;
   azzeraFerme(); vi.spyOn(console, 'info').mockImplementation(() => {});
   ritardo = () => 0; attesaAi = () => 0; dopo = () => {}; auth = async () => Response.json({}); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.unstubAllGlobals();
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', GROQ_API_KEY: 'g', CLOUDFLARE_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), TAVILY_KEY: 't', DESTINATARI_RISERVATI: '', FORNITORI_GRATUITI_VERIFICATI: ['groq', 'cloudflare', 'cloudflare:data', 'tavily'].map((x) => `${x}:${V}`).join(',') })) vi.stubEnv(k, v);
@@ -47,7 +49,7 @@ beforeEach(() => {
     const n = Number(/numero (\d+)/.exec(String(init.body))![1]), d = domande.get(n)!; d.richieste++; d.invii.push(performance.now());
     await new Promise<void>((si, no) => { const t = setTimeout(si, attesaAi()); init.signal!.addEventListener('abort', () => { clearTimeout(t); no(new Error('fermo')); }); });
     if (url.includes('tavily')) return Response.json({ results: [{ title: 'P', url: 'https://esempio.it/p', content: `Testo della pagina trovata, numero ${n}.` }] });
-    return Math.random() < 0.2 ? Response.json({}, { status: 500 }) : Response.json({ choices: [{ message: { content: `Ti consiglio poche righe cortesi per il collega numero ${n}, con un ringraziamento sincero e un saluto.` }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
+    return guastoAi() ? Response.json({}, { status: 500 }) : Response.json({ choices: [{ message: { content: `Ti consiglio poche righe cortesi per il collega numero ${n}, con un ringraziamento sincero e un saluto.` }, finish_reason: 'stop' }] }, { headers: { 'x-ratelimit-limit-requests': '100' } });
   });
 });
 /** Decisioni guardate dentro la loro transazione, quelle trovate con la chiave già annullata, e i sì che non dovevano esserci. */
@@ -76,11 +78,14 @@ async function annullaFino(k: Chiave, s = altre[1]) { k.chiesta = performance.no
 const consumati = async () => Object.fromEntries((await occhio.sql(`select modello||' '||richieste_giorno from uso_modelli where modello not like 'fornitore:%'`)).split('\n').filter(Boolean).map((x) => [x.split(' ')[0], Number(x.split(' ')[1])]));
 
 it.skipIf(!PG)('due sessioni e una barriera: il sì è già scritto, la risposta non è ancora arrivata', async () => {
+  // Qui si verifica la consegna già autorizzata. Con soli 500 il turno sarebbe già finito.
+  guastoAi = () => false;
   for (const passo of ['prenota_modello_chiave', 'prenota_ricerca_chiave', 'chiudi_api']) for (const stream of [false, true]) {
     const k = await crea(await persona()) as Chiave; const visti: string[] = [];
     dopo = async (n) => { if (n !== passo || visti.length) return; visti.push(await annulla(k)); for (const q of ["interval '11 minutes'", "interval '90 days'", "interval '-5 days'"]) { await altre[2].sql(`update turni_api set visto_il=clock_timestamp()-${q} where utente='${k.utente}'`); visti.push(await annulla(k)); } };
     const { d, r } = await chiedi(k, stream, passo === 'prenota_ricerca_chiave'); await r.text();
     // Un orologio del database avanti di minuti o mesi non conferma nulla: conferma solo il server, quando ha finito.
+    if (passo === 'chiudi_api') expect(d.si).toBe(true);
     expect(visti, passo).toEqual(['attesa', 'muta', 'muta', 'attesa']); expect(d.uscite.length, passo).toBe(passo === 'chiudi_api' ? 1 : 0); if (passo !== 'chiudi_api') expect(r.status).toBe(401); expect(await annulla(k), passo).toBe('confermata'); expect(d.richieste).toBeLessThanOrEqual(10);
   }
 }, 60_000);
@@ -167,3 +172,18 @@ it.skipIf(!PG)('annullamento arrivato al server e non ancora al database: una do
   await altre[0].sql('delete from uso_modelli'); attesaAi = () => 120; const p = chiedi(k); await pausa(60); ferma(k.id); const due = await p; expect(due.r.status).toBe(401); expect(due.d.uscite).toEqual([]); expect(due.d.invii.length).toBeLessThanOrEqual(1); expect(await annulla(k)).toBe('confermata');
   expect(await occhio.sql(`select coalesce(sum(secondi),0) from uso_giornaliero where utente='${k.utente}'`)).toBe('0');
 }, 30_000);
+
+it.skipIf(!PG)('se tutte le AI falliscono, la chiusura senza consegna consente subito la conferma', async () => {
+  guastoAi = () => true;
+  const k = await crea(await persona()) as Chiave;
+  const chiusure: unknown[] = [];
+  dopo = async (nome, a, corpo) => {
+    if (nome === 'chiudi_api') chiusure.push([a.p_consegna, corpo, await annulla(k)]);
+  };
+  const { d, r } = await chiedi(k);
+  await r.text();
+  expect(d.invii.length).toBeGreaterThan(0);
+  expect(r.status).toBe(503);
+  expect(chiusure).toEqual([[false, false, 'confermata']]);
+  expect(d.uscite).toHaveLength(0);
+}, 60_000);
