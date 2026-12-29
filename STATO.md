@@ -9,6 +9,8 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 ## Dove è pubblicata
 Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ultimo [rilascio web riuscito](https://github.com/gianpaolobol/gian-ai/actions/runs/52425218420): `a28d5dc` (PR 44), schema Supabase fino alla `0011`.
 
+[Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
+
 ## Prossimi passi
 1. Provare su iPhone il parlato e il collegamento GitHub. Revisione indipendente della correzione sui link dopo la PR 55, confronto con `a28d5dc` prima del prossimo rilascio. Restano K1–K4 (`docs/RILASCIO.md`).
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.
