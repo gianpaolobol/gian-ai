@@ -12,11 +12,11 @@ import { ELENCO_REPO } from './connettore';
 import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
+import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoDelLink, corpoSicuro, redigi } from './invio';
-import { FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
+import { perLaChat, FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
 export type Messaggio = { ruolo: 'user' | 'assistant'; testo: string };
 /** Secondi di pausa per id di modello o per `fornitore:nome`. */
@@ -97,7 +97,7 @@ export const perimetroDi = (o: Pick<Opzioni, 'proprietario' | 'consenso' | 'font
   ({ soloMemoria: Boolean(o.soloMemoria && !o.fonti && !o.abilita?.length), proprietario: o.proprietario, consenso: o.consenso, chiuso: Boolean(o.fonti || o.ricordi?.length || o.abilita?.length || o.riservata === true) });
 export function disponibili(o: Opzioni): Modello[] {
   const p = perimetroDi(o);
-  return MODELLI.filter((m) => (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && puoRispondere(m.fornitore, p, o.env ?? process.env));
+  return MODELLI.filter((m) => (!o.soltanto || m.id === o.soltanto) && gratuito(m) && fornitoreAttivo(m.fornitore, o.env) && puoRispondere(m.fornitore, p, o.env ?? process.env)).map((m) => perLaChat(m, o.env));
 }
 
 /** Per i menu: la stessa AI presso due fornitori è una scelta sola. */
@@ -340,7 +340,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // Con un file o una repo davanti Groq risponderebbe senza vederli: Tavily porta i risultati all'AI che li ha.
     if (mirata || opera || allegato || o.fonti) motori = motori.filter((m) => m.id === 'web-tavily');
     // Con un tema riconosciuto Tavily parte per primo: accetta l'elenco dei siti da preferire.
-    else if (tema?.domini) motori = [...motori].reverse();
+    else if (tema?.domini) motori = [...motori.filter((m) => m.id === 'web-tavily'), ...motori.filter((m) => m.id !== 'web-tavily')];
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
     // Con dati riservati niente riuso: né si conserva né si ripesca.
     const impronta = sola && web && !privata ? await improntaDi(web.ambito, ultima, new Date().toISOString().slice(0, 10)) : null;
@@ -348,7 +348,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     avviso = 'Non sono riuscito a cercare sul web in questo momento.';
     // Tavily serve solo se restano due richieste per far scrivere la risposta.
     for (;;) {
-      const usabili = motori.filter((m) => esterne >= (m.id === 'web-groq' ? 2 : 4));
+      const usabili = motori.filter((m) => esterne >= (m.fornitore === 'groq' ? 2 : 4));
       if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
       esterne--;
       const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
@@ -358,7 +358,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const m = usabili.find((x) => x.id === esito?.id);
       if (!m) return mirata ? nulla(avviso) : null;
       motori = motori.filter((x) => x !== m);
-      const groq = m.id === 'web-groq';
+      const ia = MOTORI.find((x) => x.id === m.id)?.ia, groq = Boolean(ia);
       esterne--;
       let r: Response, corpo: any;
       try {
@@ -366,7 +366,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${env[groq ? FORNITORI.groq.chiave : 'TAVILY_KEY']}` },
           body: riservato ? corpoDelLink(riservato) : corpoSicuro(groq ? {
-            model: 'openai/gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
+            model: ia!.modello, reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
             // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoria ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoria].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
@@ -389,8 +389,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         // 402, 432 e 433: crediti finiti. Ci si ferma, senza mai passare a consumo.
         if (r.status === 429) {
           pause[m.id] = attesaDa(r);
-          // La ricerca di Groq usa GPT-OSS 120B: stesso limite. Dopo due motori resta una sola prova per rispondere, da non sprecare lì.
-          if (groq) restanti = restanti.filter((x) => x.id !== 'groq-120b');
+          // La ricerca di Groq usa la stessa AI della chat: stesso limite. Dopo due motori resta una sola prova per rispondere, da non sprecare lì.
+          if (ia) restanti = restanti.filter((x) => x.id !== ia.id);
         } else if ([401, 402, 403, 432, 433].includes(r.status)) pause[m.id] = GIORNO;
         else pause[m.id] = 60;
         continue;
@@ -409,7 +409,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const testo = typeof scritto?.content === 'string' && lette.length ? conFonti(conRicordi ? soloFonti(scritto.content, lette) : scritto.content, o.vocale ? [] : lette) : '';
       // Senza nemmeno una pagina trovata la risposta è inventata, anche se sembra buona.
       if (!testo) { console.warn(`[ricerca] ${m.id}: risposta vuota o senza fonti`); continue; }
-      const salvata = { testo, modello: 'GPT-OSS 120B', fornitore: 'Groq', id: 'groq-120b' };
+      const salvata = { testo, modello: ia!.etichetta, fornitore: 'Groq', id: ia!.id };
       if (impronta && esterne > 0) { esterne--; await web.salva(impronta, salvata).catch(() => {}); }
       return { ...salvata, memoria: conRicordi ? scelti.length : 0, web: true, ricordi: [] };
     }

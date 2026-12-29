@@ -64,6 +64,12 @@ export const FORNITORI: Record<NomeFornitore, Fornitore> = {
 /** Solo fornitori che non conservano i messaggi per addestrare. */
 const SENZA_RACCOLTA = { provider: { data_collection: 'deny' } };
 
+/** GPT-OSS 20B può anche cercare sul web: le 100 richieste gratuite al giorno sono le stesse, quindi ciò che va alla ricerca si toglie alla chat. */
+export const WEB_20B = 30;
+export const cerca20b = (env: Record<string, string | undefined> = process.env) => env.WEB_GROQ_20B === 'acceso';
+/** Il tetto della chat, tolte le richieste riservate alla ricerca. */
+export const perLaChat = (m: Modello, env?: Record<string, string | undefined>): Modello => (m.id === 'groq-20b' && cerca20b(env) ? { ...m, giorno: m.giorno - WEB_20B } : m);
+
 export const MODELLI: Modello[] = [
   { id: 'groq-120b', fornitore: 'groq', modello: 'openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 70, parametri: { reasoning_effort: 'low' } },
   { id: 'groq-qwen', fornitore: 'groq', modello: 'qwen/qwen3.8-27b', etichetta: 'Qwen 3.8 27B', attitudini: ['codice', 'scrittura', 'ragionamento'], minuto: 10, giorno: 100, parametri: { reasoning_format: 'hidden' }, vede: true },

@@ -109,7 +109,7 @@ export class DbApi {
   }
   prenota_ricerca(a) {
     const p = this.persone.get(a.p_utente); if (!p || p.proprietario === null) return { limite: true };
-    const r = this.rigaUso(a.p_utente, this.oggi()); if (a.p_prima && (r?.ricerche ?? 0) >= (p.proprietario ? 40 : 10)) return { limite: true };
+    const r = this.rigaUso(a.p_utente, this.oggi()); if (a.p_prima && (r?.ricerche ?? 0) >= (p.proprietario ? 62 : 10)) return { limite: true };
     const id = this.prenota_modello(a); if (id === null) return {}; if (a.p_prima && r) r.ricerche++; return { id };
   }
   prenota_ricerca_chiave(a) {

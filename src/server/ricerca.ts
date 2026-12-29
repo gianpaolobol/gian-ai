@@ -1,18 +1,21 @@
-import { fornitoreVerificato } from './modelli';
+import { WEB_20B, cerca20b, fornitoreVerificato } from './modelli';
 import type { Candidato, Pause } from './orchestratore';
 
 /**
  * Ricerca sul web, uguale per tutti gli utenti e per tutte le AI. I motori si cambiano solo qui.
  * - Groq cerca e risponde in una sola richiesta (GPT-OSS 120B con `browser_search`).
  * - Tavily restituisce solo risultati: la risposta la scrive l'AI di turno. 1.000 crediti al mese, una ricerca semplice ne usa uno.
+ * - Il terzo, GPT-OSS 20B con lo stesso strumento, ha un suo limite di 100 richieste al giorno. Resta spento finché `WEB_GROQ_20B=acceso` non lo accende:
+ *   prima va confrontato con il workflow `Prova motori`. Acceso, la chat ne lascia 30 (`WEB_20B` in modelli.ts).
  * Verificati il 25/12/2026: gratuiti, senza carta, utilizzabili in un'app per altre persone.
  */
-export type Motore = Candidato & { id: 'web-groq' | 'web-tavily' };
-export const MOTORI: (Motore & { chiave: string })[] = [
-  { id: 'web-groq', fornitore: 'groq', minuto: 1, giorno: 30, chiave: 'GROQ_API_KEY' },
+export type Motore = Candidato & { id: 'web-groq' | 'web-tavily' | 'web-groq-20b' };
+export const MOTORI: (Motore & { chiave: string; /** Assente = i risultati li legge l'AI di turno. */ ia?: { modello: string; id: string; etichetta: string } })[] = [
+  { id: 'web-groq', fornitore: 'groq', minuto: 1, giorno: 30, chiave: 'GROQ_API_KEY', ia: { modello: 'openai/gpt-oss-120b', id: 'groq-120b', etichetta: 'GPT-OSS 120B' } },
   { id: 'web-tavily', fornitore: 'tavily', minuto: 10, giorno: 32, chiave: 'TAVILY_KEY' },
+  { id: 'web-groq-20b', fornitore: 'groq', minuto: 1, giorno: WEB_20B, chiave: 'GROQ_API_KEY', ia: { modello: 'openai/gpt-oss-20b', id: 'groq-20b', etichetta: 'GPT-OSS 20B' } },
 ];
-export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] => MOTORI.filter((m) => env[m.chiave] && fornitoreVerificato(m.fornitore, env));
+export const motoriAttivi = (env: Record<string, string | undefined>): Motore[] => MOTORI.filter((m) => (m.id !== 'web-groq-20b' || cerca20b(env)) && env[m.chiave] && fornitoreVerificato(m.fornitore, env));
 
 export type Fonte = { titolo: string; url: string; testo: string };
 export type Salvata = { testo: string; modello: string; fornitore: string; id: string };
