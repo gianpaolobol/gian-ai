@@ -81,7 +81,7 @@ try {
 
   // Un programma: chiave creata su una copia, usata sull'altra, annullata mentre l'AI scrive.
   const programma = (base, chiave) => app(base, chiave, 'v1/chat/completions', 'POST', { messages: [{ role: 'user', content: 'Scrivimi una frase gentile per un collega' }] });
-  assert.equal((await app(uno, G, 'consenso', 'POST', { concedi: ['groq', 'cloudflare'] })).stato, 200);
+  assert.equal((await app(uno, G, 'consenso', 'POST', { concedi: ['groq', 'cloudflare'], versione: Number(/VERSIONE = (\d+)/.exec(readFileSync('src/lib/consenso.ts', 'utf8'))[1]) })).stato, 200);
   const nuova = await app(uno, G, 'chiavi', 'POST', { nome: 'prova' }); assert.equal(nuova.stato, 200, nuova.testo); const chiave = nuova.corpo.chiave, id = nuova.corpo.chiavi[0].id;
   { const r = await programma(due, chiave); assert.equal(r.stato, 200, r.testo); }
   attesa = 3_000; const corsa = programma(due, chiave); await finche(() => aperti() === 1, 'domanda non partita'); await pausa(700);
