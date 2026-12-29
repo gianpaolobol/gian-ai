@@ -1,3 +1,4 @@
+import { identita, verifica } from '@/lib/identita';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
@@ -7,6 +8,7 @@ import { progetti, type Progetto } from '@/lib/progetti';
 import { consegna } from '@/lib/file';
 
 export function Officina({ p, salva, attesa }: { p: Progetto; salva: (note: string) => void; attesa: boolean }) {
+  const [chi] = useState(identita);
   const [aperta, apri] = useState(false), [dati, cambia] = useState(() => leggiDati(p.note));
   const [errore, avvisa] = useState(''), [ok, conferma] = useState(false);
   if (!aperta) return <Bottone variante="linea" testo="Officina · libreria su misura" onPress={() => apri(true)} />;
@@ -19,7 +21,9 @@ export function Officina({ p, salva, attesa }: { p: Progetto; salva: (note: stri
   const esporta = async () => {
     if (!ok || precedente) return;
     try {
+      verifica(chi);
       if (!(await progetti()).some(x => x.id === p.id && x.versione === p.versione)) throw new Error('Scheda cambiata. Riaprila prima di esportare.');
+      verifica(chi);
       await consegna('libreria-v' + p.versione + '.zip', commessa(dati,p.versione).archivio(), 'application/zip');
     } catch (e) { avvisa((e as Error).message); }
   };

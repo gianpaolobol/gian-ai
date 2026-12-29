@@ -12,6 +12,7 @@ import { useMicrofono } from '@/lib/microfono';
 import { VOCE_DA_CHIEDERE } from '@/lib/consenso';
 import { preparaConversazione, salvaMessaggio } from '@/lib/cronologia';
 import { aggiungiRicordi, comandoRicorda } from '@/lib/ricordi';
+import { identita } from '@/lib/identita';
 import { useStato } from '@/lib/stato';
 import { colori } from '@/lib/tema';
 
@@ -34,6 +35,7 @@ export default function Voce() {
   const [fase, setFase] = useState<FaseSfera>('riposo');
   const [scambi, setScambi] = useState<Messaggio[]>([]);
   const [errore, setErrore] = useState('');
+  const [chi] = useState(identita);
   const viva = useRef(true);
   /** Un avvio o una chiusura alla volta: tocco, pausa e interruzione possono arrivare insieme. */
   const occupato = useRef(false);
@@ -47,8 +49,10 @@ export default function Voce() {
 
   useEffect(() => {
     viva.current = true;
-    return () => { viva.current = false; continua.current = false; controllo.current?.abort(); zitto(); };
-  }, []);
+    const ferma = () => { viva.current = false; continua.current = false; controllo.current?.abort(); zitto(); };
+    chi.signal.addEventListener('abort', ferma);
+    return () => { chi.signal.removeEventListener('abort', ferma); ferma(); };
+  }, [chi]);
 
   const inizia = useCallback(async () => {
     if (occupato.current) return;
@@ -81,6 +85,7 @@ export default function Voce() {
     try {
       const { uri } = await microfono.ferma().finally(() => { occupato.current = false; });
       if (!uri) throw new Error('Non ho sentito nulla. Riprova.');
+      if (!viva.current) { scarta(uri); return; }
       const domanda: Messaggio = { ruolo: 'user', testo: await trascrivi(uri, preferenze.memoria).finally(() => scarta(uri)) };
       if (!viva.current) return;
       const finora = [...scambi, domanda];
@@ -91,12 +96,14 @@ export default function Voce() {
         const detto = nuovo ? `Va bene, me lo ricordo: ${ordine.testo}` : 'Questo lo ricordavo già.';
         setScambi([...finora, { ruolo: 'assistant', testo: detto, modello: SEGNO_MEMORIA }]);
         setFase('parla');
+        if (!viva.current) return;
         await parla(detto, personale);
         if (viva.current) { if (continua.current) inizia(); else setFase('riposo'); }
         return;
       }
       const letto = account?.github ? await consultaGithub(finora, repo.current, c.signal) : null;
       if (letto) repo.current = letto.repo;
+      if (!viva.current) return;
       const r = await chiedi(finora, { fonti: letto?.lettura.fonti, memoria: preferenze.memoria, vocale: true, signal: c.signal });
       if (!viva.current) return;
       const risposta: Messaggio = { ruolo: 'assistant', testo: r.testo, prova: r.prova, modello: etichetta(r, letto?.repo) };
@@ -104,7 +111,9 @@ export default function Voce() {
       // Lo scambio si ritrova tra le chat. Se il salvataggio fallisce la conversazione continua.
       (async () => {
         conversazione.current = await preparaConversazione(conversazione.current, domanda.testo);
+        if (!viva.current) return;
         await salvaMessaggio(conversazione.current, domanda);
+        if (!viva.current) return;
         await salvaMessaggio(conversazione.current, risposta);
       })().catch(() => { if (viva.current) setErrore('Risposta non salvata nella cronologia.'); });
       setFase('parla');

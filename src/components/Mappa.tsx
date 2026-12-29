@@ -1,3 +1,4 @@
+import { identita } from '@/lib/identita';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { consegna } from '@/lib/file';
@@ -28,6 +29,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const [luoghi, setLuoghi] = useState<(Trovato | null)[] | null>(null), [percorso, setPercorso] = useState<Percorso | null>(null);
   const [vista, setVista] = useState<Vista>('mappa'), [fase, setFase] = useState(''), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const [segna, setSegna] = useState<number | null>(null), [cerca, setCerca] = useState('');
+  const [chi] = useState(identita);
   const vivo = useRef(true), giroDi = useRef(0), zona = useRef<Zona | null>(null);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
@@ -41,7 +43,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
       setFase('Calcolo il percorso');
       try { p = await calcolaPercorso(punti, giro.mezzo); } catch (e) { if (vivo.current && io === giroDi.current) setErrore(parla(e)); }
     }
-    if (!vivo.current || io !== giroDi.current) return;
+    if (chi.signal.aborted || !vivo.current || io !== giroDi.current) return;
     setPercorso(p); setFase('');
     conserva(chiave, { luoghi: l, percorso: p });
   };

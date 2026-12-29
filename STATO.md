@@ -21,12 +21,14 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Officina digitale
 [Codex] Prova di esportazione dal browser e aggiornamento concorrente su Supabase temporaneo.
+[Codex] C1. Ricontrollo della stessa identità prima e dopo la rilettura della versione, prima di consegnare lo ZIP. Prova con cambio di utente durante la rilettura.
 
 [Codex] 2026-12-29 — Dalla scheda di progetto si prepara una libreria a vani uguali. Dopo conferma e verifica della versione, un solo ZIP con modello, tavola e stima dei materiali. Studio geometrico, senza verifica strutturale o invio automatico.
 
 ## Schede di progetto
 
 [Codex] 2026-12-29 — Ogni persona può salvare fino a 100 schede private, allegare una copia alla chat e modificare con controllo della versione. Richiede 0017. Il ritorno si interrompe con schede presenti.
+[Codex] C1. Cambio diretto di account e uscita invalidano schermate, attività e query della sessione precedente. Le copie locali senza proprietario non vengono riassegnate. Prova web in due schede con dati sintetici e risposta sospesa. Verifica fisica e revisione indipendente ancora necessarie.
 
 ## Lettura di documenti
 
