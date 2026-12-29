@@ -1,4 +1,5 @@
 import { Progetti } from '@/components/Progetti';
+import { FASI } from '@/lib/flusso';
 import { CONSENSO_DA_CHIEDERE, DATI, VOCE_DA_CHIEDERE, WEB_DA_CHIEDERE, type Permesso } from '@/lib/consenso';
 import { improntaFoto } from '@/lib/impronta';
 import * as Clipboard from 'expo-clipboard';
@@ -87,6 +88,7 @@ export default function Chat() {
   const [elenco, setElenco] = useState<Conversazione[]>([]);
   const [attuale, setAttuale] = useState<string | null>(null);
   const [messaggi, setMessaggi] = useState<Voce[]>([]);
+  const [avvisoFase, setAvvisoFase] = useState('');
   const [attesa, setAttesa] = useState(false);
   const [nota, setNota] = useState('');
   const [allegato, setAllegato] = useState<Allegato | null>(null);
@@ -202,7 +204,7 @@ export default function Chat() {
   const genera = async (cronologia: Voce[], conversazione: string | null, modello = preferenze.modello, sostituisce?: Voce) => {
     const c = new AbortController();
     interruttore.current = c;
-    setAttesa(true); setErrore('');
+    setAvvisoFase(''); setAttesa(true); setErrore('');
     try {
       // Con un file allegato non si legge GitHub: sono due lavori diversi e la scheda occupa lo stesso spazio.
       const base = baseDi(cronologia, cronologia.length - 1);
@@ -215,6 +217,7 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
+        avanza: fase => { if (!c.signal.aborted && interruttore.current === c) setAvvisoFase(FASI[fase]); },
         fonti: letto?.lettura.fonti, immagine, guarda, memoria: preferenze.memoria, rifai: Boolean(sostituisce), precedente: sostituisce?.modello ?? undefined,
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
@@ -509,7 +512,7 @@ export default function Chat() {
           {dal > 0 && messaggi.length ? <Bottone testo="Mostra i messaggi precedenti" variante="testo" onPress={altri} /> : null}
           {righeChat}
             <View style={{ gap: 12 }}>
-              {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
+              {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" />{avvisoFase ? <Testo tipo="nota">{avvisoFase}</Testo> : null}</View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
                 <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => { const o = comandoRicorda(leggiAllegato(messaggi.at(-1)!.testo).testo); if (o) { setAttesa(true); setErrore(''); ricorda(o, messaggi, attuale); } else genera(messaggi, attuale); }} /></View>)}</> : null}
               {!attesa && !errore && messaggi.length ? <Testo tipo="nota" style={{ fontSize: 12 }}>Gian AI può sbagliare: verifica le informazioni importanti.</Testo> : null}
