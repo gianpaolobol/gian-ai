@@ -68,7 +68,7 @@ function raggruppa(blocco: string): (string | string[])[] {
 /** Sottoinsieme di markdown usato dai modelli: titoli, elenchi, tabelle, link, grassetto, codice. */
 export function Markdown({ testo }: { testo: string }) {
   return (
-    <View style={{ gap: 12 }}>
+    <View style={[{ gap: 12 }, Platform.OS === 'web' && ({ contain: 'layout style' } as object)]}>
       {testo.split(/(```[\s\S]*?(?:```|$))/g).map((blocco, i) => {
         if (blocco.startsWith('```')) {
           return <Codice key={i} testo={blocco.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')} />;
