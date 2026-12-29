@@ -25,6 +25,8 @@ const invii = () => ordine.filter((x) => x.startsWith('→')), scritture = () =>
 const rotta = async (via: string) => (await import(`@/app/api/${via}+api`)) as any;
 
 beforeEach(async () => {
+  // Dopo vi.resetModules la rotta dinamica usa una nuova istanza del contatore.
+  (await import('@/server/esterna')).azzeraFreno();
   azzeraFreno(); azzeraControlli(); azzeraFerme(); sessione.chi = A; sessione.sospesa = null; chiave = nuovaChiave(); m = new Mondo(await improntaChiave(chiave)); m.k.id = K; ordine = []; inVolo = 0; resti = []; su = dopo = () => null; tieni = () => {}; rami = new Set(); pr = []; perdi = () => false; daApp = []; turniDaApp = [];
   scheda = { id: 7, private: true, default_branch: 'main', owner: { login: 'gianpaolobol' } };
   vi.restoreAllMocks(); orologi(() => m); for (const x of ['warn', 'info'] as const) vi.spyOn(console, x).mockImplementation(() => {});
@@ -193,6 +195,20 @@ describe('I7: senza turno non si comincia', () => {
 const barriera = () => { let libera!: () => void, qui!: () => void; const b = new Promise<void>((r) => { libera = r; }), arrivata = new Promise<void>((r) => { qui = r; }); return { libera, arrivata, passa: () => { qui(); return b; } }; };
 
 describe('J1: una risposta scambiata non è un sì, anche se gli UUID sono veri', () => {
+  for (const campo of ['testo', 'tipo', 'id', 'consenso', 'ordine']) it('K3 ferma la risposta se cambia ' + campo, async () => {
+    m.ricordi = [{ id: 1, tipo: 'fatto', testo: 'Caffè | "blu" 🌊' }, { id: 2, tipo: 'regola', testo: 'Breve' }];
+    m.dopo = (nome, v) => {
+      if (nome !== 'apri_chiave') return null;
+      if (campo === 'consenso') v.consenso = {};
+      else if (campo === 'ordine') v.ricordi.reverse();
+      else v.ricordi[0][campo] = { testo: 'altro', tipo: 'regola', id: 3 }[campo];
+      return Response.json(v);
+    };
+    const r = await programma();
+    expect(r.status).toBe(503);
+    expect(invii()).toEqual([]);
+    expect(speso()).toBe(0);
+  });
   const ALTRO: Record<string, unknown> = { utente: B, chiave: '22222222-2222-4222-8222-222222222222', web: false, ricordi: [], prova: 'a'.repeat(64) };
   for (const [quando, passo, via] of [['la chiave si sta annullando', 'annulla_chiave', () => manda('chiavi', { id: K }, 'DELETE')], ['l’account si sta eliminando', 'prepara_eliminazione', () => manda('account', {}, 'DELETE')]] as const) for (const campo of Object.keys(ALTRO)) it(`${quando}, e nella risposta cambia solo «${campo}»`, async () => {
     const x = barriera(); tieni = (n) => { if (n === passo) return x.passa(); }; const d = via(); await x.arrivata; m.dopo = (n, v) => n === 'apri_chiave' ? Response.json({ ...v, [campo]: ALTRO[campo] }) : null; ordine = [];
@@ -227,6 +243,29 @@ describe('J2 e J3: l’approvazione è il messaggio salvato, legata per sempre a
     let n = 0; const partenze: string[] = []; su = (d, i) => { if (d.endsWith('/commits')) return Response.json([{ sha: `c${++n}` }]); if (d.endsWith('/git/refs')) partenze.push(JSON.parse(String(i.body)).sha); }; const c = C(), altra = await nuova();
     await Promise.all([app.preparaModifica(R, c, N), altra.preparaModifica(R, c, N)]); expect(n).toBe(2); await Promise.all([app.inviaModifica(R, 'Prova', c, N), altra.inviaModifica(R, 'Prova', c, N)]); expect(pr).toHaveLength(1); expect(new Set(partenze).size).toBe(1); await (await nuova()).preparaModifica(R, c, N); expect(n).toBe(2);
   }, 15_000);
+  it('K4: se il proprietario diventa ospite fra le due tappe non scrive', async () => {
+    const corpo = { repo: R, modifiche: C(), approvazione: N, titolo: 'Prova' };
+    const { continua } = await (await manda('modifica', corpo)).json();
+    expect(continua).toBeTruthy();
+    m.db.persone.get(A).proprietario = false;
+    ordine = [];
+    expect((await manda('modifica', { ...corpo, continua })).status).toBe(403);
+    expect(invii()).toEqual([]);
+    expect(rami.size).toBe(0);
+  });
+  it('K4: una cancellazione dopo il controllo impedisce la scrittura anche con tappa valida', async () => {
+    m.db.messaggi = new Map([[N, A]]);
+    const corpo = { repo: R, modifiche: C(), approvazione: N, titolo: 'Prova' };
+    const prima = await manda('modifica', corpo);
+    const { continua } = await prima.json();
+    expect(continua).toBeTruthy();
+    m.db.messaggi.delete(N);
+    ordine = [];
+    const ultima = await manda('modifica', { ...corpo, continua });
+    expect(ultima.status).toBe(409);
+    expect(invii()).toEqual([]);
+    expect(rami.size).toBe(0);
+  });
   it('messaggio cancellato, di un’altra persona o con altre modifiche; numero mancante o strano: GitHub non sa nulla', async () => {
     m.db.messaggi = new Map([[N, A], [N + 1, B]]); await app.preparaModifica(R, C(), N); ordine = []; for (const id of [N + 1, N + 2]) await expect(app.inviaModifica(R, 'Prova', C(), id)).rejects.toThrow('non è più nella tua cronologia'); await expect(app.inviaModifica(R, 'Prova', MODIFICA(1), N)).rejects.toThrow('non è quella'); await expect(app.inviaModifica('gianpaolobol/altra', 'Prova', C(), N)).rejects.toThrow('non è quella');
     for (const approvazione of [undefined, null, 0, -1, 1.5, '41', 'x', 2 ** 60]) expect((await manda('modifica', { repo: R, modifiche: C(), approvazione })).status, String(approvazione)).toBe(400); expect(invii()).toEqual([]);

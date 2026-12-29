@@ -1,9 +1,10 @@
 import { RICORDO_MAX, dividi, uguali, type Ricordo, type RicordoProposto, type TipoRicordo } from './ricordi-formato';
 import { contieneSegreti } from './segreti';
+import { identita } from '@/lib/identita';
 import { supabase } from './supabase';
 
 export * from './ricordi-formato';
-const db = () => supabase().from('ricordi');
+const db = () => supabase(identita()).from('ricordi');
 
 export async function elencaRicordi(): Promise<Ricordo[]> {
   const { data, error } = await db().select('id,tipo,testo').order('aggiornato_il', { ascending: false }).order('id', { ascending: false }).limit(500);
@@ -23,9 +24,10 @@ const esito = (error: { message: string } | null) => {
 export async function aggiungiRicordi(tipo: TipoRicordo, testo: string): Promise<number> {
   const righe = dividi(testo);
   righe.forEach(controlla);
+  const chi = identita();
   const noti = (await elencaRicordi()).map((r) => r.testo);
   const nuove = righe.filter((r, i) => !noti.some((n) => uguali(n, r)) && righe.findIndex((x) => uguali(x, r)) === i);
-  if (nuove.length) esito((await db().insert(nuove.map((t) => ({ tipo, testo: t })))).error);
+  if (nuove.length) esito((await supabase(chi).from('ricordi').insert(nuove.map((t) => ({ tipo, testo: t })))).error);
   return nuove.length;
 }
 export async function cambiaRicordo(id: number, tipo: TipoRicordo, testo: string): Promise<void> {

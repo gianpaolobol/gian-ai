@@ -1,3 +1,4 @@
+import { UsoOggi } from '@/components/UsoOggi';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
@@ -12,6 +13,7 @@ import { svuotaImmagini } from '@/lib/immagini';
 import { svuotaMappe } from '@/mappe/memoria';
 import { parla, sblocca, zitto } from '@/lib/audio';
 import { useStato } from '@/lib/stato';
+import { identita } from '@/lib/identita';
 import { supabase } from '@/lib/supabase';
 import { colori } from '@/lib/tema';
 
@@ -61,7 +63,7 @@ export default function Impostazioni() {
 
   useEffect(() => {
     (async () => {
-      const db = supabase();
+      const db = supabase(identita());
       const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
       const [p, u] = await Promise.all([
         db.from('profili').select('piano,piani(secondi_giorno)').single(),
@@ -152,6 +154,7 @@ export default function Impostazioni() {
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
       {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
+      {proprietario ? <Sezione titolo="Capacità dei fornitori"><UsoOggi /></Sezione> : null}
       <Sezione titolo="Uso di oggi">
         {uso ? (
           <>

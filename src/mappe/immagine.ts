@@ -1,3 +1,4 @@
+import { identita, verifica, type Identita } from '@/lib/identita';
 import type { Punto } from './formato';
 import { aereaDi, fondoDi, type Fondo, type Vista } from './fondi';
 
@@ -6,9 +7,13 @@ const proietta = ([lat, lon]: Punto, z: number): [number, number] => {
   const n = TESSERA * 2 ** z, r = (lat * Math.PI) / 180;
   return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n];
 };
-const carica = (url: string) => new Promise<HTMLImageElement | null>((ok) => {
+const carica = (chi: Identita, url: string) => new Promise<HTMLImageElement | null>((ok) => {
+  verifica(chi);
   const i = new Image();
-  i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url;
+  const fine = (v: HTMLImageElement | null) => { chi.signal.removeEventListener('abort', ferma); ok(v); };
+  const ferma = () => { i.removeAttribute('src'); fine(null); };
+  chi.signal.addEventListener('abort', ferma);
+  i.crossOrigin = 'anonymous'; i.onload = () => fine(i); i.onerror = () => fine(null); i.src = url;
 });
 const soloTesto = (html: string) => html.replace(/<[^>]+>/g, '').replace(' · correggi la mappa', '');
 
@@ -26,7 +31,8 @@ export function inquadra(punti: Punto[], vista: Vista): { z: number; centro: [nu
 }
 
 /** Un'immagine da mandare a chi viene in gita: al massimo 36 tessere, quasi tutte già viste sullo schermo. */
-export async function immagine(tappe: { punto: Punto; numero: number }[], linea: Punto[], vista: Vista): Promise<Uint8Array> {
+export async function immagine(tappe: { punto: Punto; numero: number }[], linea: Punto[], vista: Vista, chi = identita()): Promise<Uint8Array> {
+  verifica(chi);
   const { z, centro, fondo } = inquadra([...linea, ...tappe.map((t) => t.punto)], vista);
   const tela = document.createElement('canvas');
   tela.width = tela.height = LATO;
@@ -35,13 +41,17 @@ export async function immagine(tappe: { punto: Punto; numero: number }[], linea:
   const x0 = centro[0] - LATO / 2, y0 = centro[1] - LATO / 2, n = 2 ** z, lavori: (() => Promise<boolean>)[] = [];
   for (let x = Math.floor(x0 / TESSERA); x * TESSERA < x0 + LATO; x++) for (let y = Math.max(0, Math.floor(y0 / TESSERA)); y * TESSERA < y0 + LATO && y < n; y++) {
     lavori.push(async () => {
-      const i = await carica(fondo.url(z, ((x % n) + n) % n, y));
+      const i = await carica(chi, fondo.url(z, ((x % n) + n) % n, y));
       if (i) g.drawImage(i, Math.round(x * TESSERA - x0), Math.round(y * TESSERA - y0));
       return Boolean(i);
     });
   }
   const esiti: boolean[] = [];
-  while (lavori.length) esiti.push(...(await Promise.all(lavori.splice(0, 4).map((f) => f()))));
+  while (lavori.length) {
+    verifica(chi);
+    esiti.push(...(await Promise.all(lavori.splice(0, 4).map((f) => f()))));
+  }
+  verifica(chi);
   if (!esiti.some(Boolean)) throw new Error('Lo sfondo della mappa ora non si carica. Riprova.');
   const qui = (p: Punto): [number, number] => { const [x, y] = proietta(p, z); return [x - x0, y - y0]; };
   if (linea.length) {
