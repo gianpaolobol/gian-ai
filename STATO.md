@@ -36,6 +36,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 
 ## Officina digitale
+[Codex] Verifica il numero di regole e alcune incoerenze lessicali, nei fogli di spesa senza allegati svuota celle numeriche semplici senza riscontro e invita a verificare voci e importi. Istruzioni mirate per mail, stime tecniche, salute e norme. Nessuna certificazione di sicurezza del testo generato.
 [Codex] Prova di esportazione dal browser e aggiornamento concorrente su Supabase temporaneo.
 [Codex] C1. Ricontrollo della stessa identità prima e dopo la rilettura della versione, prima di consegnare lo ZIP. Prova con cambio di utente durante la rilettura.
 [Codex] C1-R1. Lo ZIP passa alla consegna web e nativa la stessa identità usata per la verifica della scheda.
