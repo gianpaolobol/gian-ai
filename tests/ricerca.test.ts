@@ -252,8 +252,8 @@ it('«riesci a cercare su internet?» chiede cosa sa fare l’app: non è una ri
 });
 
 describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/2026)', () => {
-  it('le domande della sua chat fanno partire la ricerca', () => {
-    for (const t of ["Cosa c'è da fare a Bologna l'ultimo dell'anno?", "Domani, no, il primo dell'anno, volevo dire, Osteria da Guglielmo a San Lorenzo in Collina, sarà aperto?", 'Sì, la trattoria da Gilberto, il primo dell’anno, a San Lorenzo in Collina, è aperta?', 'dirmi se domani sera ci sono delle feste di musica elettronica a Bologna, lo riesci a fare?',
+  it('domande come quelle vere, con nomi inventati, fanno partire la ricerca', () => {
+    for (const t of ["Cosa c'è da fare a Ferrara l'ultimo dell'anno?", "Lunedì, no, a Ferragosto, volevo dire, Osteria del Drago Blu a Montefinto, sarà aperto?", 'Sì, la trattoria da Zefirino, a Ferragosto, a Montefinto, è aperta?', 'dirmi se sabato sera ci sono delle serate di liscio a Rovigo, lo riesci a fare?',
       'Chi è Anna Verdini?', 'chi è anna verdini', 'Dammi informazioni sulla ditta Rossi di Modena', 'Parlami della Verdini Costruzioni srl', 'Qual è la partita iva della Verdini SRL?', 'Recensioni del ristorante Da Pino', 'Cosa sai di Mario Draghi?', 'Che mostre ci sono a Ferrara?']) expect(vaCercato(t), t).toBe(true);
   });
   it('non cerca per creare, per l’app o per l’utente', () => {
@@ -269,8 +269,15 @@ describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/
     const r = await vai('Quanti piani ha la torre Kratzler?'); expect(r.stato).toBe(200); expect(r.testo).toContain('finito le ricerche'); expect(rpc.filter((x) => x.nome === 'prenota_ricerca')).toHaveLength(1);
   });
   it('casa, recapiti privati e spostamenti di una persona non partono', async () => {
-    for (const t of ['Dove abita Anna Verdini?', 'Cerca il numero di cellulare di Anna Verdini', 'indirizzo di casa di Anna Verdini']) { chiamate = []; esterne = 0; const r = await vai(t); expect(chiamate, t).toEqual([]); expect(r.testo).toContain('Non cerco dove abita'); }
-    for (const t of ['Dove vive il panda?', 'Telefono dell’Osteria Da Pino', 'Che lavoro fa Anna Verdini?']) expect(vitaPrivata(t), t).toBe(false);
+    for (const t of ['Dove abita Anna Verdini?', 'Cerca il numero di cellulare di Anna Verdini', 'indirizzo di casa di Anna Verdini', 'cerca il cellulare di anna verdini', 'cerca sul web dove abita il mio vicino', 'di che malattia soffre anna verdini?', 'cerca il telefono privato di anna verdini', 'a che ora esce Anna Verdini?']) { chiamate = []; esterne = 0; const r = await vai(t); expect(chiamate, t).toEqual([]); expect(r.testo).toContain('Non cerco dove abita'); }
+    for (const t of ['Dove vive il panda?', 'Telefono dell’Osteria Da Pino', 'Che lavoro fa Anna Verdini?', 'telefono dello studio di Anna Verdini', 'qual è il miglior cellulare di fascia media?', 'sintomi della malattia di Lyme', 'Chi è anna verdini?', 'dove vive la volpe rossa?']) expect(vitaPrivata(t), t).toBe(false);
+  });
+  it('la protezione vale anche per il seguito e per le parole scelte da un’AI', async () => {
+    const r = await vai('x', { messaggi: [{ ruolo: 'user', testo: 'Cerca chi è Anna Verdini' }, { ruolo: 'assistant', testo: 'Una geologa.' }, { ruolo: 'user', testo: 'e il cellulare di anna verdini?' }] }); expect(r.testo).toContain('Non cerco dove abita'); expect(chiamate).toEqual([]);
+    ai = () => '<<<WEB indirizzo di casa di Anna Verdini'; const s = await vai('Mi aiuti con Anna?'); expect(motori()).not.toContain('tavily'); expect(motori()).not.toContain('groq-web'); expect(s.testo).toContain('Non cerco dove abita');
+  });
+  it('«non cercare» ferma ogni motore, anche se l’AI lo chiede', async () => {
+    ai = () => '<<<WEB prezzo burro'; await vai('Non cercare: quanto costa il burro?'); expect(motori().filter((x) => /tavily|web/.test(x))).toEqual([]); expect(rpc.some((x) => x.nome === 'prenota_ricerca')).toBe(false);
   });
   it('«domani» diventa una data, nel fuso italiano', () => {
     const d = new Date('2026-12-29T23:30:00Z');

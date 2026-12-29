@@ -626,3 +626,11 @@ Richiesta di Gian: Gian AI deve cercare sul web liberamente, anche persone e azi
 - A Tavily «domani» arriva come data (`conDate`).
 - I tetti non cambiano: 62 ricerche gratuite al giorno in tutto, 40 per il proprietario. Cercare a ogni messaggio li finirebbe: saluti, testi, calcoli e creazioni non cercano.
 - `AI_USATE` nella guida: Codex, Claude e ChatGPT non sono collegati e chi risponde non cambia le impostazioni.
+- Rilievo di Dot sulla PR 46 (`bd6cc38f`): `vitaPrivata` non guarda più le maiuscole, comprende la salute e si controlla in `cerca` su domanda, seguito e parole scelte da un'AI. «Non cercare» spegne ogni motore (`senzaWeb`). Gian ha chiesto di togliere questo limite (29/12/2026): non è stato fatto, e gli è stato detto.
+
+## [Claude] Rettifica: cartelle e nomi delle repo — 2026-12-29
+
+Dal rilievo di Dot sulla PR 45 (`b54303eb` su GIA-112).
+
+- Le cartelle di tutte le repo si chiedono solo con `GITHUB_REPO_AMMESSI=tutte`. Con un elenco ristretto resta l'elenco: la domanda porterebbe qui anche i nomi di repo non ammesse.
+- Con l'elenco aperto una parola sola uguale al nome di una repo non la apre: servono un'azione e nessun articolo davanti (`soloNome`). Un rifiuto o due repo diverse non scelgono nulla.

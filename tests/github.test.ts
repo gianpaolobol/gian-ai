@@ -149,10 +149,11 @@ it('con l’elenco aperto chi risponde sa che si può modificare, e come', async
 const nodo = (id: number, nome: string, di: string, entries: unknown) => ({ databaseId: id, nameWithOwner: `${di}/${nome}`, isPrivate: true, description: null, pushedAt: '2026-12-01T00:00:00Z', owner: { login: di }, object: entries && { entries } });
 const conGrafo = (risposta: () => Response) => { const prima = fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => { if (!String(u).endsWith('/graphql')) return prima(u, i); richieste.push({ url: u, metodo: 'GRAPHQL' }); return risposta(); }); };
 it('le cartelle di tutte le repo arrivano in una richiesta, solo di quelle ammesse', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte');
   const e = [{ name: 'src', type: 'tree' }, { name: 'README.md', type: 'blob' }];
   conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: [nodo(7, 'penna-viva', 'gianpaolobol', e), nodo(8, 'altra', 'gianpaolobol', e), nodo(7, 'finta', 'altri', e), null] } } } }));
   const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'Elenca le repo e le cartelle' }))).json();
-  expect(fonti).toContain('gianpaolobol/penna-viva (privato): src'); expect(fonti).not.toMatch(/altra|finta|README/);
+  expect(fonti).toContain('gianpaolobol/penna-viva (privato): src'); expect(fonti).toContain('gianpaolobol/altra (privato): src'); expect(fonti).not.toMatch(/finta|README/);
   expect(richieste.filter((r) => r.url.includes('api.github.com'))).toHaveLength(1);
 });
 it('senza cartelle, o se GitHub non le dà, resta l’elenco', async () => {
@@ -164,4 +165,14 @@ it('molte repo: non si supera lo spazio e si dice quante mancano', async () => {
   vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte'); const e = Array.from({ length: 12 }, (_, i) => ({ name: `cartella-${i}`, type: 'tree' }));
   conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: Array.from({ length: 100 }, (_, i) => nodo(i + 1, `repo-${i}`, 'gianpaolobol', e)) } } } }));
   const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'cartelle' }))).json(); expect(fonti.length).toBeLessThanOrEqual(MAX_FONTI); expect(fonti).toMatch(/Altre \d+ repo non ci stanno/);
+});
+
+it('con l’elenco aperto una parola comune non apre una repo: serve un’intenzione', () => {
+  const r = ['test', 'orto', 'orto-nuovo', 'serra'].map((n) => ({ nome: `gianpaolobol/${n}`, privato: true, descrizione: '', aggiornato: '' })), scegli = (t: string) => riconosciRepo(t, r, true)?.split('/')[1] ?? null;
+  for (const t of ['facciamo un test senza aprire file', 'non aprire test', 'il test è andato bene', 'apri orto e serra', 'mostra un test', 'mi piace la serra', 'ciao']) expect(scegli(t), t).toBeNull();
+  expect(scegli('test')).toBe('test'); expect(scegli('aggiungi una riga al README di test')).toBe('test'); expect(scegli('leggi serra')).toBe('serra'); expect(scegli('guarda orto nuovo')).toBe('orto-nuovo');
+});
+it('con un elenco ristretto di repo le cartelle non si chiedono nemmeno', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', '1,2'); let grafo = 0; const prima = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i?: RequestInit) => { if (String(u).endsWith('/graphql')) grafo++; return prima(u, i); });
+  await LEGGI(req({ repo: '*', domanda: 'Elenca le cartelle' })); expect(grafo).toBe(0);
 });
