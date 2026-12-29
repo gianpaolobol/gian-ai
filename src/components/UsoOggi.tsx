@@ -17,10 +17,13 @@ export function UsoOggi() {
   const { usate, totale } = uso.ai, parte = totale ? Math.min(100, (usate / totale) * 100) : 100;
   return (
     <>
+      {uso.avvisi.map(x => <Avviso key={x}>{x}</Avviso>)}
+      <Testo tipo="nota">Limiti interni configurati per testo pubblico. Il saldo effettivo del fornitore può essere diverso.</Testo>
       <Testo>{usate} richieste alle AI su {totale}</Testo>
       <View role="progressbar" aria-label="Richieste ai modelli" aria-valuenow={Math.round(parte)} style={{ height: 6, borderRadius: 3, backgroundColor: colori.bordo }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: colori.fucsia, width: `${parte}%` }} />
       </View>
+      {uso.modelli.map(m => <Testo key={m.id} tipo="nota">{m.nome} · {m.usate} su {m.totale}{m.pausa ? ' · in pausa' : ''}</Testo>)}
       {(Object.keys(NOMI) as (keyof typeof NOMI)[]).filter((k) => uso[k].totale > 0).map((k) => (
         <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><Testo tipo="nota">{NOMI[k]}</Testo><Testo tipo="nota">{uso[k].usate} su {uso[k].totale}</Testo></View>
       ))}

@@ -1,4 +1,4 @@
-import { FORNITORI, fornitoreAttivo, type NomeFornitore, TRASCRIZIONI } from './modelli';
+import { GIORNI_VERIFICA, FORNITORI, fornitoreAttivo, type NomeFornitore, TRASCRIZIONI } from './modelli';
 import { GENERATORI } from './immagini';
 import { motoriAttivi } from './ricerca';
 import { disponibili } from './orchestratore';
@@ -8,7 +8,7 @@ import type { Consenso } from '@/lib/consenso';
 /** Una riga di `uso_modelli`: quante richieste ha già fatto oggi un modello, contate dal database a ogni invio. */
 export type Riga = { modello: string; giorno: string; richieste_giorno: number; pausa_fino: string | null };
 export type Quota = { usate: number; totale: number };
-export type Uso = { ai: Quota; ricerche: Quota; voce: Quota; immagini: Quota; /** Fornitori fermi: ciò che non hanno usato non è disponibile. */ fermi: string[]; ricarica: string };
+export type Uso = { avvisi: string[]; modelli: (Quota & { id: string; nome: string; pausa: boolean })[]; ai: Quota; ricerche: Quota; voce: Quota; immagini: Quota; /** Fornitori fermi: ciò che non hanno usato non è disponibile. */ fermi: string[]; ricarica: string };
 
 /** Il tetto di ricerche al giorno del proprietario, lo stesso di `prenota_ricerca`. */
 // Prima della 0013 vale 40. Il rilascio conferma esplicitamente la migrazione.
@@ -36,8 +36,19 @@ export function contaUso(righe: Riga[], cercate: number, consenso: Consenso, env
   // Per le ricerche ci sono due limiti, quello dei motori e quello della persona: vale il più stretto.
   const motori = somma(motoriAttivi(env).filter((m) => puoCercare(m.id, chiuso, env)));
   const mezzanotte = new Date(`${oggi}T00:00:00Z`).getTime() + 86_400_000;
+  const attivi = disponibili({ proprietario: true, consenso, env });
+  const avvisi: string[] = [];
+  for (const nome of new Set(attivi.map(x => x.fornitore))) {
+    const voce = (env.FORNITORI_GRATUITI_VERIFICATI ?? '').split(',').find(x => x.trim().toLowerCase().startsWith(nome + ':'));
+    const quando = Date.parse((voce?.trim().split(':')[1] ?? '') + 'T00:00:00Z') + GIORNI_VERIFICA * 86_400_000;
+    if (quando >= ora && quando - ora <= 7 * 86_400_000)
+      avvisi.push('Rinnova la verifica gratuita di ' + FORNITORI[nome].nome + ' prima del ' + new Date(quando).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' }) + '.');
+  }
   return {
-    ai: somma(disponibili({ proprietario: true, consenso, env })),
+    avvisi,
+    modelli: attivi.map(m => ({ id: m.id, nome: m.etichetta + ' · ' + FORNITORI[m.fornitore].nome,
+      pausa: [m.id, 'fornitore:' + m.fornitore].some(id => Date.parse(per.get(id)?.pausa_fino ?? '') > ora), ...somma([m]) })),
+    ai: somma(attivi),
     ricerche: { usate: cercate, totale: cercate + Math.max(0, Math.min(limiteRicerca(env) - cercate, motori.totale - motori.usate)) },
     voce: somma(fornitoreAttivo('groq', env) && puoTrascrivere(consenso, env) ? TRASCRIZIONI : []),
     immagini: somma(fornitoreAttivo('cloudflare', env) && puoDisegnare(consenso, env) ? GENERATORI : []),

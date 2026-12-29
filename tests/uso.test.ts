@@ -34,3 +34,11 @@ describe('uso reale di oggi', () => {
     expect(contaUso([], 0, DI_PARTENZA, env as any, Date.parse('2027-07-01T10:00:00Z')).ricarica).toBe('02:00');
   });
 });
+
+it('separa i modelli e segnala la scadenza senza modificarla', () => {
+  const quando = Date.parse(V + 'T00:00:00Z');
+  const esito = contaUso([], 0, DI_PARTENZA, env, quando + 25 * 86400000);
+  expect(esito.avvisi.some(x => x.includes('Groq'))).toBe(true);
+  expect(esito.modelli.reduce((n, m) => n + m.totale, 0)).toBe(esito.ai.totale);
+  expect(contaUso([], 0, DI_PARTENZA, env, quando).avvisi).toEqual([]);
+});
