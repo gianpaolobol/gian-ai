@@ -103,7 +103,12 @@ export class DbApi {
     }
     return null;
   }
+  ancora(a) {
+    const v = this.permessi.get(this.turni.get(a.p_turno)?.utente ?? a.p_utente);
+    return !a.p_consenso || !v || a.p_consenso.every(x => v.permessi.includes(x));
+  }
   prenota_modello_chiave(a) {
+    if (!this.ancora(a)) return 'annullata';
     if (!this.vivo(a.p_turno)) { this.pause(a.p_pause); return 'annullata'; }
     this.turni.get(a.p_turno).visto = this.ora(); return this.prenota_modello(a);
   }
@@ -113,6 +118,7 @@ export class DbApi {
     const id = this.prenota_modello(a); if (id === null) return {}; if (a.p_prima && r) r.ricerche++; return { id };
   }
   prenota_ricerca_chiave(a) {
+    if (!this.ancora(a)) return { annullata: true };
     const t = this.turni.get(a.p_turno); if (!this.vivo(a.p_turno) || !this.chiavi.find((k) => k.id === t.chiave).web) { this.pause(a.p_pause); return { annullata: true }; }
     t.visto = this.ora(); return this.prenota_ricerca({ ...a, p_utente: t.utente });
   }
@@ -146,8 +152,8 @@ export const FIRME = {
   approvazione_di: ['p_utente', 'p_messaggio', 'p_impronta', 'p_repo', 'p_dati'],
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
   prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
-  prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
+  prenota_modello_chiave: ['p_turno', 'p_consenso?', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_consenso?', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
   apri_lavoro: ['p_utente', 'p_turno'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
-  prenota_modello: ['p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
+  prenota_modello: ['p_utente?', 'p_consenso?', 'p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
   restituisci_uso: ['p_utente', 'p_delta', 'p_pause', 'p_giorno'], correggi_uso: ['p_utente', 'p_delta', 'p_pause'], registra_esiti: ['p_esiti'],
 };

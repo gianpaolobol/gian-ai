@@ -1,6 +1,6 @@
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
 import { riconosci } from '@/server/argomenti';
-import { ErroreApi, autentica, consegnaApp, fineTurno, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quote, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
+import { ErroreApi, autentica, consegnaApp, fineTurno, iniziaChat, leggiConsenso, leggiJson, leggiRicordi, quoteConConsenso, registraEsiti, ricercaPer, rotta, segretoServer } from '@/server/contesto';
 import { insieme } from '@/server/insieme';
 import { TESTO_MAX } from '@/lib/limiti';
 import { leggiAllegato } from '@/lib/opere';
@@ -95,12 +95,13 @@ export const POST = rotta(async (req) => {
   // La memoria comune segue l'interruttore della memoria. Prima i ricordi salvati qui: li ha approvati lui.
   const comuni = conMemoria && utente.proprietario && comuneAccesa() ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
   try {
+    if (inPiu && !consenso.includes('foto')) throw new ErroreApi(403, 'consenso_foto', 'Il permesso per la foto è cambiato. Riprova.');
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
     if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso, soloMemoria: !fonti && !allegato && !abilita?.length && [...prima].every((x) => x === 'm') })) {
       return await consegnaApp(turno, corpo.vocale === true ? await locale(CONSENSO_A_VOCE, {}, []) : await locale(CONSENSO_DA_CHIEDERE, { chiediConsenso: 'dati' }, []), -SECONDI_MESSAGGIO);
     }
-    const r = await rispondi(messaggi, quote, {
+    const r = await rispondi(messaggi, quoteConConsenso(utente.id, consenso), {
       proprietario: utente.proprietario,
       consenso,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
@@ -121,7 +122,7 @@ export const POST = rotta(async (req) => {
       aperto: utente.proprietario,
       soloSeChiesta: prima.has('f') && !utente.proprietario,
       soloUltima: prima.has('a') || prima.has('f') || prima.has('g') || corpo.github === true,
-      ricerca: corpo.web === true && (utente.proprietario || (!prima.has('g') && corpo.github !== true && !allegato)) ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
+      ricerca: corpo.web === true && (utente.proprietario || (!prima.has('g') && corpo.github !== true && !allegato)) ? ricercaPer(utente.id, corpo.rifai !== true, consenso) : undefined,
     });
     if (r.chiediWeb) return await consegnaApp(turno, await locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []), -SECONDI_MESSAGGIO, pause);
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.

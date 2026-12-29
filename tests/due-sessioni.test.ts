@@ -118,6 +118,26 @@ it.skipIf(!PG)('stesse persone, più chiavi, quote vere: dopo la conferma non es
   expect(guai).toEqual([]); expect(c((d) => d.uscite.length > 0)).toBeGreaterThan(5); expect(c((d) => d.stato === 401)).toBeGreaterThan(10); expect(negati).toBeGreaterThan(5);
 }, 180_000);
 
+it.skipIf(!PG)('K2 la revoca fra due prenotazioni vale anche a turno aperto', async () => {
+  const u = await persona(), k = await crea(u);
+  if (typeof k === 'string') throw new Error(k);
+  const t = crypto.randomUUID(), s = altre[0];
+  const aperto = await s.rpc('apri_chiave', { p_turno: t, p_impronta: k.impronta, p_massimo: 100, p_secondi: 1, p_argomento: 'cultura' });
+  expect(aperto.corpo.esito).toBe('ok');
+  const a = { p_consenso: ['groq', 'web'], p_candidati: [{ id: 'k2', fornitore: 'k2', minuto: 10, giorno: 10 }], p_pause: {} };
+  const perApp = { ...a, p_utente: u }, perChiave = { ...a, p_turno: t };
+  try {
+    expect((await s.rpc('prenota_modello_chiave', perChiave)).corpo).toBe('k2');
+    await altre[1].sql(`select cambia_consenso('${u}','{}','{web}',${VERSIONE},'{}')`);
+    expect((await s.rpc('prenota_modello_chiave', perChiave)).corpo).toBe('annullata');
+    expect((await s.rpc('prenota_ricerca_chiave', { ...perChiave, p_prima: true })).corpo).toEqual({ annullata: true });
+    expect((await s.rpc('prenota_modello', perApp)).corpo).toBeNull();
+    expect((await s.rpc('prenota_ricerca', { ...perApp, p_impronta: null, p_prima: true })).corpo).toEqual({});
+    expect((await s.rpc('prenota_giudizio', { p_utente: u, p_impronta: 'k2', p_candidati: a.p_candidati, p_consenso: a.p_consenso })).corpo).toBeNull();
+    expect((await s.rpc('prenota_modello', { ...perApp, p_consenso: ['groq'] })).corpo).toBe('k2');
+  } finally { await s.rpc('fine_turno', { p_turno: t }); }
+});
+
 it.skipIf(!PG)('eliminazione dell’account mentre altri creano chiavi e fanno domande', async () => {
   const guai: string[] = []; let eliminati = 0, rimandati = 0, respinte = 0, create = 0, tardive = 0, inviate = 0, lavorate = 0, fermate = 0; attesaAi = () => caso(60);
   // Chi decide è il database, nell'istante in cui la chiave nasce: l'ora in cui la risposta torna qui dipende da quanto è carico il computer.
