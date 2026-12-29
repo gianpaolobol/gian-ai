@@ -7,6 +7,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 `test interno`
 
 ## [Codex] Informativa in collaudo
+[Codex] Revisione C1 di Dot. Esplicitati accesso online e lettura dei ricordi opzionali nella chat locale. Rimosse le garanzie assolute di isolamento in attesa della verifica cumulativa.
 2026-12-29 — Chiariti revoca durante la risposta, allegati, schede, registrazioni e appunti. Dipende da 0016 e dalla relativa gestione delle prenotazioni.
 
 ## Dove è pubblicata

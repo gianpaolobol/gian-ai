@@ -58,6 +58,8 @@ try {
   await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor();
   await p.getByText(/La revoca non annulla un invio già autorizzato/).waitFor();
   await p.getByText(/Modificare o eliminare la scheda non cambia quella copia/).waitFor();
+  await p.getByText(/La pagina e l’accesso richiedono internet.*Supabase online/).waitFor();
+  assert.equal(await p.getByText(/visibili solo a te/).count(), 0);
   await p.getByText(/gli appunti di sistema potrebbero sincronizzarsi/).waitFor();
   await foto('2b-dati'); await premi('Indietro');
   await premi('Non hai un account? Registrati'); await campo('Email').fill('estraneo@esempio.it'); await campo('Password (almeno 8 caratteri)').fill('una-password-lunga'); await premi('Crea account');
