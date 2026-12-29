@@ -2,6 +2,7 @@ import { UsoOggi } from '@/components/UsoOggi';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Switch, View } from 'react-native';
+import { AiLocale } from '@/components/AiLocale';
 import { Amici } from '@/components/Amici';
 import { Chiavi } from '@/components/Chiavi';
 import { Avviso, Bottone, Testo } from '@/components/Base';
@@ -151,6 +152,7 @@ export default function Impostazioni() {
           ))}
       </Sezione>
       <Sezione titolo="Browser"><Riga testo="Compilare i siti" onPress={() => router.push('/browser')} /></Sezione>
+      {account?.proprietario && sessione && Platform.OS === 'web' ? <AiLocale key={sessione.user.id} utente={sessione.user.id} interruttore={Interruttore} /> : null}
       {account?.proprietario ? <Sezione titolo="Altri programmi"><Chiavi interruttore={Interruttore} /></Sezione> : null}
       {account?.proprietario ? <Sezione titolo="Amici"><Amici /></Sezione> : null}
       {proprietario ? <Sezione titolo="Capacità dei fornitori"><UsoOggi /></Sezione> : null}
