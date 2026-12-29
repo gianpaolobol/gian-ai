@@ -31,6 +31,12 @@ const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, de
 await ctx.addInitScript(() => { window.letti = []; speechSynthesis.speak = (u) => { window.letti.push(u.text); }; });
 const p = await ctx.newPage();
 const errori = []; p.on('pageerror', (e) => errori.push(e.message)); p.on('console', (m) => m.type() === 'error' && errori.push(m.text()));
+/** L'elenco delle AI si apre attaccato al nome in alto, centrato con lui e tutto dentro lo schermo. */
+const sottoIlNome = async () => {
+  const nome = await p.getByRole('button', { name: /^Modello:/, includeHidden: true }).boundingBox(), e = await p.getByTestId('scelta-ai').boundingBox(), v = p.viewportSize();
+  assert.ok(e.y >= nome.y + nome.height - 6 && e.y <= nome.y + nome.height + 24, `elenco a ${e.y}, nome fino a ${nome.y + nome.height}`);
+  assert.ok(Math.abs(e.x + e.width / 2 - (nome.x + nome.width / 2)) < 12, 'non è sotto il nome'); assert.ok(e.x >= 0 && e.x + e.width <= v.width && e.y + e.height <= v.height, 'esce dallo schermo');
+};
 const foto = (n) => p.screenshot({ path: `dist/prove/${n}.png` });
 const segrete = [];
 const passo = (t) => console.log('ok ', t);
@@ -116,7 +122,8 @@ try {
   passo('chat rinominata');
 
   await p.getByRole('button', { name: /^Modello:/ }).click(); await p.getByRole('radio', { name: 'GPT-OSS 20B' }).waitFor(); assert.equal(await p.getByText('Mistral Small').count(), 0); await p.waitForTimeout(350); await foto('8-modelli');
-  await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 80 } });
+  await sottoIlNome(); assert.equal(await p.getByText('Se l’AI scelta è occupata').count(), 0);
+  await p.getByLabel('Chiudi', { exact: true }).click({ position: { x: 100, y: 790 } }); await p.getByTestId('scelta-ai').waitFor({ state: 'detached' });
   passo('niente modelli sospesi nell’elenco');
 
   stato.tuttiEsauriti = true; const prima = stato.uso;
@@ -386,6 +393,7 @@ try {
   passo('altri programmi: chiave mostrata una volta, risposta nel formato giusto, annullata smette subito');
 
   await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(`${URL_APP}/chat`); await p.getByRole('button', { name: 'Sollecito fattura', exact: true }).click(); await p.getByText('GPT-OSS 20B · Groq').first().waitFor(); await p.waitForTimeout(500); await foto('15-computer');
+  await p.getByRole('button', { name: /^Modello:/ }).click(); await p.getByRole('radio', { name: 'GPT-OSS 20B' }).waitFor(); await p.waitForTimeout(350); await sottoIlNome(); await foto('8b-modelli-pc'); await p.keyboard.press('Escape'); await p.getByTestId('scelta-ai').waitFor({ state: 'detached' });
   // Una risposta in arrivo su un altro server: con un silenzio non si elimina e lo si dice, con un'attesa si aspetta e poi si conclude da sola.
   const sospesa = { utente: stato.api.persone.keys().next().value, chiave: null, giorno: stato.api.oggi(), secondi: 30, chiuso: false, finito: false, visto: Date.now() - 700_000 }; stato.api.turni.set('sospesa', sospesa);
   await p.goto(`${URL_APP}/impostazioni`); await p.getByRole('button', { name: 'Elimina account' }).click(); await p.getByRole('button', { name: 'Elimina definitivamente' }).click();

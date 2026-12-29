@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Linking, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avviso, Bottone, Campo, Testo } from '@/components/Base';
 import { Icona } from '@/components/Icona';
 import { Markdown } from '@/components/Markdown';
@@ -46,7 +46,7 @@ const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++cont
 
 export default function Chat() {
   const router = useRouter();
-  const larga = useWindowDimensions().width >= 900;
+  const larga = useWindowDimensions().width >= 900, margini = useSafeAreaInsets();
   const { preferenze, imposta, account, permetti } = useStato();
   const [elenco, setElenco] = useState<Conversazione[]>([]);
   const [attuale, setAttuale] = useState<string | null>(null);
@@ -513,7 +513,7 @@ export default function Chat() {
       </KeyboardAvoidingView>
 
       <Modal visible={pannello !== null && !(larga && pannello === 'cronologia')} transparent animationType="fade" onRequestClose={() => setPannello(null)}>
-        <Pressable aria-label="Chiudi" style={s.velo} onPress={() => setPannello(null)} />
+        <Pressable aria-label="Chiudi" style={[s.velo, pannello === 'modelli' && { backgroundColor: 'rgba(0,0,0,0.45)' }]} onPress={() => setPannello(null)} />
         {pannello === 'cronologia' ? <SafeAreaView style={s.cassetto}>{cronologia}</SafeAreaView> : pannello === 'conversazione' ? (
           <View style={[s.foglio, { gap: 16 }]}>
             <Campo etichetta="Nome della chat" value={titolo} onChangeText={setTitolo} maxLength={120} onSubmitEditing={rinomina} returnKeyType="done" />
@@ -534,7 +534,7 @@ export default function Chat() {
             </ScrollView> : <Sfera dimensione={44} fase="pensa" />}
           </View>
         ) : (
-          <View style={s.foglio}>
+          <View testID="scelta-ai" style={pannello === 'modelli' ? [s.tendina, { top: margini.top + 56, left: larga ? 288 : 0 }] : s.foglio}>
             <Testo tipo="medio" style={{ paddingBottom: 8 }}>{pannello === 'rifai' ? 'Rifai la risposta con' : 'Chi risponde'}</Testo>
             <ScrollView style={{ flexGrow: 0 }}>
               {scelte.map((m) => (
@@ -545,7 +545,6 @@ export default function Chat() {
                 </Pressable>
               ))}
             </ScrollView>
-            <Testo tipo="nota" style={{ paddingTop: 8 }}>Se l’AI scelta è occupata risponde un’altra. Sotto ogni risposta c’è scritto quale.</Testo>
           </View>
         )}
       </Modal>
@@ -617,6 +616,8 @@ const s = StyleSheet.create({
   periodo: { fontSize: 13, paddingTop: 16, paddingBottom: 4, paddingLeft: 10 },
   velo: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.72)' },
   cassetto: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '84%', maxWidth: 340, backgroundColor: colori.superficie },
+  /** La scelta dell'AI si apre dove si tocca, sotto il nome in alto (richiesta di Gian, 29/12/2026). */
+  tendina: { position: 'absolute', right: 0, maxHeight: '70%', maxWidth: 360, width: '92%', marginHorizontal: 'auto', backgroundColor: colori.superficie, borderRadius: 20, borderWidth: 1, borderColor: colori.bordo, paddingHorizontal: 20, paddingVertical: 14 },
   foglio: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '82%', maxWidth: 520, width: '100%', marginHorizontal: 'auto', backgroundColor: colori.superficie, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 36 },
   cronologia: { flex: 1, padding: 16, gap: 4 },
   rigaTitolo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
