@@ -120,6 +120,9 @@ it('riconosce la repo nominata', () => {
   expect(riconosciRepo('digita un testo', r)).toBeNull();
   expect(riconosciRepo('a che punto è la repo Penna Viva?', r)).toBe('gianpaolobol/penna-viva');
   expect(riconosciRepo('quali repo ho su GitHub?', r)).toBe('*');
+  // Con l'elenco già aperto basta il nome; una domanda qualunque non cambia nulla.
+  expect(riconosciRepo('aggiungi una riga al README di Penna Viva', r, true)).toBe('gianpaolobol/penna-viva'); expect(riconosciRepo('aggiungi una riga al README di Penna Viva', r)).toBeNull();
+  expect(riconosciRepo('ma era questo l’accordo?', r, true)).toBeNull();
 });
 
 it('apre i file brevi di una repo piccola e dichiara quelli non aperti', async () => {
@@ -130,4 +133,46 @@ it('apre i file brevi di una repo piccola e dichiara quelli non aperti', async (
   const r = await (await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'Quali moduli ha Luminaria?' })).json();
   expect(r.fonti).toMatch(/^File aperti: .*src\/a\.ts/);
   expect(contate).toHaveLength(2); expect(Math.max(...contate)).toBeLessThanOrEqual(10);
+});
+
+// Gian, 29/12/2026: con «tutte le repo» aperte due AI gli hanno risposto di non poter scrivere e di non poter vedere le cartelle.
+it('con l’elenco aperto chi risponde sa che si può modificare, e come', async () => {
+  for (const testo of ['Tu puoi scrivere e leggere su tutte le repo?', 'Ok, ma era questo l\'accordo? Io vorrei che tu scrivessi.']) {
+    ai = []; const { fonti } = await (await LEGGI(req({ repo: '*', domanda: testo }))).json();
+    expect(fonti).toMatch(/^Elenco delle repo GitHub/); expect(fonti).toContain('penna-viva');
+    expect((await chat(req({ messaggi: [{ ruolo: 'user', testo }], fonti }))).status).toBe(200);
+    const detto = JSON.stringify(ai.at(-1).messages); expect(detto).toContain('chiedigli in una riga quale repo'); expect(detto).toContain('che lui approva con un tasto'); expect(detto).not.toContain('<<<CERCA');
+  }
+  ai = []; const { fonti } = await leggi({ repo: 'gianpaolobol/penna-viva', domanda: 'modifica la repo' }).then((r) => r.json());
+  await chat(req({ messaggi: [{ ruolo: 'user', testo: 'modifica la repo' }], fonti })); expect(JSON.stringify(ai.at(-1).messages)).toContain('<<<CERCA');
+});
+const nodo = (id: number, nome: string, di: string, entries: unknown) => ({ databaseId: id, nameWithOwner: `${di}/${nome}`, isPrivate: true, description: null, pushedAt: '2026-12-01T00:00:00Z', owner: { login: di }, object: entries && { entries } });
+const conGrafo = (risposta: () => Response) => { const prima = fetch; vi.stubGlobal('fetch', async (u: string, i: RequestInit = {}) => { if (!String(u).endsWith('/graphql')) return prima(u, i); richieste.push({ url: u, metodo: 'GRAPHQL' }); return risposta(); }); };
+it('le cartelle di tutte le repo arrivano in una richiesta, solo di quelle ammesse', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte');
+  const e = [{ name: 'src', type: 'tree' }, { name: 'README.md', type: 'blob' }];
+  conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: [nodo(7, 'penna-viva', 'gianpaolobol', e), nodo(8, 'altra', 'gianpaolobol', e), nodo(7, 'finta', 'altri', e), null] } } } }));
+  const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'Elenca le repo e le cartelle' }))).json();
+  expect(fonti).toContain('gianpaolobol/penna-viva (privato): src'); expect(fonti).toContain('gianpaolobol/altra (privato): src'); expect(fonti).not.toMatch(/finta|README/);
+  expect(richieste.filter((r) => r.url.includes('api.github.com'))).toHaveLength(1);
+});
+it('senza cartelle, o se GitHub non le dà, resta l’elenco', async () => {
+  for (const no of [() => new Response('x', { status: 502 }), () => Response.json({ errors: [{}] }), () => new Response('non json'), () => Response.json({ data: { viewer: null } })]) {
+    conGrafo(no); const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'le cartelle' }))).json(); expect(fonti).toContain('penna-viva'); expect(fonti).not.toContain('con le cartelle');
+  }
+});
+it('molte repo: non si supera lo spazio e si dice quante mancano', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', 'tutte'); const e = Array.from({ length: 12 }, (_, i) => ({ name: `cartella-${i}`, type: 'tree' }));
+  conGrafo(() => Response.json({ data: { viewer: { repositories: { nodes: Array.from({ length: 100 }, (_, i) => nodo(i + 1, `repo-${i}`, 'gianpaolobol', e)) } } } }));
+  const { fonti } = await (await LEGGI(req({ repo: '*', domanda: 'cartelle' }))).json(); expect(fonti.length).toBeLessThanOrEqual(MAX_FONTI); expect(fonti).toMatch(/Altre \d+ repo non ci stanno/);
+});
+
+it('con l’elenco aperto una parola comune non apre una repo: serve un’intenzione', () => {
+  const r = ['test', 'orto', 'orto-nuovo', 'serra'].map((n) => ({ nome: `gianpaolobol/${n}`, privato: true, descrizione: '', aggiornato: '' })), scegli = (t: string) => riconosciRepo(t, r, true)?.split('/')[1] ?? null;
+  for (const t of ['facciamo un test senza aprire file', 'non aprire test', 'il test è andato bene', 'apri orto e serra', 'mostra un test', 'mi piace la serra', 'ciao']) expect(scegli(t), t).toBeNull();
+  expect(scegli('test')).toBe('test'); expect(scegli('aggiungi una riga al README di test')).toBe('test'); expect(scegli('leggi serra')).toBe('serra'); expect(scegli('guarda orto nuovo')).toBe('orto-nuovo');
+});
+it('con un elenco ristretto di repo le cartelle non si chiedono nemmeno', async () => {
+  vi.stubEnv('GITHUB_REPO_AMMESSI', '1,2'); let grafo = 0; const prima = globalThis.fetch; vi.stubGlobal('fetch', async (u: string, i?: RequestInit) => { if (String(u).endsWith('/graphql')) grafo++; return prima(u, i); });
+  await LEGGI(req({ repo: '*', domanda: 'Elenca le cartelle' })); expect(grafo).toBe(0);
 });

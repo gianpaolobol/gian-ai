@@ -605,3 +605,20 @@ Prevale sulla sezione precedente dove dice di non accenderlo.
 - Una copia dei dati si dichiara utile solo se il suo ripristino è stato provato: `rilascio/ripristino-0011.sql`, in `test:sql`.
 - **Pubblicazione dei siti.** Dalla verifica di ChatGPT (`b4367d9a`): scheda e commit chiesti in due volte potevano far pubblicare un'altra repo. `versioneAmmessa` li legge insieme; mai tornare a due richieste. Lettura e modifiche restano per nome (K1).
 - **Prova Supabase.** Chi tocca una migrazione, un accesso o i turni guarda anche quel workflow: SQL giusto non vuol dire API giusta.
+
+## [Claude] Gian AI sa di poter scrivere su GitHub — 2026-12-29
+
+Segnalato da Gian con la chat: con «Tutte le repo» aperte due AI gli hanno risposto di non poter scrivere e di non poter vedere le cartelle.
+
+- Con il solo elenco (`ELENCO_REPO`) l'AI riceve `ISTRUZIONI_ELENCO`: chiede quale repo e file, non propone righe. Le istruzioni per le modifiche arrivano solo con una repo aperta. `MODIFICHE` in `guida.ts` dice come funziona ogni volta che si parla di repo.
+- Con l'elenco aperto basta il nome della repo, senza la parola «repo» (`riconosciRepo`, terzo parametro). Altrove resta come prima.
+- Le cartelle principali di tutte le repo arrivano in una sola richiesta GraphQL di lettura, con lo stesso filtro `ammessa`. Se non arriva, resta l'elenco. Provata sullo schema pubblicato, non ancora su GitHub vero.
+- Le regole sulla scrittura non cambiano: ramo nuovo, pull request, tasto Approva.
+- «Riesci a cercare su internet?» non fa partire una ricerca: risponde la guida.
+
+## [Claude] Rettifica: cartelle e nomi delle repo — 2026-12-29
+
+Dal rilievo di Dot sulla PR 45 (`b54303eb` su GIA-112).
+
+- Le cartelle di tutte le repo si chiedono solo con `GITHUB_REPO_AMMESSI=tutte`. Con un elenco ristretto resta l'elenco: la domanda porterebbe qui anche i nomi di repo non ammesse.
+- Con l'elenco aperto una parola sola uguale al nome di una repo non la apre: servono un'azione e nessun articolo davanti (`soloNome`). Un rifiuto o due repo diverse non scelgono nulla.

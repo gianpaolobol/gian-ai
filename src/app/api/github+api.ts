@@ -22,5 +22,5 @@ export const POST = rotta(async (req) => {
   const chi = await soloProprietario(req);
   const c = await leggiJson(req, 60_000);
   if (typeof c?.repo !== 'string' || typeof c?.domanda !== 'string') throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
-  return conTurno(chi, async () => Response.json(c.repo === '*' ? await riassumiRepo() : c.parte === 'storia' ? await leggiStoria(c.repo) : await leggiFile(c.repo, redigi(c.domanda).slice(0, 4_000))));
+  return conTurno(chi, async () => Response.json(c.repo === '*' ? await riassumiRepo(c.domanda.slice(-4_000)) : c.parte === 'storia' ? await leggiStoria(c.repo) : await leggiFile(c.repo, redigi(c.domanda).slice(0, 4_000))));
 });

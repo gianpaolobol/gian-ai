@@ -1,5 +1,5 @@
 import { senzaSegreti } from '@/lib/segreti';
-import { esigiGithub, githubAcceso } from './connettore';
+import { ELENCO_REPO, esigiGithub, githubAcceso } from './connettore';
 import { ErroreApi } from './contesto';
 import { insieme, intera } from './insieme';
 
@@ -96,6 +96,23 @@ export async function elencaRepo(): Promise<Repo[]> {
   const r = await github('/user/repos?per_page=100&sort=pushed&affiliation=owner');
   if (!r.ok) throw new ErroreApi(502, 'github', 'Non riesco a leggere l’elenco dei repository.');
   return ((await r.json()) as any[]).filter(ammessa).map((x) => ({ nome: x.full_name, privato: Boolean(x.private), descrizione: x.description ?? '', aggiornato: String(x.pushed_at ?? '').slice(0, 10) }));
+}
+
+const CARTELLE = /\b(cartell[ae]|sottocartell[ae]|director(y|ies)|struttur[ae])\b/i;
+/**
+ * Le cartelle principali di tutte le repo in una richiesta sola: una per repo supererebbe le dieci consentite. Identità, proprietario e contenuto arrivano nella
+ * stessa risposta, quindi un nome passato ad altri in mezzo non cambia nulla. Se GitHub non risponde bene resta l'elenco di sempre.
+ */
+async function cartelleRepo(): Promise<(Repo & { cartelle: string[] | null })[] | null> {
+  // Con un elenco ristretto la domanda porterebbe qui anche le cartelle di repo non ammesse, prima di scartarle: si resta all'elenco.
+  if (!tutte()) return null;
+  const r = await github('/graphql', { method: 'POST', corpo: { query: 'query Cartelle{viewer{repositories(first:100,affiliations:OWNER,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{databaseId nameWithOwner isPrivate description pushedAt owner{login} object(expression:"HEAD:"){... on Tree{entries{name type}}}}}}}' } });
+  const v = r.ok ? ((await r.json().catch(() => null)) as any) : null, nodi = v?.errors ? null : v?.data?.viewer?.repositories?.nodes;
+  if (!Array.isArray(nodi)) return null;
+  return nodi.filter((x) => x && typeof x.nameWithOwner === 'string' && ammessa({ id: x.databaseId, private: x.isPrivate, description: x.description, owner: x.owner, default_branch: '' })).map((x) => ({
+    nome: x.nameWithOwner, privato: x.isPrivate !== false, descrizione: x.description ?? '', aggiornato: String(x.pushedAt ?? '').slice(0, 10),
+    cartelle: Array.isArray(x.object?.entries) ? x.object.entries.filter((e: any) => e?.type === 'tree' && typeof e.name === 'string').map((e: any) => e.name) : null,
+  }));
 }
 
 export function parole(domanda: string): string[] {
@@ -207,8 +224,13 @@ export async function leggiFile(repo: string, domanda: string): Promise<Lettura>
   return { fonti: senzaSegreti([avviso, testa, ...pezzi].join('\n\n')).slice(0, spazio), file: letti.map((f) => f.p), id };
 }
 
-export async function riassumiRepo(): Promise<Lettura> {
-  const r = await elencaRepo();
-  const righe = r.map((x) => `- ${x.nome} (${x.privato ? 'privato' : 'pubblico'}, ultimo aggiornamento ${x.aggiornato})${x.descrizione ? `: ${x.descrizione.slice(0, 90)}` : ''}`);
-  return { fonti: senzaSegreti(`Repository GitHub dell’utente (${r.length}${r.length === 100 ? ', i 100 più recenti' : ''}). Per il contenuto di uno serve che l’utente lo scelga.\n${righe.join('\n')}`).slice(0, MAX_FONTI), file: [] };
+export async function riassumiRepo(domanda = ''): Promise<Lettura> {
+  const conCartelle = CARTELLE.test(domanda) ? await cartelleRepo() : null;
+  const r = conCartelle ?? (await elencaRepo()).map((x) => ({ ...x, cartelle: null as string[] | null }));
+  // Con le cartelle si lasciano fuori le descrizioni: insieme non ci starebbero.
+  const righe = r.map((x) => `- ${x.nome} (${x.privato ? 'privato' : 'pubblico'}${conCartelle ? '' : `, ultimo aggiornamento ${x.aggiornato}`})${x.cartelle ? `: ${x.cartelle.join(', ') || 'nessuna cartella'}` : x.descrizione && !conCartelle ? `: ${x.descrizione.slice(0, 90)}` : ''}`);
+  let testo = `${ELENCO_REPO} (${r.length}${r.length === 100 ? ', le 100 più recenti' : ''})${conCartelle ? ', con le cartelle principali di ognuna' : ''}. Per i file di una serve che l’utente la nomini o la scelga.`, messe = 0;
+  for (const x of righe) { if (testo.length + x.length + 1 > MAX_FONTI - 80) break; testo += `\n${x}`; messe++; }
+  if (messe < righe.length) testo += `\n(Altre ${righe.length - messe} repo non ci stanno: dillo.)`;
+  return { fonti: senzaSegreti(testo), file: [] };
 }

@@ -24,5 +24,6 @@ describe('Gian AI sa come funziona', () => {
     expect(guidaApp('aggiungi una cosa alla repo')).toMatch(/non prometterlo mai.*Crea una repo chiamata nome/s);
     expect(guidaApp('Come funziona Gian AI con GitHub?')).toContain('non prometterlo mai');
     expect(guidaApp('Che tempo fa?')).not.toContain('repository');
+    for (const d of ['Tu puoi scrivere e leggere su tutte le repo?', 'puoi modificare il mio GitHub?']) expect(guidaApp(d)).toMatch(/la risposta è sì.*Non dire mai che si può solo leggere/s);
   });
 });
