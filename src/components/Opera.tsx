@@ -1,10 +1,10 @@
 import { Asset } from 'expo-asset';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { ErroreRete } from '@/lib/api';
 import { IMMAGINI_DA_CHIEDERE } from '@/lib/consenso';
-import { linkClaude, richiestaClaude } from '@/lib/claude3d';
+import { CLAUDE, richiestaClaude } from '@/lib/claude3d';
 import { consegna } from '@/lib/file';
 import { useStato } from '@/lib/stato';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
@@ -68,21 +68,28 @@ function Carta({ opera: o }: Props) {
 }
 
 const mm = (x: number) => x.toFixed(x < 10 ? 1 : 0).replace('.', ',').replace(/,0$/, '');
-/** Solo per il proprietario: il suo piano Claude comprende 3D Builds. Si apre con un tocco e la richiesta la invia lui. */
+/** Sul web expo-clipboard risponde «copiato» anche quando il browser rifiuta: lì si chiede direttamente al browser. */
+const scriviAppunti = (t: string): Promise<boolean> => (Platform.OS === 'web' ? (async () => { await navigator.clipboard.writeText(t); return true; })() : Clipboard.setStringAsync(t)).catch(() => false);
+/**
+ * Solo per il proprietario: il suo piano Claude comprende 3D Builds. Prima la bozza si legge e si corregge qui, poi si copia, poi si apre Claude.
+ * Nell'indirizzo non va mai il testo: arriverebbe a Claude prima che l'utente decida di inviarlo (rilievo di Dot sulla PR 55).
+ */
 function ConClaude({ titolo, chiesta, misure, allegato }: { titolo: string; chiesta: string; misure?: Solido['misure'] | null; allegato: boolean }) {
-  const { account } = useStato(), [aperto, setAperto] = useState(false);
+  const { account } = useStato(), [bozza, setBozza] = useState<string | null>(null), [copiata, setCopiata] = useState(false), [errore, setErrore] = useState('');
   if (!account?.proprietario) return null;
-  const apri = () => {
-    const testo = richiestaClaude(titolo, chiesta, misure, allegato), url = linkClaude(testo);
-    // Si copia senza aspettare: Safari apre una pagina solo se lo si chiede dentro il tocco.
-    Clipboard.setStringAsync(testo).catch(() => {}); setAperto(true);
-    if (Platform.OS === 'web') window.open(url, '_blank', 'noopener'); else Linking.openURL(url).catch(() => {});
-  };
+  if (bozza === null) return <Bottone testo="Progettalo con Claude 3D Builds" variante="linea" onPress={() => setBozza(richiestaClaude(titolo, chiesta, misure))} />;
+  const copia = async () => { const si = await scriviAppunti(bozza); setCopiata(si); setErrore(si ? '' : 'Non si è copiata. Tieni premuto sul testo e scegli Copia.'); };
+  const apri = () => { if (Platform.OS === 'web') window.open(CLAUDE, '_blank', 'noopener'); else Linking.openURL(CLAUDE).catch(() => setErrore('Claude non si è aperto.')); };
   return (
-    <>
-      <Bottone testo="Progettalo con Claude 3D Builds" variante="linea" onPress={apri} />
-      {aperto ? <Testo tipo="nota" role="status">{`La richiesta è copiata: se in Claude non la trovi già scritta, incollala. La invii tu.${allegato ? ' Allega lì anche il file di partenza.' : ''} Poi scarica lo STL o il 3MF e, se vuoi, allegalo qui.`}</Testo> : null}
-    </>
+    <View style={{ gap: 10 }}>
+      <Testo tipo="nota">Questo testo andrà a Claude solo quando lo incolli e lo invii. Toglici ciò che è riservato.</Testo>
+      <TextInput aria-label="Richiesta per Claude" multiline value={bozza} onChangeText={(t) => { setBozza(t); setCopiata(false); }} style={s.bozza} />
+      {errore ? <Avviso>{errore}</Avviso> : null}
+      <Bottone testo={copiata ? 'Copiata' : 'Copia la richiesta'} variante="linea" onPress={copia} />
+      <Bottone testo="Apri Claude" variante="linea" onPress={apri} />
+      <Testo tipo="nota">{`Incollala in Claude e invia.${allegato ? ' Se vuoi, allega lì anche il file di partenza.' : ''} Lo STL o il 3MF che ottieni si può allegare qui.`}</Testo>
+      <Bottone testo="Chiudi" variante="testo" onPress={() => { setBozza(null); setCopiata(false); setErrore(''); }} />
+    </View>
   );
 }
 function Pezzo({ opera: o, onChiedi, base, chiesta = '' }: Props) {
@@ -188,6 +195,7 @@ function Disegno({ opera: o, fresca }: Props) {
 }
 
 const s = StyleSheet.create({
+  bozza: { minHeight: 150, borderWidth: 1, borderColor: colori.bordo, borderRadius: 12, padding: 12, color: colori.testo, fontSize: 16, lineHeight: 23, textAlignVertical: 'top' },
   scheda: { gap: 14, borderWidth: 1, borderColor: colori.bordo, borderRadius: 18, padding: 16, backgroundColor: colori.superficie },
   chiusa: { maxHeight: 260, overflow: 'hidden' },
   tasti: { gap: 10 },
