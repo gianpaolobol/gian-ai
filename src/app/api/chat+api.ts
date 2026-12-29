@@ -35,10 +35,13 @@ function valida(v: any): Messaggio[] {
 }
 
 export const POST = async (req: Request) => req.headers.get('accept') === FORMATO
-  ? flusso(avanza => gestore(avanza)(req)) : gestore()(req);
+  ? flusso((avanza, stop) => gestore(avanza, AbortSignal.any([stop, req.signal]))(req)) : gestore()(req);
 
-const gestore = (avanza?: Avanza) => rotta(async (req) => {
+const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
+  const verifica = () => { if (stop?.aborted) throw new ErroreApi(499, 'annullata', 'Richiesta annullata.'); };
+  verifica();
   const utente = await autentica(req);
+  verifica();
   const corpo = await leggiJson(req, 2_000_000);
   let messaggi = valida(corpo?.messaggi);
   const fonti = typeof corpo.fonti === 'string' && corpo.fonti ? corpo.fonti.slice(0, MAX_FONTI) : undefined;
@@ -94,12 +97,14 @@ const gestore = (avanza?: Avanza) => rotta(async (req) => {
   const cambiata = scartata && MODELLI.find((m) => m.id === corpo.modello)?.etichetta !== scartata;
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
   // Il turno resta aperto finché la risposta non è uscita: chi elimina l'account aspetta.
+  verifica();
   const turno = new Turno(), pause: Pause = {};
   const [salvati, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).map(oscuraLink).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
   const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita.filter((x) => !COMUNE.test(x.id));
   // La memoria comune segue l'interruttore della memoria. Prima i ricordi salvati qui: li ha approvati lui.
   const comuni = conMemoria && utente.proprietario && comuneAccesa() ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
   try {
+    verifica();
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
     if (!daSola && !qualcunoPuo({ proprietario: utente.proprietario, consenso, chiuso, soloMemoria: !fonti && !allegato && !abilita?.length && [...prima].every((x) => x === 'm') })) {
@@ -107,7 +112,7 @@ const gestore = (avanza?: Avanza) => rotta(async (req) => {
     }
     const r = await rispondi(messaggi, quote, {
       proprietario: utente.proprietario,
-      consenso, avanza,
+      consenso, avanza, stop,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       immagine,
@@ -128,6 +133,7 @@ const gestore = (avanza?: Avanza) => rotta(async (req) => {
       soloUltima: prima.has('a') || prima.has('f') || prima.has('g') || corpo.github === true,
       ricerca: corpo.web === true && (utente.proprietario || (!prima.has('g') && corpo.github !== true && !allegato)) ? ricercaPer(utente.id, corpo.rifai !== true) : undefined,
     });
+    verifica();
     if (r.chiediWeb) return await consegnaApp(turno, await locale(WEB_DA_CHIEDERE, { chiediConsenso: 'web' }, []), -SECONDI_MESSAGGIO, pause);
     // Il giudizio parte dopo, da una richiesta separata: la risposta non aspetta. Mai per GitHub, voce e risposte dal web.
     const domanda = domande.at(-1)!;

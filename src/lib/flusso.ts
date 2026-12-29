@@ -24,6 +24,15 @@ export async function leggiFasi(r: Response, avanza: Avanza): Promise<Response> 
       }
       const evento = JSON.parse(testo.slice(0, i));
       testo = testo.slice(i + 1);
+      // Solo durate e nomi fissi, consultabili in DevTools, senza invii o testo.
+      if (typeof performance !== 'undefined' && typeof evento.precedente === 'string' && Object.hasOwn(FASI, evento.precedente)
+        && Number.isSafeInteger(evento.ms) && evento.ms >= 0) {
+        try {
+          const nome = 'gian-ai.' + evento.precedente;
+          if (performance.getEntriesByName(nome).length >= 100) performance.clearMeasures(nome);
+          performance.measure(nome, { duration: evento.ms, end: performance.now() });
+        } catch { /* browser senza misure avanzate */ }
+      }
       if (Object.hasOwn(FASI, evento.fase)) { avanza(evento.fase); continue; }
       if (!Number.isInteger(evento.stato) || evento.stato < 200 || evento.stato > 599) throw new Error('stato non valido');
       // Il primo frammento del corpo può terminare nel mezzo di un carattere.

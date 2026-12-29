@@ -2,7 +2,8 @@ import { FORMATO, type Avanza, type Fase } from '@/lib/flusso';
 
 /** Nessun testo, identificativo o nome del fornitore negli eventi.
  * Un solo lettore. La risposta verificata si legge solo su richiesta del client. */
-export function flusso(esegui: (avanza: Avanza) => Promise<Response>): Response {
+export function flusso(esegui: (avanza: Avanza, stop: AbortSignal) => Promise<Response>): Response {
+  const controllo = new AbortController();
   let lettore: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let chiuso = false, inizio = performance.now(), ultima: Fase | undefined;
   const enc = new TextEncoder();
@@ -14,7 +15,7 @@ export function flusso(esegui: (avanza: Avanza) => Promise<Response>): Response 
         c.enqueue(enc.encode(JSON.stringify({ ...dati, precedente: ultima, ms: Math.round(ora - inizio) }) + '\n'));
         inizio = ora;
       };
-      void esegui(fase => { evento({ fase }); ultima = fase; }).then(async r => {
+      void esegui(fase => { evento({ fase }); ultima = fase; }, controllo.signal).then(async r => {
         lettore = r.body!.getReader();
         if (chiuso) await lettore.cancel();
         else evento({ stato: r.status });
@@ -27,7 +28,7 @@ export function flusso(esegui: (avanza: Avanza) => Promise<Response>): Response 
       if (x.done) c.close();
       else c.enqueue(x.value);
     },
-    async cancel() { chiuso = true; await lettore?.cancel(); },
+    async cancel() { chiuso = true; controllo.abort(); await lettore?.cancel(); },
   }, { highWaterMark: 0 });
   return new Response(corpo, { headers: { 'content-type': FORMATO, 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' } });
 }
