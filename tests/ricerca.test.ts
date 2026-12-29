@@ -319,3 +319,39 @@ it('codice fiscale di un ente e targa di una provincia non sono dati di una pers
   for (const t of ['Targa di Bologna', 'Come si legge una targa di Roma?', 'Come verifico se una targa è assicurata?', 'Come si calcola il codice fiscale?']) expect(vitaPrivata(t), t).toBe(false);
   for (const t of ['Codice fiscale di Mario Rovelli', 'Targa di Mario Rovelli', 'Targa di Roma Verdini']) expect(vitaPrivata(t), t).toBe(true);
 });
+
+describe('regressioni del confronto reale [Codex]', () => {
+  it('scarta una risposta fatta solo di citazioni e prova un altro motore', async () => {
+    groqWeb = () => Response.json({ choices: [{ message: { content: '【1†L6-L9】', executed_tools: aperta } }] });
+    ai = () => 'Il sindaco della città è Matteo Lepore.';
+    const r = await vai('Chi è il sindaco di Bologna?');
+    expect(r.testo).toContain('Matteo Lepore');
+    expect(motori()).toContain('tavily');
+  });
+
+  it('preferisce fonti vaticane e non consegna un predecessore neppure come riserva', async () => {
+    ai = () => 'Il papa in carica è Francesco.';
+    const r = await vai('Chi è il papa?');
+    expect(chiamate[0].corpo.include_domains).toContain('vatican.va');
+    expect(r.testo).not.toContain('Francesco');
+    expect(r.testo).toContain('Santa Sede');
+  });
+});
+
+it('non restituisce la data obsoleta nemmeno se fallisce il nuovo tentativo', async () => {
+  const errata = 'Domani, 3 dicembre 2002, concerto alle 20.';
+  groqWeb = () => Response.json({ choices: [{ message: { content: errata, executed_tools: aperta } }] });
+  ai = () => errata;
+  const r = await vai('Ci sono concerti domani sera a Bologna?');
+  expect(r.stato).toBe(200);
+  expect(r.testo).not.toContain('2002');
+  expect(r.testo).toContain('coerente');
+});
+
+it('scarta la ricetta incompatibile e consegna la correzione', async () => {
+  groqWeb = () => Response.json({ choices: [{ message: { content: 'Pasta al prosciutto.', executed_tools: aperta } }] });
+  ai = () => 'Pasta al pomodoro e basilico.';
+  const r = await vai('Sono vegetariano, cosa posso cucinare stasera?');
+  expect(r.testo).toContain('pomodoro');
+  expect(r.testo).not.toContain('prosciutto');
+});
