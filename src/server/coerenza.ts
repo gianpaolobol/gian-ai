@@ -30,6 +30,32 @@ export function incongruenza(q: string, risposta: string, veg: boolean, ora: Dat
   const prosa = risposta.replace(/[*_]/g, '').split(/(?:^|\n)\s*(?:#{1,6}\s*)?fonti\s*:/i)[0];
   const t = prosa.replace(/\s+/g, ' ').trim();
   if (/^(?:【[^】]*】\s*)*$/.test(t)) return 'Manca il testo della risposta.';
+  // Solo un piatto intero, senza qualificatori, oppure una data esplicitamente
+  // equiparata al giorno richiesto. Le altre menzioni restano consultive.
+  if (veg && /^(?:pasta|riso|risotto|filetto|insalata|panino|pizza) (?:al|alla|di|con) [a-z]+[.!]?$/i.test(t)
+      && t.search(animale) >= 0) return 'Proponi un piatto vegetariano.';
+  const data = /^(oggi|domani|dopodomani|ieri)[:,]?\s+/i.exec(t);
+  if (data && q.toLowerCase().split(/\W+/).includes(data[1].toLowerCase())) {
+    const m = [...t.slice(data[0].length).matchAll(dataScritta)][0];
+    if (m?.index === 0 && m[4]) {
+      const richiesta = data[1].toLowerCase();
+      const d = dataRoma(ora, ({ ieri: -1, domani: 1, dopodomani: 2 } as Record<string, number>)[richiesta] ?? 0);
+      if (+m[4] !== d.anno || +m[1] !== d.giorno || (m[2] ? mesi.indexOf(m[2].toLowerCase()) + 1 : +m[3]) !== d.mese)
+        return 'Correggi la data indicata per ' + richiesta + '.';
+    }
+  }
+  // Un predecessore può essere citato come tale. Non fissiamo il successore nel codice.
+  const predecessore = /(?:^|\b(?:papa|pontefice|santo padre)(?: (?:attuale|in carica))?\s*(?:è|si chiama|:)\s*(?:papa )?)(?:francesco|bergoglio|benedetto xvi)\b/i;
+  if (papaAttuale(q) && t.split(/[.!?]/).some(frase => predecessore.test(frase.trim()) &&
+      !/^(?:francesco|bergoglio|benedetto xvi)\b.{0,30}\b(?:predecessore|precedente|morto|era|fu|pontificato)\b/i.test(frase.trim())))
+    return 'Verifica il pontefice in carica presso la Santa Sede, non un predecessore.';
+  return null;
+}
+
+// Date e ingredienti nella prosa non dimostrano un errore. Non scartare,
+// penalizzare il modello o consumare una seconda chiamata per questi segnali.
+export function cautela(q: string, risposta: string, veg: boolean, ora: Date): string | null {
+  const prosa = risposta.replace(/[*_]/g, '').split(/(?:^|\n)\s*(?:#{1,6}\s*)?fonti\s*:/i)[0];
   if (veg) {
     // Una negazione si estende agli ingredienti coordinati, non al piatto successivo.
     for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|però|invece)\b/i)) {
@@ -40,28 +66,23 @@ export function incongruenza(q: string, risposta: string, veg: boolean, ora: Dat
         fine = m.index! + m[0].length;
         escluso = /\b(?:senza|evita(?:re)?|escludi|niente|non usare|non mangiare)\s*:?\s*(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima) ||
           (escluso && /^\s*,?\s*(?:(?:e|o|né|ed)\s+)?(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima));
-        if (escluso || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
-        return 'Proponi solo ingredienti vegetariani, senza carne o pesce.';
+        if (escluso || /\bal posto (?:del|della|dei|delle|di)\s+$/i.test(prima) || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
+        return 'Per la tua preferenza vegetariana, controlla quali ingredienti sono da sostituire o escludere.';
       }
     }
   }
-  // Un predecessore può essere citato come tale. Non fissiamo il successore nel codice.
-  const predecessore = /(?:^|\b(?:papa|pontefice|santo padre)(?: (?:attuale|in carica))?\s*(?:è|si chiama|:)\s*(?:papa )?)(?:francesco|bergoglio|benedetto xvi)\b/i;
-  if (papaAttuale(q) && t.split(/[.!?]/).some(frase => predecessore.test(frase.trim()) &&
-      !/^(?:francesco|bergoglio|benedetto xvi)\b.{0,30}\b(?:predecessore|precedente|morto|era|fu|pontificato)\b/i.test(frase.trim())))
-    return 'Verifica il pontefice in carica presso la Santa Sede, non un predecessore.';
   const quando = q.match(/\b(?:domani|dopodomani|oggi|stasera|ieri)\b/gi);
   if (quando?.length === 1 && /\b(?:meteo|tempo|concert\w*|event\w*|spettacol\w*|previsioni|tv|programma\w*)\b|^e (?:dopo)?domani/i.test(q)) {
     const delta = ({ ieri: -1, domani: 1, dopodomani: 2 } as Record<string, number>)[quando[0].toLowerCase()] ?? 0;
     const attesa = dataRoma(ora, delta);
     // Una data esatta in premessa non convalida i singoli eventi di altri giorni.
-    for (const frase of prosa.replace(/https?:\/\/\S+/g, '').split(/[.!?;\n]/)) {
+    for (const frase of prosa.replace(/https?:\/\/\S+/g, '').split(/[.!?;:\n]/)) {
       const date = [...frase.matchAll(dataScritta)];
-      if (/\b(?:pubblicato|aggiornato|annullato|rinviato|nessun evento)\b/i.test(frase)) continue;
+      if (date.length === 1 && /\b(?:pubblicato|aggiornato|annullato|rinviato|nessun evento)\b/i.test(frase)) continue;
       if (date.some(m => Number(m[1]) !== attesa.giorno ||
         (m[2] ? mesi.indexOf(m[2].toLowerCase()) + 1 : Number(m[3])) !== attesa.mese ||
         (m[4] && Number(m[4]) !== attesa.anno)))
-        return `Usa solo risultati per il ${giornoRoma(ora, delta)}. Se non ne trovi, dichiaralo.`;
+        return `Per il ${giornoRoma(ora, delta)} controlla le date nelle fonti. Nel testo compaiono anche altre date.`;
     }
   }
   return null;

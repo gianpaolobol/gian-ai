@@ -364,3 +364,14 @@ it('non cerca neanche per correggere un menù se il web è vietato', async () =>
   expect(motori()).not.toContain('tavily');
   expect(motori()).not.toContain('groq-web');
 });
+
+it('conserva il concerto con una data di prevendita', async () => {
+  const frase = 'Concerto il 30 dicembre alle 20; biglietti in vendita dal 29 dicembre.';
+  ai = () => frase;
+  expect((await vai('Non cercare. Concerti domani sera a Bologna?')).testo).toContain(frase);
+});
+it('conserva la sostituzione vegetariana', async () => {
+  const tofu = 'Al posto del pollo usa tofu e verdure.';
+  ai = () => tofu;
+  expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain(tofu);
+});

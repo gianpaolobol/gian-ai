@@ -1,4 +1,4 @@
-import { giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
+import { cautela, giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
 import { TurnoScaduto } from './turno';
 import type { Ricordo, RicordoProposto } from '@/lib/ricordi-formato';
@@ -259,6 +259,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const chiudi = async (r: Risposta): Promise<Risposta> => {
     o.ultime?.(pause);
     if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
+    r = precisa(r);
     return letti.length ? { ...r, esiti: letti } : r;
   };
   let pause: Pause = {};
@@ -322,6 +323,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const veg = controlla && vegetariano(ultima, suoi);
   const pontefice = controlla && papaAttuale(ultima);
   const verifica = (t: string) => controlla ? incongruenza(ultima, t, veg, ora) : null;
+  const precisa = (r: Risposta): Risposta => {
+    const nota = controlla && r.id && cautela(ultima, r.testo, veg, ora);
+    return nota ? { ...r, testo: r.testo + '\n\n' + nota } : r;
+  };
   let incoerente = false;
   const prudente = (): Risposta => ({
     testo: pontefice ? 'Non ho confermato il nome del papa in carica. Controlla la pagina della Santa Sede https://www.vatican.va/.' :
@@ -472,7 +477,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };
   if (web && (banca || (motori.length && ((incerta || vaCercato(ultima)) && (!o.fonti || cercaChiesta(ultima)) || (!o.esterna && vitaPrivata(ultima)))))) {
     const r = await cerca(o.soloUltima || app ? paroleDa(ultima) : conSeguito(chiesteDaLui));
-    if (r) return r;
+    if (r) return precisa(r);
     riordina();
   }
 
