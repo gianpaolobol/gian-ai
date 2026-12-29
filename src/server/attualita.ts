@@ -5,13 +5,22 @@ const pulisci = (s: string) => s.replace(/[*_]/g, '').replace(/\s+/g, ' ').trim(
 
 export function confermaNome(testo: string, fonti: Fonte[]) {
   const frase = pulisci(testo.split(/fonti\s*:/i)[0]);
-  const nome = /(?:^|(?:[Pp]apa|[Pp]ontefice|è|da|:)\s+)(?:Papa )?([A-ZÀ-Ú][a-zà-ú]+(?: [A-Z][a-z]+)? [IVXLCDM]+)\b/.exec(frase)?.[1];
-  if (!nome || /^(?:Benedetto XVI|Giovanni Paolo II)$/i.test(nome)) return false;
-  const riscontro = new RegExp('\\b' + nome + '\\b(?!\\s+[IVXLCDM]+\\b)', 'i');
+  // Una sola identità e una dichiarazione attuale nella stessa frase.
+  // Una pagina biografica o d'archivio può contenere nomi di più pontefici.
+  const nomi = (s: string) => new Set([...s.matchAll(/\b([A-ZÀ-Ú][a-zà-ú]+(?: [A-Z][a-z]+)? [IVXLCDM]+)\b/g)]
+    .map(m => m[1].replace(/^(?:Papa|Pontefice|Padre|Oggi) /, '')));
+  const candidati = nomi(frase);
+  if (candidati.size !== 1) return false;
+  const [nome] = candidati;
   return fonti.some(f => {
     if (!URL.canParse(f.url) || !/(^|\.)vatican(?:news)?\.va$/i.test(new URL(f.url).hostname)) return false;
-    const estratto = pulisci(f.titolo + ' ' + f.testo);
-    return /\b(papa|pontefice|santo padre|pontificato)\b/i.test(estratto) && riscontro.test(estratto);
+    return [f.titolo, f.testo].some(t => pulisci(t).split(/[.!?;]/).some(parte => {
+      const citati = nomi(parte);
+      return citati.size === 1 && citati.has(nome) &&
+        /\b(?:papa|pontefice|santo padre)\b/i.test(parte) &&
+        /\b(?:attuale|attualmente|in carica|regnante)\b/i.test(parte) &&
+        !/\b(?:non|era|fu|storico|precedente|predecessore|successore|morto|dal .+ al|\d{4}\s*[-–]\s*\d{4})\b/i.test(parte);
+    }));
   });
 }
 

@@ -330,7 +330,7 @@ describe('regressioni del confronto reale [Codex]', () => {
   });
 
   it("accetta il nome riscontrato nella fonte ufficiale", async () => {
-    tavily = () => Response.json({ results: [{ title: "Santa Sede", url: "https://www.vatican.va/", content: "Papa Leone XIV" }] });
+    tavily = () => Response.json({ results: [{ title: "Santa Sede", url: "https://www.vatican.va/", content: "Il Papa in carica è Leone XIV" }] });
     ai = () => "Il papa è Leone XIV.";
     expect((await vai("Chi è il papa?")).testo).toContain("Leone XIV");
   });
