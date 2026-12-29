@@ -250,7 +250,15 @@ uguale "un'altra repo non prende il suo posto" "$(lega $A $MA f1 "'{\"id\": 99}'
 uguale "altre modifiche o un altro nome non sono la stessa proposta" "$(lega $A $MA f2 "'{}'")" '{"esito": "diversa"}'
 uguale "A sa di quale repo era, B no" "$(utente $A 'select repo from approvazioni')|$(utente $B 'select repo from approvazioni')" "io/a|"
 rifiutato "l'app non legge a che cosa è legata" $A "select dati from approvazioni"; rifiutato "l'app non scrive approvazioni" $A "insert into approvazioni (messaggio,utente,impronta,repo,dati) values ($MA,'$A','x','io/a','{}')"; rifiutato "l'app non le cambia" $A "update approvazioni set repo='io/b'"; rifiutato "l'app non chiama la funzione" $A "select approvazione_di('$A',$MA,'f1','io/a',null)"
+ "${P[@]}" -f server/supabase/migrations/0014_approvazione.sql
+k4() { srv "select apri_lavoro('$A',gen_random_uuid(),$MA,'$1')"; }
+uguale "K4 rifiuta impronta diversa" "$(k4 f2)" proposta
+rifiutato "K4 solo servizio" $A "select apri_lavoro('$A',gen_random_uuid(),$MA,'f1')"
+uguale "K4 un proprietario divenuto ospite non apre un turno" "$("${P[@]}" -c "begin; update inviti set proprietario=false where email='a@x.it'; select apri_lavoro('$A',gen_random_uuid(),$MA,'f1'); rollback")" riservato
+uguale "K4 accetta la proposta corrente" "$(srv "begin; select apri_lavoro('$A',gen_random_uuid(),$MA,'f1'); rollback")" ok
 utente $A "delete from messaggi where id in ($MA,$MU)" >/dev/null; uguale "cancellato il messaggio l'approvazione sparisce" "$("${P[@]}" -c 'select count(*) from approvazioni')|$(lega $A $MA f1 null)" '0|{"esito": "assente"}'
+uguale "K4 nega dopo cancellazione" "$(k4 f1)" proposta
+"${P[@]}" -f server/supabase/ritorno/0014.sql
 # La seconda tappa di una ripresa si usa una volta sola, e solo dal tentativo di adesso.
 rip() { srv "select riprendi_scultura('$A','$K','$1')"; }; suo() { echo "${1#*:}"; }; scade() { "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second' where utente='$A'"; }
 segnaT() { srv "select segna_scultura('$A','$K','$1',30,'$2')" >/dev/null; }; statoS() { "${P[@]}" -c "select stato from sculture where utente='$A'"; }
