@@ -28,6 +28,12 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Chat lunghe in collaudo
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 
+## Schede di progetto
+
+[Codex] 2026-12-29 — Ogni persona può salvare fino a 100 schede private, allegare una copia alla chat e modificare con controllo della versione. Richiede 0017. Il ritorno si interrompe con schede presenti.
+[Codex] C1. Cambio diretto di account e uscita invalidano schermate, attività e query della sessione precedente. Le copie locali senza proprietario non vengono riassegnate. Prova web in due schede con dati sintetici e risposta sospesa. Verifica fisica e revisione indipendente ancora necessarie.
+[Codex] C1-R1. Controllo dell’identità di partenza prima e dopo la preparazione e alla consegna web e nativa. Interruzione delle richieste di mappe e delle tessere al cambio. La dettatura conserva la generazione in un riferimento anche nel simulatore nativo.
+
 ## Lettura di documenti
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.

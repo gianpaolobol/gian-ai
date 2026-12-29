@@ -1,3 +1,4 @@
+import { identita, verifica } from '@/lib/identita';
 import { senzaSegreti } from '@/lib/segreti';
 
 /**
@@ -29,15 +30,23 @@ async function turno(servizio: string): Promise<void> {
 export class ErroreMappa extends Error {}
 
 /** `null` = il servizio non risponde o rifiuta. Un risultato vuoto è un'altra cosa e torna così com'è. */
-export async function chiedi(indirizzo: string, init: RequestInit = {}): Promise<any | null> {
+export const perIdentita = (chi = identita()) => async (indirizzo: string, init: RequestInit = {}): Promise<any | null> => {
+  verifica(chi);
   await turno(new URL(indirizzo).host);
+  verifica(chi);
+  const c = new AbortController(), ferma = () => c.abort();
+  const limite = setTimeout(ferma, 15_000);
+  chi.signal.addEventListener('abort', ferma);
   try {
-    const r = await fetch(indirizzo, { ...init, signal: AbortSignal.timeout(15_000) });
+    const r = await fetch(indirizzo, { ...init, signal: c.signal });
     return r.ok ? await r.json() : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(limite);
+    chi.signal.removeEventListener('abort', ferma);
   }
-}
+};
 
 /** Il nome di un luogo esce dal dispositivo: le chiavi riconoscibili no. */
 export const parole = (testo: string) => encodeURIComponent(senzaSegreti(testo).slice(0, 200));
