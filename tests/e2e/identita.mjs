@@ -10,6 +10,11 @@ export async function isolamento(browser, url) {
   const letture = [], invii = [], download = [], errori = [];
   p.on('download', d => download.push(d.suggestedFilename()));
   p.on('pageerror', e => errori.push(e.message));
+  const rilettura = Promise.withResolvers(), rilascio = Promise.withResolvers();
+  let esportazione = false;
+  const note = id => 'MARCATORE_' + id + '\n\n[Officina · libreria]\n' + JSON.stringify({
+    larghezza: '900', altezza: '2000', profondita: '300', spessore: '18', ripiani: '4', prezzo: '40', fonte: 'Listino di prova',
+  });
   const sospesa = Promise.withResolvers(), partita = Promise.withResolvers();
   await fonte.route(url + '/simulatore', r => r.fulfill({ contentType: 'text/html', body: '<title>Provider di prova</title>' }));
   await fonte.goto(url + '/simulatore');
@@ -36,7 +41,12 @@ export async function isolamento(browser, url) {
     }
     if (via === '/rest/v1/progetti') {
       letture.push(persona);
-      return rispondi([{ id: '1', nome: 'Scheda ' + persona, note: 'MARCATORE_' + persona, versione: 1 }]);
+      if (esportazione) {
+        esportazione = false;
+        rilettura.resolve();
+        await rilascio.promise;
+      }
+      return rispondi([{ id: '1', nome: 'Scheda ' + persona, note: note(persona), versione: 1 }]).catch(() => {});
     }
     if (via.startsWith('/rest/')) return rispondi(req.method() === 'GET' ? [] : { id: 1 });
     return rispondi({});
@@ -45,7 +55,7 @@ export async function isolamento(browser, url) {
     await p.getByLabel('Apri cronologia').click();
     await premi('Progetti');
     await premi('Scheda ' + id + ' · v1');
-    assert.equal(await p.getByLabel('Obiettivi, fonti e decisioni').inputValue(), 'MARCATORE_' + id);
+    assert.equal(await p.getByLabel('Obiettivi, fonti e decisioni').inputValue(), note(id));
   };
   const pulita = async () => {
     await campo.waitFor();
@@ -56,8 +66,14 @@ export async function isolamento(browser, url) {
   try {
     await passa('A'); await p.goto(url + '/chat');
     await campo.fill('BOZZA_A'); await apri('A');
+    await premi('Officina · libreria su misura');
+    await premi('Conferma misure e preventivo');
+    esportazione = true;
+    await premi('Esporta ZIP v1');
+    await Promise.race([rilettura.promise, p.waitForTimeout(7000).then(() => { throw Error('Rilettura mancante'); })]);
     await passa('B');
     await p.getByLabel('Nome del progetto').waitFor({ state: 'detached' });
+    rilascio.resolve();
     await pulita(); await apri('B');
     await passa('A'); await p.getByLabel('Nome del progetto').waitFor({ state: 'detached' });
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A');
@@ -68,10 +84,10 @@ export async function isolamento(browser, url) {
     await Promise.race([partita.promise, p.waitForTimeout(7000).then(() => { throw Error('Richiesta mancante'); })]);
     await passa('B'); await p.getByText('BOZZA_A').first().waitFor({ state: 'hidden' });
     sospesa.resolve(); await pulita(); await apri('B');
-    assert.deepEqual(letture, ['A','B','A','A','B']);
+    assert.deepEqual(letture, ['A','A','B','A','A','B']);
     assert(invii.some(([id, via, dati]) => id === 'A' && via === '/api/chat' && dati.includes('MARCATORE_A')));
     assert(!invii.some(([id, via, dati]) => id === 'B' && (via.startsWith('/rest/') || via === '/api/chat' || /MARCATORE_A|BOZZA_A/.test(dati))));
     assert(!invii.some(([, , dati]) => dati.includes('TARDIVA_A')));
     assert.deepEqual(download, []); assert.deepEqual(errori, []);
-  } finally { sospesa.resolve(); await ctx.close(); }
+  } finally { rilascio.resolve(); sospesa.resolve(); await ctx.close(); }
 }
