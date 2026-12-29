@@ -43,6 +43,9 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Linee guida
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
+## Fluidità della cronologia web
+[Codex] 2026-12-29 — Isolate la lista scorrevole e le risposte Markdown, sostituite le misure forzate delle righe con ResizeObserver sui testi lunghi. Stress anche sui push in main, con soglie invariate.
+
 
 ## Registro aggiornamenti
 - 2026-12-29 [Codex] Ramo separato per i PDF. Su due build Expo web locali, somma dei cinque script iniziali compressi singolarmente con gzip livello 6: home da 1.043.488 a 484.382 byte, chat da 1.083.071 a 523.965 byte. Le librerie si scaricano al primo PDF. Tempi su iPhone ancora da misurare.
