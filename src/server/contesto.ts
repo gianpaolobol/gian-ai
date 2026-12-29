@@ -416,3 +416,11 @@ export async function leggiJson(req: Request, massimo: number): Promise<any> {
     throw new ErroreApi(400, 'formato', 'Richiesta non valida.');
   }
 }
+
+export async function ricercheDi(utente: string): Promise<number> {
+  const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
+  const r = await comeServer(`/rest/v1/uso_giornaliero?select=ricerche&utente=eq.${encodeURIComponent(utente)}&giorno=eq.${oggi}`);
+  const righe = r.ok ? await r.json() : null;
+  if (!Array.isArray(righe) || righe.length > 1 || (righe.length && (!Number.isSafeInteger(righe[0]?.ricerche) || righe[0].ricerche < 0))) throw incerto();
+  return righe[0]?.ricerche ?? 0;
+}
