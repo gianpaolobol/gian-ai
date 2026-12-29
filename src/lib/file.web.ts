@@ -1,7 +1,7 @@
-import { identita, verifica } from "./identita";
+import { verifica, type Identita } from './identita';
 /** Consegna un file. Sul telefono apre «Condividi», da cui si salva in File o si manda; sul computer lo scarica. */
-export async function consegna(nome: string, dati: Uint8Array, tipo: string): Promise<void> {
-  const chi = identita();
+export async function consegna(nome: string, dati: Uint8Array, tipo: string, chi: Identita): Promise<void> {
+  verifica(chi);
   const file = new File([dati as BlobPart], nome, { type: tipo });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; }

@@ -24,7 +24,7 @@ export function Officina({ p, salva, attesa }: { p: Progetto; salva: (note: stri
       verifica(chi);
       if (!(await progetti()).some(x => x.id === p.id && x.versione === p.versione)) throw new Error('Scheda cambiata. Riaprila prima di esportare.');
       verifica(chi);
-      await consegna('libreria-v' + p.versione + '.zip', commessa(dati,p.versione).archivio(), 'application/zip');
+      await consegna('libreria-v' + p.versione + '.zip', commessa(dati,p.versione).archivio(), 'application/zip', chi);
     } catch (e) { avvisa((e as Error).message); }
   };
   return <View style={{ gap: 10 }}>

@@ -5,7 +5,8 @@ import { Image, Linking, Platform, Pressable, StyleSheet, TextInput, View } from
 import { ErroreRete } from '@/lib/api';
 import { IMMAGINI_DA_CHIEDERE } from '@/lib/consenso';
 import { CLAUDE, richiestaClaude } from '@/lib/claude3d';
-import { consegna } from '@/lib/file';
+import { identita } from '@/lib/identita';
+import { preparaFile } from '@/lib/preparaFile';
 import { useStato } from '@/lib/stato';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
 import { ritrovaAllegato } from '@/lib/allegati';
@@ -35,10 +36,11 @@ type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richi
 export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'mappa' ? <Mappa opera={p.opera} fresca={p.fresca} onChiedi={p.onChiedi} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
+  const [chi] = useState(identita);
   const [attesa, setAttesa] = useState(''), [errore, setErrore] = useState('');
   const salva = async (quale: string, prepara: () => Promise<[string, Uint8Array, string]>) => {
     if (attesa) return; setAttesa(quale); setErrore('');
-    try { await consegna(...(await prepara())); } catch { setErrore('File non creato. Riprova.'); }
+    try { await preparaFile(chi, prepara); } catch { setErrore('File non creato. Riprova.'); }
     setAttesa('');
   };
   return { attesa, errore, setErrore, salva };
@@ -175,9 +177,10 @@ export function FileAllegato({ allegato: a, aperto: subito = false }: { allegato
 
 const RAPPORTO = { quadrata: 1, orizzontale: 1344 / 768, verticale: 768 / 1344 };
 function Disegno({ opera: o, fresca }: Props) {
+  const [chi] = useState(identita);
   const { permetti } = useStato(), [chiede, setChiede] = useState(false);
   const [img, setImg] = useState<Immagine | null>(null), [fase, setFase] = useState<'cerca' | 'disegna' | 'ferma'>('cerca'), { attesa, errore, setErrore, salva } = useSalva();
-  const crea = async () => { setFase('disegna'); setErrore(''); try { setImg(await disegna(o)); } catch (e) { if (e instanceof ErroreRete && e.codice === 'consenso_immagini') setChiede(true); else setErrore(messaggio(e, 'Immagine non riuscita. Riprova.')); } setFase('ferma'); };
+  const crea = async () => { if (chi.signal.aborted) return; setFase('disegna'); setErrore(''); try { setImg(await disegna(o)); } catch (e) { if (e instanceof ErroreRete && e.codice === 'consenso_immagini') setChiede(true); else setErrore(messaggio(e, 'Immagine non riuscita. Riprova.')); } setFase('ferma'); };
   const consenti = async () => { setErrore(''); try { await permetti(['immagini']); } catch (e) { setErrore(messaggio(e, 'Scelta non salvata. Riprova.')); return; } setChiede(false); await crea(); };
   useEffect(() => { ritrova(o).then((v) => { if (v) { setImg(v); setFase('ferma'); } else if (fresca) crea(); else setFase('ferma'); }); /* Una volta sola: l'opera di una risposta non cambia. */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
