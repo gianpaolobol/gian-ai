@@ -25,7 +25,8 @@ export function scegliRicordi(tutti: Ricordo[], domanda: string, spazio: number)
     .map((x) => x.r);
 }
 
-const riga = (r: Ricordo) => `[${r.id}] ${r.testo.replace(/\s+/g, ' ')}`;
+/** I ricordi della memoria comune non hanno un numero: si correggono nella repo del registro, non da qui. */
+const riga = (r: Ricordo) => `${r.id > 0 ? `[${r.id}]` : '-'} ${r.testo.replace(/\s+/g, ' ')}`;
 
 export function testoMemoria(scelti: Ricordo[]): string {
   const di = (t: TipoRicordo) => scelti.filter((r) => r.tipo === t).map(riga).join('\n');
@@ -35,6 +36,22 @@ export function testoMemoria(scelti: Ricordo[]): string {
     regole && `Regole:\n${regole}`,
     fatti && `Fatti:\n${fatti}`,
   ].filter(Boolean).join('\n\n');
+}
+
+/** Un'abilità del registro il cui nome comincia così è memoria scritta da Claude e ChatGPT, non un'altra app. */
+export const COMUNE = /^memoria(-|$)/;
+const RIGA_MAX = 400;
+/**
+ * Memoria comune (richiesta di Gian, 29/12/2026): Claude e ChatGPT scrivono ognuno il suo file nel registro privato, il server li tiene aggiornati
+ * come le abilità e il database sceglie solo i capitoli che c'entrano con la domanda. Qui diventano ricordi, una riga per fatto: valgono le stesse
+ * regole su chi può riceverli e sullo spazio, e la chat resta quella di sempre (ricerca, rilettura, voti).
+ */
+export function daComune(abilita: { id: string; voci: { titolo: string; testo: string }[] }[]): Ricordo[] {
+  const visti = new Set<string>();
+  return abilita.filter((a) => COMUNE.test(a.id)).flatMap((a) => a.voci).flatMap((v) => {
+    const capitolo = v.titolo.split(' · ').at(-1)!.trim(), regola = /^regol[ae]\b/i.test(capitolo);
+    return v.testo.split('\n').map((x) => x.replace(/^\s*[-*]\s+/, '').trim()).filter((x) => x.length > 3 && !x.startsWith('#')).map((x): Ricordo => ({ id: 0, tipo: regola ? 'regola' : 'fatto', testo: (regola ? x : `${capitolo}: ${x}`).slice(0, RIGA_MAX) }));
+  }).filter((r) => !contieneSegreti(r.testo) && !visti.has(r.testo) && Boolean(visti.add(r.testo)));
 }
 
 export const ISTRUZIONI_RICORDO = `Se nell'ultimo messaggio l'utente dice di sé, dei suoi progetti o di come vuole le risposte qualcosa che servirà anche fra mesi, aggiungi in fondo, su una riga a parte:
@@ -51,7 +68,7 @@ export function estraiProposte(testo: string, noti: Ricordo[]): { testo: string;
   const ricordi: RicordoProposto[] = [];
   for (const [, numero, tipo, grezzo] of testo.matchAll(PROPOSTA)) {
     const nuovo = grezzo.trim();
-    const prima = numero ? noti.find((r) => r.id === Number(numero)) : undefined;
+    const prima = Number(numero) > 0 ? noti.find((r) => r.id === Number(numero)) : undefined;
     if (nuovo.length > RICORDO_MAX || contieneSegreti(nuovo) || [...noti, ...ricordi].some((r) => uguali(r.testo, nuovo))) continue;
     ricordi.push({ tipo: tipo.toLowerCase() as TipoRicordo, testo: nuovo, ...(prima ? { id: prima.id, prima: prima.testo } : {}) });
   }

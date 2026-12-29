@@ -10,6 +10,7 @@ import { rifiuto } from '@/server/controllo';
 import { attesta, chiusa, classe, provenienza, type Origine } from '@/server/provenienza';
 import { ESAME } from '@/server/esame';
 import { MAX_FONTI } from '@/server/github';
+import { COMUNE, daComune } from '@/server/memoria';
 import { MODELLI } from '@/server/modelli';
 import { DATI, CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
@@ -86,8 +87,10 @@ export const POST = rotta(async (req) => {
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
   // Il turno resta aperto finché la risposta non è uscita: chi elimina l'account aspetta.
   const turno = new Turno(), pause: Pause = {};
-  const [ricordi, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
-  const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita;
+  const [salvati, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
+  const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita.filter((x) => !COMUNE.test(x.id));
+  // La memoria comune segue l'interruttore della memoria. Prima i ricordi salvati qui: li ha approvati lui.
+  const comuni = conMemoria && utente.proprietario ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
   try {
     // Dati riservati senza il permesso della persona: non parte nulla, nemmeno verso un motore di ricerca.
     const chiuso = chiusa(prima) || Boolean(fonti || allegato || ricordi?.length || abilita?.length), daSola = corpo.vocale !== true && !fonti && typeof corpo.modello !== 'string' && rispostaDiretta(messaggi.at(-1)!.testo, allegato);
@@ -129,7 +132,7 @@ export const POST = rotta(async (req) => {
     const { esiti: letti, ...consegna } = r;
     // Se è già stata riletta prima di consegnarla, dopo resta solo da registrare il voto.
     const giudizio = daGiudicare || letti ? await contrassegna(segretoServer(), { utente: utente.id, chiuso: !libera, ia: r.modello, argomento: tipo.argomento, domanda: String(corpo.messaggi.at(-1).testo), risposta: r.testo, esiti: letti, presso: !libera ? MODELLI.find((m) => m.id === r.id)?.fornitore : undefined }) : undefined;
-    return await consegnaApp(turno, Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !ricordi, giudizio }), 0, pause);
+    return await consegnaApp(turno, Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !salvati, giudizio }), 0, pause);
   } catch (e) {
     await fineTurno(turno, -SECONDI_MESSAGGIO, e instanceof Esaurito ? { ...pause, ...e.pause } : pause);
     if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');

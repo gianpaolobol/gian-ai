@@ -5,6 +5,7 @@ import { GET, POST } from '@/app/api/abilita+api';
 import { POST as chat } from '@/app/api/chat+api';
 import { SEGNO_ABILITA, etichetta } from '@/lib/api';
 import { leggiCostante } from '@/lib/costante';
+import { daComune, estraiProposte } from '@/server/memoria';
 import { leggiManifesto, sospetto, testoAbilita, voci, type Fonte } from '@/server/abilita';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({}) })); vi.mock('react-native', () => ({ Platform: { OS: 'web' } })); vi.mock('expo/fetch', () => ({ fetch: null }));
@@ -88,5 +89,21 @@ describe('abilità nella chat', () => {
   });
   it('nelle chat di GitHub e nei disegni non entrano', async () => {
     await chiedi({ fonti: 'x' }); expect(db.findLast((x) => x[0] === 'inizia_chat')![1].p_testo ?? null).toBeNull(); await chiedi({ messaggi: [{ ruolo: 'user', testo: 'Crea un DXF di una piastra per il mio orto' }] }); expect(JSON.stringify(viste)).not.toContain('<abilita');
+  });
+});
+describe('memoria comune di Claude e ChatGPT', () => {
+  const comune = { id: 'memoria-comune', nome: 'Memoria comune', istruzioni: 'x', del: '2026-12-29', voci: [{ titolo: 'Claude · Orto', testo: '- Coltiva la salvia sul balcone\n- Annaffia di sera' }, { titolo: 'ChatGPT · Regole', testo: '- Risponde sempre in breve' }] };
+  const chiedi = async (o = {}) => (await chat(req({ messaggi: [{ ruolo: 'user', testo: 'Quando annaffio la salvia sul balcone?' }], web: false, riservata: false, ...o }))).json();
+  it('diventa memoria, non un’abilità: l’AI la conosce e la chat non si chiude', async () => {
+    abil = [comune]; const r = await chiedi(), s = viste[0][1].messages[0].content; expect(s).toContain('Orto: Coltiva la salvia sul balcone'); expect(s).toContain('Regole:\n- Risponde sempre in breve'); expect(s).not.toContain('<abilita');
+    expect(r.abilita).toBeUndefined(); expect(r.memoria).toBe(3); expect(etichetta(r)).not.toContain(SEGNO_ABILITA); expect(esterne).toBeLessThanOrEqual(10);
+  });
+  it('insieme a un’abilità vera restano distinte', async () => { abil = [abil[0], comune]; const r = await chiedi(); expect(r.abilita).toEqual(['Orto']); expect(r.memoria).toBe(3); });
+  it('con la memoria spenta o per un invitato non parte', async () => {
+    abil = [comune]; await chiedi({ memoria: false }); chi = 'amico@x.it'; await chiedi(); expect(viste).toHaveLength(2); expect(JSON.stringify(viste)).not.toContain('Coltiva la salvia');
+  });
+  it('righe con segreti, doppie o vuote restano fuori e un’AI non può correggerle', () => {
+    const r = daComune([{ id: 'memoria', voci: [{ titolo: 'A', testo: `- chiave ghp_${'a'.repeat(36)}\n- uno due\n- uno due\n\n-` }] }]); expect(r).toEqual([{ id: 0, tipo: 'fatto', testo: 'A: uno due' }]);
+    expect(daComune([{ id: 'memorie-altre', voci: [{ titolo: 'A', testo: 'x y z w' }] }])).toEqual([]); expect(estraiProposte('<<<RICORDA 0 fatto: nuovo testo', r).ricordi).toEqual([{ tipo: 'fatto', testo: 'nuovo testo' }]);
   });
 });
