@@ -557,8 +557,8 @@ export default function Chat() {
             </View>
           ) : null}
           {allegato?.tipo === 'lettura' ? <View style={{ maxHeight: 160, gap: 5 }}>
-            <Testo tipo="nota">Inviando, condividi con le AI autorizzate e salvi nella chat questa copia.</Testo>
-            <ScrollView style={{ maxHeight: 92 }}><Testo selectable tipo="nota">{allegato.scheda}</Testo></ScrollView>
+            <Testo tipo="nota">Controlla la copia da inviare alle AI e salvare nella chat. I file possono contenere testo invisibile. Le modifiche qui non cambiano la scheda originale.</Testo>
+            <TextInput aria-label="Estratto da condividere" multiline maxLength={8000} style={{ color: colori.tenue, height: 74 }} value={allegato.scheda} onChangeText={scheda => setAllegato({ ...allegato, scheda })} />
           </View> : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>

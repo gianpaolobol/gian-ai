@@ -277,7 +277,7 @@ try {
   for (const [file, riferimento] of [['Verbale di cantiere.docx', '[Paragrafo '], ['Verbale di cantiere.pdf', '[Pagina 1]'], ['Spese.xlsx', '!A1]']]) {
     const prima = stato.richiesteAi.length;
     await allega('dist/prove/' + file);
-    await p.getByText(riferimento).first().waitFor();
+    assert((await p.getByLabel('Estratto da condividere').inputValue()).includes(riferimento));
     assert.equal(stato.richiesteAi.length, prima);
     await premi('Togli il file');
   }
