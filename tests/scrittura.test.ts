@@ -43,6 +43,7 @@ it('apre una PR da un ramo nuovo, mai su main, entro 10 richieste', async () => 
   expect(contate).toEqual([10, 10]);
   const put = scritture().filter((c) => c.metodo === 'PUT');
   expect(put).toHaveLength(2);
+  expect(chiamate.filter(c => /git\/|contents\/|pulls|commits/.test(c.url)).every(c => c.url.includes('/repositories/7/'))).toBe(true);
   expect(put.every((c) => c.corpo.branch.startsWith('gian-ai/'))).toBe(true);
   expect(Buffer.from(put[0].corpo.content, 'base64').toString()).toBe('uno\nperò\ntre\ntre\n');
   expect(scritture().at(-1)!.corpo.base).toBe('main');

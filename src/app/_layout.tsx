@@ -5,7 +5,8 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { identita } from '@/lib/identita';
+import { Fragment, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FornitoreStato, useStato } from '@/lib/stato';
@@ -18,7 +19,7 @@ function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
   const dentro = Boolean(sessione);
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colori.nero }, animation: 'fade' }}
-      screenLayout={({ children }) => (visibile ? children : <View style={{ flex: 1, backgroundColor: colori.nero }} />)}>
+      screenLayout={({ children }) => (visibile ? <Fragment key={identita().numero}>{children}</Fragment> : <View style={{ flex: 1, backgroundColor: colori.nero }} />)}>
       <Stack.Screen name="index" />
       <Stack.Screen name="dati" />
       <Stack.Protected guard={!pronto || (!dentro && !preferenze.benvenuto)}><Stack.Screen name="benvenuto" /></Stack.Protected>
@@ -31,6 +32,7 @@ function Rotte({ caratteriPronti }: { caratteriPronti: boolean }) {
         <Stack.Screen name="classifica" />
         <Stack.Screen name="abilita" />
         <Stack.Screen name="browser" />
+        <Stack.Screen name="locale" />
         <Stack.Screen name="password" />
         <Stack.Screen name="abbonamenti" />
       </Stack.Protected>

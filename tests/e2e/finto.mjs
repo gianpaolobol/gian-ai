@@ -90,6 +90,20 @@ export const server = createServer(async (req, res) => {
     if (p.endsWith('metti_in_pausa') || p.endsWith('salva_ricerca')) return dai(null, 204);
     if (p.endsWith('prenota_ricerca')) { const id = a.p_candidati.find((c) => !stato.pause[c.id])?.id; return dai(id ? { id } : {}); }
   }
+  if (p === '/rest/v1/progetti') {
+    const lista = stato.progetti ??= [];
+    if (req.method === 'GET') return dai(lista);
+    if (req.method === 'POST') {
+      const progetto = { ...j(), id: crypto.randomUUID(), versione: 1 };
+      lista.push(progetto);
+      return dai(uno ? progetto : [progetto], 201);
+    }
+    const progetto = lista.find(x => 'eq.' + x.id === u.searchParams.get('id') && 'eq.' + x.versione === u.searchParams.get('versione'));
+    if (!progetto) return dai([]);
+    if (req.method === 'PATCH') Object.assign(progetto, j(), { versione: progetto.versione + 1 });
+    if (req.method === 'DELETE') lista.splice(lista.indexOf(progetto), 1);
+    return dai(uno ? progetto : [progetto]);
+  }
   if (p === '/rest/v1/conversazioni') {
     if (req.method === 'GET') return dai([...stato.conversazioni].reverse());
     if (req.method === 'POST') { const c = { id: crypto.randomUUID(), ...j() }; stato.conversazioni.push(c); return dai(uno ? c : [c], 201); }
@@ -111,7 +125,7 @@ export const server = createServer(async (req, res) => {
     return dai(stato.ricordi);
   }
   if (p === '/rest/v1/profili') return dai({ piano: 'free', piani: { secondi_giorno: 7200 } });
-  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso }]);
+  if (p === '/rest/v1/uso_giornaliero') return dai([{ secondi: stato.uso, ricerche: 4 }]);
   if (p === '/rest/v1/uso_modelli') return dai([]);
   if (p === '/user/repos' && req.method === 'POST') { const r = j(); stato.github.push(['POST', p, r]); stato.create.push({ id: 900000020, full_name: `gianpaolobol/${r.name}`, private: r.private, description: r.description, owner: { login: 'gianpaolobol' }, default_branch: 'main', pushed_at: '2026-12-26T00:00:00Z' }); return dai({ full_name: `gianpaolobol/${r.name}`, html_url: `https://github.com/gianpaolobol/${r.name}` }, 201); }
   if (p === '/graphql') { const { di, nome } = j().variables, r = stato.create.find((x) => x.full_name === `${di}/${nome}`); return dai({ data: { repository: r ? { databaseId: r.id, isPrivate: r.private, description: r.description, owner: r.owner, defaultBranchRef: { target: { oid: 'c'.repeat(40) } } } : null } }); }
@@ -142,10 +156,10 @@ export const server = createServer(async (req, res) => {
   if (p.endsWith('/git/refs') && req.method === 'POST' && stato.rami.includes(j().ref)) return dai({ message: 'Reference already exists' }, 422);
   if (p.endsWith('/pulls') && req.method === 'GET' && u.searchParams.has('head')) return dai(stato.pr.filter((x) => `gianpaolobol:${x.head}` === u.searchParams.get('head')));
   if (p.endsWith('/git/refs') && req.method === 'POST') stato.rami.push(j().ref);
-  if (p.startsWith('/repos/') && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
-  if (p.startsWith('/repos/') && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
+  if (p.startsWith(`/repositories/${stato.idRepo}/`) && p.endsWith('/pulls') && req.method === 'POST') { const x = { number: 12 + stato.pr.length, html_url: `https://github.com/gianpaolobol/penna-viva/pull/${12 + stato.pr.length}`, head: j().head }; stato.pr.push(x); stato.github.push([req.method, p, j()]); return dai(x, 201); }
+  if ((p.startsWith('/repos/') || p.startsWith(`/repositories/${stato.idRepo}/`)) && req.method !== 'GET') { stato.github.push([req.method, p, j()]); return dai(p.endsWith('/pulls') ? { number: 12, html_url: 'https://github.com/gianpaolobol/penna-viva/pull/12' } : {}, 201); }
   if (p === '/repos/gianpaolobol/penna-viva') return dai({ id: stato.idRepo, owner: { login: 'gianpaolobol' }, private: true, default_branch: 'main' });
-  if (p === '/repos/gianpaolobol/penna-viva/commits') return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
+  if (p === `/repositories/${stato.idRepo}/commits`) return dai([{ sha: 'abc', commit: { message: 'ultimo', author: { date: '2026-12-20T00:00:00Z' } } }]);
   if (p.includes('/git/ref/')) return dai({ object: { sha: 'abc' } });
   if (p.includes('/contents/STATO.md') && u.searchParams.has('ref')) return dai({ sha: 'f1', encoding: 'base64', content: Buffer.from('Fase: beta. CONTENUTO-REPO\n').toString('base64') });
   if (p.includes('/git/trees/')) return dai({ tree: [{ path: 'STATO.md', type: 'blob', size: 40 }] });

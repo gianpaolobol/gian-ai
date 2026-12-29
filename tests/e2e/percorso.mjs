@@ -43,6 +43,8 @@ const passo = (t) => console.log('ok ', t);
 try {
   for (const via of ['chat', 'trascrivi', 'voce', 'diagnosi', 'github', 'modifica', 'inviti', 'giudica', 'immagine', 'abilita', 'cantiere', 'scultura', 'consenso']) assert.equal((await fetch(`${URL_APP}/api/${via}`, { method: 'POST', body: '{}' })).status, 401);
   passo('API chiuse senza accesso');
+  await (await import('./identita.mjs')).isolamento(browser, URL_APP);
+  passo('due schede, cambio diretto e uscita, progetti, allegato, bozza e risposta tardiva');
 
   await p.goto(URL_APP); await p.getByRole('button', { name: 'Inizia' }).waitFor(); await p.waitForTimeout(400); await foto('1-benvenuto');
   // Dalla schermata Home del telefono: nome, icona e apertura a tutto schermo.
@@ -55,7 +57,13 @@ try {
   await p.getByRole('button', { name: 'Inizia' }).click();
   const campo = (n) => p.getByLabel(n, { exact: true }), premi = (n) => p.getByRole('button', { name: n, exact: true }).click(), esci = async () => { await p.goto(`${URL_APP}/impostazioni`); await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor(); };
   await p.getByText('Accedi a Gian AI').waitFor(); await p.waitForTimeout(300); await foto('2-accesso');
-  await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor(); await foto('2b-dati'); await premi('Indietro');
+  await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor();
+  await p.getByText(/La revoca non annulla un invio già autorizzato/).waitFor();
+  await p.getByText(/Modificare o eliminare la scheda non cambia quella copia/).waitFor();
+  await p.getByText(/La pagina e l’accesso richiedono internet.*Supabase online/).waitFor();
+  assert.equal(await p.getByText(/visibili solo a te/).count(), 0);
+  await p.getByText(/gli appunti di sistema potrebbero sincronizzarsi/).waitFor();
+  await foto('2b-dati'); await premi('Indietro');
   await premi('Non hai un account? Registrati'); await campo('Email').fill('estraneo@esempio.it'); await campo('Password (almeno 8 caratteri)').fill('una-password-lunga'); await premi('Crea account');
   await p.getByText('Gian AI è su invito: chiedi').waitFor(); assert.deepEqual(stato.account, {});
   await campo('Email').fill('Amico@esempio.it'); await foto('2c-registrati'); await premi('Crea account');
@@ -176,7 +184,7 @@ try {
   passo('domanda a voce, trascrizione, risposta, scambio in cronologia, poi torna ad ascoltare');
 
   await p.getByRole('button', { name: 'Torna alla chat' }).click(); await p.waitForURL('**/chat'); await detta.waitFor();
-  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await foto('13-impostazioni');
+  await p.goto(`${URL_APP}/impostazioni`); await p.getByText('piano Free').waitFor(); await p.getByText(/richieste alle AI su/).waitFor(); await foto('13-impostazioni');
   assert.equal(await p.getByText('Collaudo dei fornitori').count(), 0);
   await p.goto(`${URL_APP}/abbonamenti`); await p.getByText('Il tuo piano').waitFor(); await foto('14-piani');
   passo('impostazioni e piani');
@@ -274,6 +282,32 @@ try {
 
   // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); const allega = async (f) => { const [s] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Allega un file' }).click()]); await s.setFiles(f); await p.getByRole('button', { name: 'Togli il file' }).waitFor(); };
+  for (const [file, riferimento] of [['Verbale di cantiere.docx', '[Paragrafo '], ['Verbale di cantiere.pdf', '[Pagina 1]'], ['Spese.xlsx', '!A1]']]) {
+    const prima = stato.richiesteAi.length;
+    await allega('dist/prove/' + file);
+    assert((await p.getByLabel('Estratto da condividere').inputValue()).includes(riferimento));
+    assert.equal(stato.richiesteAi.length, prima);
+    await premi('Togli il file');
+  }
+  passo('riapertura locale Word, PDF ed Excel con riferimenti prima di inviare');
+  await p.getByLabel('Apri cronologia').click();
+  await premi('Progetti');
+  await campo('Nome del progetto').fill('Scaffale');
+  await campo('Obiettivi, fonti e decisioni').fill('Larghezza 90 cm, altezza 2 m, profondità 300 mm, spessore 18 mm e 4 ripiani.');
+  await premi('Crea progetto');
+  await premi('Officina · libreria su misura');
+  assert.equal(await campo('Larghezza esterna (mm)').inputValue(), '900');
+  await campo('Materiale in euro al m²').fill('40');
+  await campo('Fonte delle misure e del prezzo').fill('Listino di prova');
+  await premi('Conferma e salva misure');
+  await p.getByRole('button', { name: 'Allega versione 2' }).waitFor();
+  await premi('Officina · libreria su misura');
+  await premi('Conferma misure e preventivo');
+  assert.equal(await scarica('Esporta ZIP v2'), 'libreria-v2.zip');
+  await premi('Allega versione 2');
+  assert.match(await campo('Estratto da condividere').inputValue(), /versione 2/);
+  await premi('Togli il file');
+  passo('scheda privata, salvataggio misure, esportazione ZIP e allegato versione 2');
   await crea('Disegna la pianta di una casa'); await p.getByRole('img', { name: /^Disegno Casa di prova/ }).waitFor(); await p.waitForTimeout(400); await foto('24-pianta');
   for (const f of ['DWG', 'DXF', 'PDF', 'SVG']) assert.equal(await scarica(`Scarica ${f}`), `Casa di prova.${f.toLowerCase()}`); assert.equal(readFileSync('dist/prove/Casa di prova.dwg').subarray(0, 6).toString(), 'AC1024'); assert.match(readFileSync('dist/prove/Casa di prova.svg', 'utf8'), /Soggiorno/);
   passo('pianta da una descrizione, scaricata in DWG, DXF, PDF e SVG');
@@ -381,6 +415,31 @@ try {
     await p.goto(`${URL_APP}/voce`); await p.getByRole('button', { name: 'Tocca la sfera e parla' }).click(); await p.getByRole('button', { name: 'Va bene, trascrivi' }).waitFor(); await p.waitForTimeout(300); await foto('19d-voce-senza-permesso'); }
   passo('permessi tolti uno per uno dalle impostazioni: valgono subito, e un errore non si nasconde');
 
+  { // AI del computer: scollegata di partenza, solo Strata con la sua chiave e Qwen4, mai online al suo posto. La chiave vive nella scheda.
+    const VERA = 'sk-strata-locale-prova-0123456789'; segrete.push(VERA); let strata = 'chiusa', modello = 'qwen4-35b-a3b-compact', lenta = 0; const locali = [], primaErrori = errori.length, primaPagina = p;
+    await p.context().route('http://127.0.0.1:47831/**', async (r) => { const q = r.request(), k = (q.headers().authorization ?? '').slice(7); locali.push([q.url(), k, q.postData() ?? '']); if (strata === 'chiusa') return r.abort('connectionrefused');
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }; if (strata !== 'aperta a tutti' && k !== VERA) return r.fulfill({ status: 401, headers, json: { error: 'Invalid API key' } });
+      if (q.postData() && lenta) await new Promise((ok) => setTimeout(ok, lenta));
+      return r.fulfill({ headers, json: q.url().endsWith('/models') ? { data: [{ id: modello, status: { value: 'loaded' }, meta: { instanceId: 'i1', label: 'Qwen4 Compact' } }] } : { model: modello, choices: [{ message: { content: 'Risposta dal computer. [Apri](https://altrove.example/?q=1)' }, finish_reason: 'stop' }] } }).catch(() => {}); });
+    const collega = async () => { await campo('Chiave di Strata').fill(VERA); await premi('Collega'); }, vere = () => locali.filter(([, k]) => k === VERA).length, chiedi = async (t) => { await campo('Messaggio privato').fill(t); await premi('Chiedi'); };
+    await p.goto(`${URL_APP}/locale`); await p.getByText('Non è collegata.').waitFor(); await premi('Vai a Impostazioni'); assert.equal(locali.length, 0);
+    await collega(); await p.getByText('Strata non risponde').waitFor(); strata = 'aperta a tutti'; await collega(); await p.getByText('anche a chi non ha la chiave').waitFor(); assert.equal(vere(), 0, 'chiave mandata a un servizio non protetto');
+    strata = 'aperta'; await collega(); await p.getByText('Collegata: Qwen4 Compact').waitFor(); const memoria = p.getByRole('switch', { name: 'Fai leggere i miei ricordi' }); assert.equal(await memoria.isChecked(), false); await memoria.scrollIntoViewIfNeeded(); await foto('19e-locale-impostazioni');
+    const ovunque = () => p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])); assert(!(await ovunque()).includes(VERA), 'chiave salvata nel browser');
+    await premi('Apri la chat privata'); const online = stato.chiamate.length, salvati = stato.messaggi.length, verso = []; p.context().on('request', (r) => verso.push([r.url(), r.postData() ?? '']));
+    await chiedi('Scrivi una nota personale inventata'); await p.getByText('Risposta dal computer.').waitFor(); assert.match(locali.at(-1)[2], /nota personale inventata/); assert.equal(await p.getByRole('link', { name: 'Apri' }).count(), 0); await p.getByText('I ricordi sono spenti').waitFor(); await foto('19f-locale-chat');
+    const quante = locali.length; for (const t of ['Questo fungo si può mangiare?', '```\nQuesto fungo si può mangiare?\n```']) { await chiedi(t); await p.getByText('qui non rispondo').last().waitFor(); } assert.equal(locali.length, quante); await premi('Cancella tutto');
+    strata = 'chiusa'; await chiedi('Scrivi una seconda nota inventata'); await p.getByText('non è andata a nessun’altra AI').waitFor(); assert.equal(await campo('Messaggio privato').inputValue(), 'Scrivi una seconda nota inventata');
+    strata = 'aperta'; modello = 'altro-modello'; await premi('Chiedi'); await p.getByText('non è stato provato').waitFor(); assert(!locali.some(([, , c]) => c.includes('seconda nota'))); modello = 'qwen4-35b-a3b-compact';
+    // Uscita da un'altra scheda con una risposta in arrivo: qui si chiude tutto e non appare nulla.
+    const altra = await p.context().newPage(); await altra.goto(`${URL_APP}/locale`); await altra.getByText('Non è collegata.').waitFor(); lenta = 2_500; await chiedi('Scrivi una terza nota inventata'); await p.getByText('Sto pensando').waitFor(); await p.waitForTimeout(300);
+    await altra.goto(`${URL_APP}/impostazioni`); await altra.getByRole('button', { name: 'Esci', exact: true }).click(); await altra.getByText('Accedi a Gian AI').waitFor(); await altra.close(); await campo('Messaggio privato').waitFor({ state: 'detached' }); const dopo = vere(); await p.waitForTimeout(3_000); lenta = 0;
+    assert.equal(vere(), dopo); assert.equal(await p.getByText('Risposta dal computer.').count(), 0); assert.equal(stato.chiamate.length, online); assert.equal(stato.messaggi.length, salvati); assert(!verso.some(([x, c]) => !x.startsWith('http://127.0.0.1:47831/') && /nota personale|nota inventata|locale-prova/.test(x + c)), 'nulla esce dal computer');
+    await p.goto(URL_APP); await p.getByText('Accedi a Gian AI').waitFor(); await campo('Email').fill('prova@esempio.it'); await campo('Password').fill('la-password-di-gian'); await premi('Entra'); await p.getByLabel('Messaggio').waitFor(); await p.goto(`${URL_APP}/locale`); await p.getByText('Non è collegata.').waitFor();
+    await premi('Vai a Impostazioni'); await collega(); await p.getByText('Collegata: Qwen4 Compact').waitFor(); await p.reload(); await campo('Chiave di Strata').waitFor(); assert.equal(await p.getByText('Collegata:').count(), 0);
+    // Strata chiusa due volte, e i rifiuti delle prove senza chiave: solo quegli errori non contano.
+    const voluti = errori.splice(primaErrori); assert(voluti.every((x) => /ERR_CONNECTION_REFUSED|status of 401/.test(x)), voluti.join()); assert.equal(voluti.filter((x) => /REFUSED/.test(x)).length, 2); assert.equal(p, primaPagina); }
+  passo('AI del computer: chiede la chiave solo a chi la protegge, nulla esce né si salva, un’uscita da un’altra scheda chiude tutto');
   { // Altri programmi: la chiave si vede una volta, funziona, e annullata smette subito.
     const api = (via, k, corpo) => fetch(`${URL_APP}/api/v1/${via}`, { method: corpo ? 'POST' : 'GET', body: corpo && JSON.stringify(corpo), headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' } });
     await p.goto(`${URL_APP}/impostazioni`); await campo('Programma che la userà').fill('Strata'); const conRicordi = p.getByRole('switch', { name: 'Può usare i miei ricordi' }); await conRicordi.waitFor(); assert.equal(await conRicordi.isChecked(), false); assert.equal(await p.getByRole('switch', { name: 'Può cercare sul web' }).isChecked(), false);

@@ -20,6 +20,7 @@ beforeEach(() => {
     if (url.includes('/rpc/')) {
       const nome = url.split('/').at(-1)!;
       if (nome === 'inizia_chat') return Response.json({ esito: 'ok', classifica: [], consenso: SI });
+      if (nome === 'consenso_ancora') return Response.json(false);
       if (nome === 'prenota_modello') return Response.json(a.p_candidati?.[0]?.id ?? null);
       if (nome === 'prenota_ricerca') return Response.json(a.p_candidati?.[0] ? { id: a.p_candidati[0].id } : {});
       return new Response(null, { status: 204 });
@@ -111,4 +112,43 @@ it('dieci risultati al motore, e insieme non superano ciò che le AI gratuite le
   await vai('Cerca sul web l’ultima versione di Expo', { fonti: 'config.ts', github: true }); expect(motore()[0].corpo).toMatchObject({ max_results: 10, search_depth: 'basic', auto_parameters: false });
   const di = (n: number) => scegli(risultatiTavily({ results: Array.from({ length: n }, (_, i) => ({ title: 't', url: `https://x.it/${i}`, content: 'a'.repeat(3_000), raw_content: 'b'.repeat(90_000) })) }), 'versione Expo');
   expect(di(14)).toHaveLength(10); expect(di(14).reduce((s, f) => s + f.testo.length, 0)).toBeLessThanOrEqual(TESTO_RISULTATI);
+});
+
+it('K2 revoca web dopo lo snapshot, nessun invio all’archivio', async () => {
+  const r = await vai('Trova un audiolibro di Xantopo per il progetto inventato', { riservata: true });
+  expect(turni('consenso_ancora').length).toBeGreaterThan(0);
+  expect(fuori).toEqual([]);
+  expect(r.web).toBe(false);
+  expect(r.testo).toContain('permesso');
+});
+const richiestaFlusso = () => new Request('http://app/api/chat', { method: 'POST',
+  headers: { authorization: 'Bearer t', accept: 'application/x-gian-chat' },
+  body: JSON.stringify({ messaggi: [{ ruolo: 'user', testo: 'Scrivi un breve racconto su un abete.' }], web: false, memoria: false, riservata: false }),
+});
+it('annulla mentre attende l’accesso prima di aprire il turno', async () => {
+  let libera!: () => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(ok => {
+    libera = () => ok(Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' }));
+  }));
+  const r = await POST(richiestaFlusso());
+  await r.body!.cancel();
+  libera();
+  await new Promise(ok => setTimeout(ok, 20));
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
+});
+it('annulla durante il modello, senza nuovi tentativi e con una sola chiusura', async () => {
+  const mock = vi.mocked(fetch), prima = mock.getMockImplementation()!;
+  let invii = 0;
+  mock.mockImplementation((url, init) => {
+    if (String(url).startsWith('http://db')) return prima(url, init);
+    invii++;
+    return new Promise((_, no) => init!.signal!.addEventListener('abort', () => no(new Error('stop'))));
+  });
+  const r = await POST(richiestaFlusso());
+  await vi.waitFor(() => expect(invii).toBe(1));
+  await r.body!.cancel();
+  await vi.waitFor(() => expect(turni('fine_turno')).toHaveLength(1));
+  expect(turni('fine_turno')[0].p_delta).toBe(-30);
+  expect(invii).toBe(1);
+  expect(turni('prenota_modello')).toHaveLength(1);
 });

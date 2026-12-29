@@ -27,7 +27,7 @@ const config: ExpoConfig = {
     // Pagine statiche più API sul server: la chat non ha bisogno di rendering lato server.
     ['expo-router', { apiRoutes: true, ...(process.env.EXPO_PUBLIC_API_URL ? { origin: process.env.EXPO_PUBLIC_API_URL } : {}) }],
     ['expo-splash-screen', { backgroundColor: '#000000', image: './assets/icona-adattiva.png', imageWidth: 220 }],
-    ['expo-audio', { microphonePermission: 'Gian AI usa il microfono solo mentre registri una domanda a voce.' }],
+    ['expo-audio', { enableBackgroundRecording: process.env.EXPO_PUBLIC_DETTATURA_SFONDO === 'accesa', microphonePermission: 'Gian AI usa il microfono solo quando avvii la registrazione. Se lo scegli, prosegue a schermo bloccato per massimo dieci minuti.' }],
     'expo-font',
   ],
   experiments: { typedRoutes: true },

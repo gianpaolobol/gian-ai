@@ -171,6 +171,28 @@ try {
     await apriLunga(12); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     try { const su = await scorri(-1, 260), giu = await scorri(1, 260); fluida(su); return `su ${JSON.stringify(su)}, giù ${fluida(giu)}`; } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
   });
+  await prova('scorrimento: cambio di larghezza e ritorno', async () => {
+    await apriLunga(4);
+    const misure = () => p.evaluate(() => Array.from(document.querySelectorAll('[style*="content-visibility: auto"]'))
+      .filter(e => e.style.containIntrinsicBlockSize)
+      .map(e => [e.offsetWidth, e.offsetHeight, Math.round(parseFloat(e.style.containIntrinsicBlockSize.split(' ')[1]))]));
+    const iniziali = await misure();
+    assert.equal(iniziali.length, 4);
+    try {
+      for (const width of [620, 320, 375]) {
+        await p.setViewportSize({ width, height: 812 });
+        await p.waitForTimeout(900);
+        const dopo = await misure();
+        assert.equal(dopo.length, iniziali.length);
+        for (const [i, [w, h, registrata]] of dopo.entries()) {
+          assert(Math.abs(h - registrata) <= 1, JSON.stringify(dopo));
+          if (width === 375) assert.deepEqual(dopo[i], iniziali[i]);
+          else { assert.notEqual(w, iniziali[i][0]); assert.notEqual(h, iniziali[i][1]); }
+        }
+      }
+      return fluida(await scorri(-1, 50));
+    } finally { await p.setViewportSize({ width: 375, height: 812 }); }
+  });
   await prova('scorrimento: chi legge non viene spostato', async () => {
     await apriLunga(4); await scorri(-1, 40);
     const dove = () => p.evaluate(() => { const e = document.elementFromPoint(187, 350)?.closest('[dir=auto]'); window.fermo ??= e; return Math.round(window.fermo.getBoundingClientRect().top); });

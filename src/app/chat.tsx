@@ -1,3 +1,6 @@
+import { identita } from '@/lib/identita';
+import { Progetti } from '@/components/Progetti';
+import { FASI } from '@/lib/flusso';
 import { CONSENSO_DA_CHIEDERE, DATI, VOCE_DA_CHIEDERE, WEB_DA_CHIEDERE, type Permesso } from '@/lib/consenso';
 import { improntaFoto } from '@/lib/impronta';
 import * as Clipboard from 'expo-clipboard';
@@ -31,7 +34,7 @@ import { caratteri, colori } from '@/lib/tema';
 
 /** `repo` di una proposta riaperta arriva dal database, se il server l'aveva già controllata: altrimenti si legge ma non si approva. */
 type Voce = Messaggio & { chiave: string; id?: number; repo?: string; /** ID della repo letta, solo per una risposta appena arrivata. */ letta?: number; /** Lavoro su GitHub da approvare. */ lavoro?: Lavoro; ricordi?: RicordoProposto[]; /** Arrivata adesso, non riaperta dalla cronologia. */ fresca?: boolean };
-type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | null;
+type Pannello = 'cronologia' | 'modelli' | 'rifai' | 'conversazione' | 'github' | 'progetti' | null;
 const ATTITUDINI: Record<string, string> = { ragionamento: 'ragionamento', codice: 'codice', veloce: 'risposte rapide', scrittura: 'scrittura' };
 /** Testo da leggere ad alta voce, senza i segni del markdown. */
 const daLeggere = (t: string) => leggiProposta(leggiOpere(t).testo).testo.replace(/\n+Fonti: \[.*$/, '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
@@ -53,10 +56,15 @@ function useBozza(allegato: Allegato | null) {
   const peso = useMemo(() => conAllegato('', allegato).length, [allegato]);
   const [stato, setStato] = useState<number | 'vuota' | 'pronta'>('vuota');
 
+  const ultimoStato = useRef(stato);
   const aggiorna = useCallback((t: string) => {
     testo.current = t;
     const n = t.length + peso;
-    setStato(n > TESTO_MAX ? n : t.trim() ? 'pronta' : 'vuota');
+    const prossimo = n > TESTO_MAX ? n : /\S/.test(t) ? 'pronta' : 'vuota';
+    if (prossimo !== ultimoStato.current) {
+      ultimoStato.current = prossimo;
+      setStato(prossimo);
+    }
     if (Platform.OS !== 'web') setNativo(t);
   }, [peso]);
   useLayoutEffect(() => aggiorna(testo.current), [aggiorna]);
@@ -81,6 +89,7 @@ export default function Chat() {
   const [elenco, setElenco] = useState<Conversazione[]>([]);
   const [attuale, setAttuale] = useState<string | null>(null);
   const [messaggi, setMessaggi] = useState<Voce[]>([]);
+  const [avvisoFase, setAvvisoFase] = useState('');
   const [attesa, setAttesa] = useState(false);
   const [nota, setNota] = useState('');
   const [allegato, setAllegato] = useState<Allegato | null>(null);
@@ -132,48 +141,39 @@ export default function Chat() {
     if (e && meta.current?.dove === 'fondo') e.scrollTop = e.scrollHeight;
   }, [messaggi]);
 
-  // Prima misuriamo tutte le risposte visibili insieme, poi il browser può
-  // saltare quelle fuori schermo senza stimarne l’altezza o smontare il testo.
-  useLayoutEffect(() => {
-    if (Platform.OS !== 'web' || !foglio.current || typeof CSS === 'undefined' || !CSS.supports('content-visibility', 'auto')) return;
-    const righe = Array.from((foglio.current as unknown as HTMLElement).querySelectorAll<HTMLElement>('[data-risposta]'));
-    const altezze = righe.map((r) => r.getBoundingClientRect().height);
-    righe.forEach((r, i) => {
-      if (altezze[i] < 1000) return;
-      r.style.containIntrinsicBlockSize = `auto ${altezze[i]}px`;
-      r.style.contentVisibility = 'auto';
-    });
-    return () => {
-      for (const r of righe) {
-        r.style.removeProperty('content-visibility');
-        r.style.removeProperty('contain-intrinsic-block-size');
-      }
-    };
-  }, [dal, messaggi, larghezza]);
+  // Sul web le risposte hanno altezza reale anche fuori schermo. Il contenimento
+  // CSS isola la cronologia senza rimisurare tutte le righe a ogni aggiunta.
   // Sul web si corregge prima che lo schermo si ridisegni, così non si vede nemmeno un lampo.
   useLayoutEffect(() => { const e = nodo(), sopra = daSopra.current; if (e && sopra) { daSopra.current = null; e.scrollTop = sopra.y + e.scrollHeight - sopra.tutto; } }, [dal]);
   const aperta = useRef<string | null>(null);
   /** Cambia quando si passa a un'altra chat: ciò che era in corso non deve più toccare lo schermo. */
+  const [chi] = useState(identita);
   const turno = useRef(0);
   const interruttore = useRef<AbortController | null>(null);
   const dettatura = useDettatura(preferenze.memoria);
   const { annulla } = dettatura;
+  const [sfondo, continua] = useState(false);
+  const avvioVoce = useRef(0);
 
   const caricaElenco = useCallback(async () => {
     setElenco(await elencaConversazioni());
   }, []);
-  useEffect(() => () => interruttore.current?.abort(), []);
+  useLayoutEffect(() => {
+    const ferma = () => { turno.current++; interruttore.current?.abort(); zitto(); };
+    chi.signal.addEventListener('abort', ferma);
+    return () => { chi.signal.removeEventListener('abort', ferma); ferma(); };
+  }, [chi]);
   // In disparte: ciò che è cambiato nelle altre app è già qui alla prima domanda.
   useEffect(() => { aggiornaAbilita(); }, []);
   const conGithub = Boolean(account?.github);
   useEffect(() => { if (conGithub) repoDisponibili().catch(() => {}); }, [conGithub]);
   // Al ritorno dalla voce l'elenco comprende la conversazione appena fatta.
-  useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { zitto(); annulla(); }; }, [caricaElenco, annulla]));
+  useFocusEffect(useCallback(() => { caricaElenco().catch(() => {}); return () => { avvioVoce.current++; continua(false); zitto(); annulla(); }; }, [caricaElenco, annulla]));
 
   const apriGithub = () => { setErrore(''); setPannello('github'); repoDisponibili().then(setRepo).catch((e) => { setPannello(null); setErrore(e instanceof Error ? e.message : 'GitHub non risponde. Riprova.'); }); };
 
   const nuova = () => {
-    interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; zitto(); annulla();
+    interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; avvioVoce.current++; continua(false); zitto(); annulla();
     setAttesa(false);
     setAttuale(null); setMessaggi([]); setDal(0); daSopra.current = null; setFonte(null); setAllegato(null); setErrore(''); setPannello(null);
   };
@@ -212,7 +212,7 @@ export default function Chat() {
   const genera = async (cronologia: Voce[], conversazione: string | null, modello = preferenze.modello, sostituisce?: Voce) => {
     const c = new AbortController();
     interruttore.current = c;
-    setAttesa(true); setErrore('');
+    setAvvisoFase(''); setAttesa(true); setErrore('');
     try {
       // Con un file allegato non si legge GitHub: sono due lavori diversi e la scheda occupa lo stesso spazio.
       const base = baseDi(cronologia, cronologia.length - 1);
@@ -225,6 +225,7 @@ export default function Chat() {
       if (c.signal.aborted) throw new Error('interrotta');
       if (letto && letto.repo !== fonte) setFonte(letto.repo);
       const r = await chiedi(cronologia, {
+        avanza: fase => { if (!c.signal.aborted && interruttore.current === c) setAvvisoFase(FASI[fase]); },
         fonti: letto?.lettura.fonti, immagine, guarda, memoria: preferenze.memoria, rifai: Boolean(sostituisce), precedente: sostituisce?.modello ?? undefined,
         signal: c.signal,
         modello: modello === 'auto' ? undefined : modello,
@@ -237,7 +238,7 @@ export default function Chat() {
         try {
           const id = await salvaMessaggio(conversazione, risposta);
           setMessaggi((m) => m.map((x) => (x.chiave === risposta.chiave ? { ...x, id } : x)));
-          if (sostituisce?.id) await eliminaMessaggio(sostituisce.id);
+          if (!chi.signal.aborted && sostituisce?.id) await eliminaMessaggio(sostituisce.id);
         } catch { if (!c.signal.aborted) setErrore('Risposta ricevuta ma non salvata nella cronologia.'); }
       }
     } catch (e) {
@@ -256,7 +257,7 @@ export default function Chat() {
       const nuovo = await aggiungiRicordi(r.tipo, r.testo);
       const esito = voce({ ruolo: 'assistant', testo: nuovo ? `Me lo ricordo, con qualunque AI:\n\n**${r.testo}**\n\nPuoi cambiarlo o cancellarlo in Memoria.` : 'Questo lo ricordavo già.', modello: SEGNO_MEMORIA });
       if (mio === turno.current) { porta('fondo'); setMessaggi([...cronologia, esito]); }
-      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+      if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
     } catch (e) { if (mio === turno.current) setErrore(e instanceof Error ? e.message : 'Ricordo non salvato. Riprova.'); }
     if (mio === turno.current) setAttesa(false);
   };
@@ -269,28 +270,28 @@ export default function Chat() {
     const pr = await inviaModifica(repoScelto, titoloPr, modifiche, v.id, v.letta);
     const esito = voce({ ruolo: 'assistant', testo: `Ho aperto la [pull request #${pr.numero}](${pr.url}) su ${nomeRepo(repoScelto)}. Il ramo principale non è cambiato: controllala e uniscila tu.`, modello: `${SEGNO_GITHUB}${nomeRepo(repoScelto)}`.slice(0, 80) });
     if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
   /** Un oggetto 3D intero dalla foto: la struttura prepara il riquadro, la foto parte solo con il tasto. */
   const modella = async (testo: string, cronologia: Voce[], conversazione: string | null) => {
     const esito = voce({ ruolo: 'assistant', testo, modello: 'Gian AI' });
     porta('domanda'); setMessaggi([...cronologia, esito]); setAttesa(false);
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
 
   /** Creare una repo o pubblicare un sito: la struttura mostra cosa farà e aspetta il tasto. */
   const prepara = async (lavoro: Lavoro, cronologia: Voce[], conversazione: string | null) => {
     const esito = voce({ ruolo: 'assistant', testo: lavoro.tipo === 'crea' ? 'Controlla il nome e scegli chi può vederla.' : 'Controlla e approva: poi il sito va online.', modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80), lavoro });
     porta('fondo'); setMessaggi([...cronologia, esito]); setAttesa(false);
-    if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+    if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
   };
   const esegui = async (lavoro: Lavoro, privata: boolean) => {
     const mio = turno.current, conversazione = attuale;
     const scrivi = async (testo: string) => {
       const esito = voce({ ruolo: 'assistant', testo, modello: `${SEGNO_GITHUB}${lavoro.nome}`.slice(0, 80) });
       if (mio === turno.current) { porta('fondo'); setMessaggi((m) => [...m, esito]); }
-      if (conversazione) await salvaMessaggio(conversazione, esito).catch(() => {});
+      if (conversazione && !chi.signal.aborted) await salvaMessaggio(conversazione, esito).catch(() => {});
     };
     if (lavoro.tipo === 'crea') {
       const r = await creaRepo(lavoro.nome, privata);
@@ -300,10 +301,12 @@ export default function Chat() {
     }
     const mia = (await repoDisponibili()).find((r) => nomeRepo(r.nome).toLowerCase() === lavoro.nome);
     if (!mia) throw new Error('Non trovo questa repo fra quelle collegate a Gian AI.');
+    if (chi.signal.aborted) return;
     const { segno, sito } = await pubblicaRepo(mia.nome);
     let ultimo: { fase: string; url?: string } = { fase: 'attesa' };
     for (let i = 0; i < 90 && ultimo.fase === 'attesa' && mio === turno.current; i++) {
       await new Promise((r) => setTimeout(r, i ? 7_000 : 1_500));
+      if (chi.signal.aborted) return;
       ultimo = await statoPubblicazione(segno).catch(() => ultimo);
     }
     const dettagli = ultimo.url ? ` [Dettagli](${ultimo.url})` : '';
@@ -341,8 +344,10 @@ export default function Chat() {
     setErrore(''); setAttesa(true);
     try {
       const foto = await perAI(sulla.foto.id); if (!foto) throw new Error('Questa foto non è più su questo dispositivo.');
-      const { permesso } = await chiedi(prima, { permetti: await improntaFoto(foto), memoria: preferenze.memoria });
-      if (mio !== turno.current) return;
+      const impronta = await improntaFoto(foto);
+      if (chi.signal.aborted) return;
+      const { permesso } = await chiedi(prima, { permetti: impronta, memoria: preferenze.memoria });
+      if (chi.signal.aborted || mio !== turno.current) return;
       if (!permesso) throw new Error('La foto resta qui. Se vuoi farla leggere, allegala di nuovo.');
       permesse.current.set(sulla.foto.id, permesso);
     } catch (e) { if (mio === turno.current) { setErrore(e instanceof Error ? e.message : 'Riprova.'); setAttesa(false); } return; }
@@ -370,16 +375,17 @@ export default function Chat() {
     const mio = turno.current;
     try {
       id = await preparaConversazione(id, testo);
+      if (chi.signal.aborted) return;
       if (mio === turno.current) setAttuale(id);
       await salvaMessaggio(id, { ruolo: 'user', testo: intero });
       caricaElenco().catch(() => {});
     } catch { /* senza cronologia la chat funziona comunque */ }
-    if (mio !== turno.current) return;
+    if (chi.signal.aborted || mio !== turno.current) return;
     const ordine = allegato ? null : comandoRicorda(testo);
     const lavoro = !allegato && account?.github ? comandoCantiere(testo) : null;
     // Se non si sa ancora se il motore c'è, si chiede: intanto la foto non va a nessuna AI al posto suo.
     const pronto = comandoScultura(testo, baseDi(cronologia, cronologia.length - 1)?.allegato ?? null), conto = pronto && !account ? await leggiAccount().catch(() => null) : account;
-    if (mio !== turno.current) return;
+    if (chi.signal.aborted || mio !== turno.current) return;
     if (pronto && !conto?.scultura) { await modella(conto ? SCULTURA_SPENTA : SCULTURA_IGNOTA, cronologia, id); return; }
     const scultura = pronto;
     if (ordine) await ricorda(ordine, cronologia, id); else if (scultura) await modella(scultura, cronologia, id); else if (lavoro) await prepara(lavoro, cronologia, id); else await genera(cronologia, id);
@@ -387,7 +393,7 @@ export default function Chat() {
 
   const scegli = async () => {
     setErrore(''); const mio = turno.current;
-    try { const f = await scegliFile(); if (!f) return; setApre(true); const a = await allega(f); if (mio === turno.current) setAllegato(a); }
+    try { const f = await scegliFile(); if (!f || chi.signal.aborted) return; setApre(true); const a = await allega(f); if (mio === turno.current) setAllegato(a); }
     catch (e) { if (mio === turno.current) setErrore(e instanceof Error && e.message ? e.message : 'Il file non si apre.'); }
     setApre(false);
   };
@@ -407,7 +413,8 @@ export default function Chat() {
     if (dettatura.sospesa) usaDettato(dettatura.riprova(), false); else setNota('Va bene. Tocca il microfono e parla.');
   };
   /** Account non ancora arrivato = nessun permesso: prima si legge, poi semmai si accende il microfono. */
-  const avviaDettatura = async () => { const mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false)).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
+  const puoContinuare = Platform.OS !== 'web' && process.env.EXPO_PUBLIC_DETTATURA_SFONDO === 'accesa';
+  const avviaDettatura = async () => { const richiesta = ++avvioVoce.current, mio = turno.current, conto = account ?? await leggiAccount().catch(() => null); if (richiesta !== avvioVoce.current || mio !== turno.current) return; if (!conto?.permessi.includes('voce')) { setChiedeVoce(true); return; } setErrore(''); setNota(''); dettatura.inizia(() => chiudi.current(false), puoContinuare && sfondo).catch((e) => setErrore(e instanceof Error ? e.message : 'Il microfono non è disponibile.')); };
   const usaDettato = async (lavoro: Promise<string | null>, spedisci: boolean) => {
     setErrore('');
     try {
@@ -422,6 +429,7 @@ export default function Chat() {
   const chiudi = useRef(chiudiDettatura);
   chiudi.current = chiudiDettatura;
   useEffect(() => {
+    if (dettatura.fase === 'spenta') continua(false);
     if (dettatura.fase !== 'ascolto') return;
     const t = setTimeout(() => { chiudi.current(false).then(() => setNota('Registrazione di 10 minuti: è il massimo per volta. Tocca di nuovo il microfono per continuare, il testo si aggiunge.')); }, DETTATURA_MS);
     return () => clearTimeout(t);
@@ -444,6 +452,14 @@ export default function Chat() {
     ascolta: (v) => ora.current.ascolta(v), rifai: () => ora.current.rifai(), mostraFoto: () => ora.current.mostraFoto(), consenti: (c) => ora.current.consenti(c), tolto: (...a) => ora.current.tolto(...a),
   }), []);
 
+  // Digitazione, misuratore del microfono e tasto di scorrimento non cambiano la storia.
+  const righeChat = useMemo(() => messaggi.slice(dal).map((m, k) => {
+    const index = dal + k;
+    return m.ruolo === 'user'
+      ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
+      : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} chiesta={chiestaPer(messaggi, index)} fare={fare} />;
+  }), [messaggi, dal, ultimaMia, attesa, copiato, inLettura, basi, fare]);
+
   const trovate = cerca.trim() ? elenco.filter((c) => c.titolo.toLocaleLowerCase('it').includes(cerca.trim().toLocaleLowerCase('it'))) : elenco;
   const cronologia = (
     <View style={s.cronologia}>
@@ -452,6 +468,9 @@ export default function Chat() {
         {!larga && <Tasto nome="chiudi" etichetta="Chiudi cronologia" onPress={() => setPannello(null)} />}
       </View>
       <Pressable role="button" onPress={nuova} style={s.voceMenu}><Icona nome="nuova" colore={colori.fucsia} /><Testo tipo="medio">Nuova chat</Testo></Pressable>
+      <Pressable role="button" disabled={attesa || apre || Boolean(allegato)} onPress={() => setPannello('progetti')} style={s.voceMenu}>
+        <Icona nome="allega" colore={colori.azzurro} /><Testo tipo="medio">Progetti</Testo>
+      </Pressable>
       {elenco.length > 5 || cerca ? (
         <View style={s.cerca}>
           <Icona nome="cerca" misura={18} colore={colori.tenue} />
@@ -490,7 +509,7 @@ export default function Chat() {
 
         <View style={{ flex: 1 }}>
         {/* Niente elenco virtuale: smontava e rimisurava le risposte lunghe durante lo scorrimento, e su iPhone il testo saltava. */}
-        <ScrollView ref={lista} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" {...TOCCO}
+        <ScrollView ref={lista} style={[{ flex: 1 }, Platform.OS === 'web' && ({ contain: 'strict' } as object)]} keyboardShouldPersistTaps="handled" {...TOCCO}
           contentContainerStyle={[s.colonna, { flexGrow: 1, paddingVertical: 20 }, !messaggi.length && { justifyContent: 'center' }]}
           onLayout={(e) => { vista.current.alta = e.nativeEvent.layout.height; misura(); }}
           onScroll={({ nativeEvent: n }) => { vista.current = { y: n.contentOffset.y, alta: n.layoutMeasurement.height, tutto: n.contentSize.height }; misura(); }}
@@ -506,14 +525,9 @@ export default function Chat() {
             <View style={{ alignItems: 'center' }}><Pressable role="button" aria-label="Conversazione a voce" onPress={() => router.push('/voce')} style={({ pressed }) => [{ borderRadius: 999 }, pressed && { opacity: 0.7 }]}><Sfera dimensione={220} /></Pressable></View>
           ) : null}
           {dal > 0 && messaggi.length ? <Bottone testo="Mostra i messaggi precedenti" variante="testo" onPress={altri} /> : null}
-          {messaggi.slice(dal).map((m, k) => {
-            const index = dal + k;
-            return m.ruolo === 'user'
-              ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
-              : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} chiesta={chiestaPer(messaggi, index)} fare={fare} />;
-          })}
+          {righeChat}
             <View style={{ gap: 12 }}>
-              {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
+              {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" />{avvisoFase ? <Testo tipo="nota">{avvisoFase}</Testo> : null}</View>}
               {errore ? <><Avviso>{errore}</Avviso>{!attesa && messaggi.at(-1)?.ruolo === 'user' && (
                 <View style={{ alignSelf: 'flex-start' }}><Bottone testo="Riprova" variante="linea" onPress={() => { const o = comandoRicorda(leggiAllegato(messaggi.at(-1)!.testo).testo); if (o) { setAttesa(true); setErrore(''); ricorda(o, messaggi, attuale); } else genera(messaggi, attuale); }} /></View>)}</> : null}
               {!attesa && !errore && messaggi.length ? <Testo tipo="nota" style={{ fontSize: 12 }}>Gian AI può sbagliare: verifica le informazioni importanti.</Testo> : null}
@@ -552,6 +566,16 @@ export default function Chat() {
               {allegato ? <Tasto nome="chiudi" etichetta="Togli il file" misura={16} colore={colori.tenue} onPress={() => setAllegato(null)} /> : null}
             </View>
           ) : null}
+          {allegato?.tipo === 'lettura' ? <View style={{ maxHeight: 160, gap: 5 }}>
+            <Testo tipo="nota">Controlla la copia da inviare alle AI e salvare nella chat. I file possono contenere testo invisibile. Le modifiche qui non cambiano la scheda originale.</Testo>
+            <TextInput aria-label="Estratto da condividere" multiline maxLength={8000} style={{ color: colori.tenue, height: 74 }} value={allegato.scheda} onChangeText={scheda => setAllegato({ ...allegato, scheda })} />
+          </View> : null}
+          {puoContinuare && !occupata && !attesa ? (
+            ascoltando ? (sfondo ? <Testo tipo="nota">Registrazione anche a schermo bloccato · massimo 10 minuti</Testo> : null) :
+            <Pressable role="checkbox" aria-checked={sfondo} onPress={() => { avvioVoce.current++; continua(x => !x); }} style={{ paddingVertical: 10 }}>
+              <Testo tipo="nota">{sfondo ? '☑' : '☐'} Continua la prossima dettatura a schermo bloccato (max 10 min)</Testo>
+            </Pressable>
+          ) : null}
           {troppo ? <Avviso>{`Il testo è troppo lungo: ${statoBozza.toLocaleString('it-IT')} caratteri su ${TESTO_MAX.toLocaleString('it-IT')}. Accorcialo o invialo in due parti.`}</Avviso> : nota ? <Testo role="status" tipo="nota" style={{ paddingHorizontal: 6, paddingBottom: 8 }}>{nota}</Testo> : null}
           <View style={s.composizione}>
             {dettatura.fase === 'trascrive' ? <Tasto nome="chiudi" etichetta="Smetti di aspettare la trascrizione" misura={20} colore={colori.tenue} onPress={dettatura.lascia} /> : ascoltando ? <Tasto nome="chiudi" etichetta="Annulla la registrazione" misura={20} colore={colori.tenue} onPress={annulla} />
@@ -560,9 +584,9 @@ export default function Chat() {
             {ascoltando ? <Onda livello={dettatura.livello} /> : occupata ? <Testo role="status" style={s.trascrivo}>{dettatura.fase === 'avvio' ? 'Accendo il microfono…' : 'Trascrivo…'}</Testo> : (
               <TextInput {...INTERNO} {...ingresso} aria-label="Messaggio" onChangeText={scrivi} placeholder="Scrivi a Gian AI" placeholderTextColor={colori.tenue} selectionColor={colori.fucsia}
                 multiline style={s.ingresso}
-                onKeyPress={(e) => {
+                onKeyPress={Platform.OS !== 'web' || !larga ? undefined : (e) => {
                   const n = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
-                  if (Platform.OS === 'web' && larga && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
+                  if (n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); invia(); }
                 }} />
             )}
             {attesa ? <Tasto nome="ferma" etichetta="Interrompi" onPress={() => { interruttore.current?.abort(); }} />
@@ -584,6 +608,8 @@ export default function Chat() {
             <Bottone testo="Salva il nome" onPress={rinomina} disabilitato={!titolo.trim()} />
             <Bottone testo={certo ? 'Sì, elimina per sempre' : 'Elimina la chat'} variante="pericolo" onPress={() => { if (!certo) setCerto(true); else if (scelta) elimina(scelta.id); }} />
           </View>
+        ) : pannello === 'progetti' ? (
+          <View style={s.foglio}><Progetti chiudi={() => setPannello(null)} allega={a => { setAllegato(a); setPannello(null); }} /></View>
         ) : pannello === 'github' ? (
           <View style={s.foglio}>
             <Testo tipo="medio">Quale repo apro?</Testo>
@@ -635,7 +661,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
   }, [v.testo]);
   const { repo } = v;
   return (
-    <View {...(Platform.OS === 'web' ? { dataSet: { risposta: '1' } } : {})} style={{ gap: 10 }}>
+    <View style={{ gap: 10 }}>
       {p.testo ? <Markdown testo={p.testo} /> : null}
       {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} chiesta={chiesta} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
       {fonti.length ? (

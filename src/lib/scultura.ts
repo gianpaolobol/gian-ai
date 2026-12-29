@@ -1,3 +1,4 @@
+import { chiaveLocale, identita, verifica } from '@/lib/identita';
 import { chiama, ErroreRete } from './api';
 import { perScultura } from './allegati';
 import { attendi, db } from './immagini';
@@ -9,7 +10,7 @@ export { altezzaDa, comandoScultura, leggiOrdine, type Dettaglio, type Ordine } 
 
 /** Ciò che resta sul dispositivo: il codice del lavoro in corso, poi il modello finito. */
 type Lavoro = { codice: string; /** Dato dal server: lega il lavoro allo Space verificato. */ biglietto?: string; /** Codice già scelto, ma non si sa se il lavoro è partito. */ sospeso?: boolean; quando: number; ordine: Ordine; maglia?: Uint8Array; rapporto?: Rapporto; /** Il modello di prima: torna al suo posto se quello nuovo non riesce. */ prima?: Lavoro };
-const chiaveDi = (a: Allegato, o: Opera) => `scultura-${a.id}-${o.corpo.replace(/\W+/g, '-')}`;
+const chiaveDi = (a: Allegato, o: Opera) => chiaveLocale(`scultura-${a.id}-${o.corpo.replace(/\W+/g, '-')}`);
 const memoria = new Map<string, Lavoro>();
 export async function ritrovaScultura(a: Allegato, o: Opera): Promise<Lavoro | null> {
   const k = chiaveDi(a, o), m = memoria.get(k); if (m) return m; const d = await db(); if (!d) return null;
@@ -32,6 +33,7 @@ export const RITMO = { accensione: 12_000, accensioni: 50, esito: 4_000, esiti: 
 
 /** Avvia il lavoro, o riprende quello già partito, e torna con il modello. Chiudere l'app non lo ferma. */
 export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, passo: (p: Passo) => void, signal: AbortSignal): Promise<Lavoro> {
+  const chi = identita();
   const k = chiaveDi(a, o); let l = ordine ? null : await ritrovaScultura(a, o);
   if (l?.maglia) return l;
   // Non si sa se era partito: non si finge che stia lavorando. Si mostra il modello di prima, o il riquadro per avviarlo.
@@ -48,7 +50,7 @@ export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, pa
     try {
       let continua: string | undefined;
       for (let i = 0; ; i++) {
-        const r = await (await invia({ azione: 'avvia', codice: l.codice, foto, altezza_mm: ordine.altezza, dettaglio: ordine.dettaglio, seme: ordine.seme, continua }, signal)).json(); continua = undefined;
+        verifica(chi); const r = await (await invia({ azione: 'avvia', codice: l.codice, foto, altezza_mm: ordine.altezza, dettaglio: ordine.dettaglio, seme: ordine.seme, continua }, signal)).json(); continua = undefined;
         if (typeof r.continua === 'string' && i < RITMO.accensioni) { continua = r.continua; continue; }
         // Sta già spedendo un'altra scheda, o la spedizione di prima è incerta: si richiede con lo stesso codice.
         if (r.stato === 'attesa') { if (i >= RITMO.accensioni) throw new Error('Il motore 3D non conferma il lavoro. Riprova più tardi.'); await pausa(RITMO.esito, signal); signal.throwIfAborted(); continue; }
@@ -66,6 +68,7 @@ export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, pa
   passo('lavoro');
   for (let i = 0, muti = 0; i < RITMO.esiti; i++) {
     signal.throwIfAborted();
+    verifica(chi);
     let e: EsitoScultura | null = null;
     try { e = await (await invia({ azione: 'esito', codice: l.codice, biglietto: l.biglietto }, signal)).json(); muti = 0; }
     // Un attimo senza rete non fa perdere un lavoro che sta andando avanti da solo.
@@ -76,6 +79,7 @@ export async function scolpisci(a: Allegato, o: Opera, ordine: Ordine | null, pa
       let maglia: Uint8Array | null = null;
       // Un file arrivato a metà si richiede: il lavoro è finito e resta lì, non si rifà.
       for (let prove = 0; !maglia; prove++) {
+        verifica(chi);
         try { const m = new Uint8Array(await (await invia({ azione: 'ritira', codice: l.codice, biglietto: l.biglietto }, signal)).arrayBuffer()); leggiMaglia(m); maglia = m; }
         catch (x) { if (signal.aborted || prove >= 2) throw x; await pausa(RITMO.esito, signal); }
       }

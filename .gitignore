@@ -21,3 +21,4 @@ server/voce/OpenVoice/
 __pycache__/
 .venv/
 tests/confronto/uscita/
+/public/lettore-pdf/

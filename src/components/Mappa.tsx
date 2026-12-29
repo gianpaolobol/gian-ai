@@ -1,6 +1,7 @@
+import { identita } from '@/lib/identita';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { consegna } from '@/lib/file';
+import { preparaFile } from '@/lib/preparaFile';
 import { nomeFile, type Opera } from '@/lib/opere';
 import { colori } from '@/lib/tema';
 import { gpx, kml, linkGoogle } from '@/mappe/esporta';
@@ -28,20 +29,22 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const [luoghi, setLuoghi] = useState<(Trovato | null)[] | null>(null), [percorso, setPercorso] = useState<Percorso | null>(null);
   const [vista, setVista] = useState<Vista>('mappa'), [fase, setFase] = useState(''), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const [segna, setSegna] = useState<number | null>(null), [cerca, setCerca] = useState('');
+  const [chi] = useState(identita);
   const vivo = useRef(true), giroDi = useRef(0), zona = useRef<Zona | null>(null);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
   /** Con le tappe nuove rifà la strada. Se nel frattempo ne arriva un'altra versione, questa si butta. */
   const strada = async (l: (Trovato | null)[]) => {
+    if (chi.signal.aborted || !vivo.current) return;
     const io = ++giroDi.current;
     setLuoghi(l); setErrore('');
     const punti = l.flatMap((x) => (x ? [x.punto] : []));
     let p: Percorso | null = null;
     if (giro.mezzo !== 'nessuno' && punti.length > 1) {
       setFase('Calcolo il percorso');
-      try { p = await calcolaPercorso(punti, giro.mezzo); } catch (e) { if (vivo.current && io === giroDi.current) setErrore(parla(e)); }
+      try { p = await calcolaPercorso(punti, giro.mezzo, chi); } catch (e) { if (vivo.current && io === giroDi.current) setErrore(parla(e)); }
     }
-    if (!vivo.current || io !== giroDi.current) return;
+    if (chi.signal.aborted || !vivo.current || io !== giroDi.current) return;
     setPercorso(p); setFase('');
     conserva(chiave, { luoghi: l, percorso: p });
   };
@@ -49,7 +52,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const costruisci = async () => {
     setErrore(''); setFase('Cerco i luoghi');
     try {
-      const { trovati, centro } = await trovaTappe(giro.tappe.map((t) => t.luogo), giro.zona, giro.mezzo, (f) => { if (!vivo.current) throw new Error('chiusa'); setFase(f); }, giro.km);
+      const { trovati, centro } = await trovaTappe(giro.tappe.map((t) => t.luogo), giro.zona, giro.mezzo, (f) => { if (!vivo.current) throw new Error('chiusa'); setFase(f); }, giro.km, chi);
       zona.current = centro;
       if (vivo.current) await strada(trovati);
     } catch (e) { if (vivo.current) { setErrore(parla(e)); setFase(''); } }
@@ -68,8 +71,8 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
     setAttesa('cerca'); setErrore('');
     try {
       // Riaprendo una chat la zona ricavata non c'è più: la si prende dalle tappe già a posto.
-      const vicina = luoghi?.find((l) => l !== null), intorno = zona.current ?? (vicina ? { punto: vicina.punto, raggio: 45_000 } : await centroDi(giro.zona));
-      const t = await trovaLuogo(cerca.trim(), giro.zona, intorno, luoghi?.slice(0, segna).findLast(Boolean)?.punto ?? null);
+      const vicina = luoghi?.find((l) => l !== null), intorno = zona.current ?? (vicina ? { punto: vicina.punto, raggio: 45_000 } : await centroDi(giro.zona, chi));
+      const t = await trovaLuogo(cerca.trim(), giro.zona, intorno, luoghi?.slice(0, segna).findLast(Boolean)?.punto ?? null, chi);
       if (vivo.current) { if (t) metti(segna, t); else setErrore('Non trovo nemmeno questo. Prova un nome vicino oppure tocca la mappa.'); }
     } catch (e) { if (vivo.current) setErrore(parla(e)); }
     if (vivo.current) setAttesa('');
@@ -85,7 +88,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
   const salva = async (quale: string, prepara: () => Promise<[string, Uint8Array, string]>) => {
     if (attesa) return;
     setAttesa(quale); setErrore('');
-    try { await consegna(...(await prepara())); } catch (e) { if (vivo.current) setErrore(parla(e)); }
+    try { await preparaFile(chi, prepara); } catch (e) { if (vivo.current) setErrore(parla(e)); }
     if (vivo.current) setAttesa('');
   };
   const testo = (t: string) => new TextEncoder().encode(t);
@@ -122,7 +125,7 @@ function Itinerante({ chiave, titolo, giro, subito }: { chiave: string; titolo: 
       {presenti.length ? <>
         <Bottone testo="Apri in Google Maps" variante="linea" onPress={() => { Linking.openURL(linkGoogle(presenti.map((x) => x.punto), giro.mezzo)).catch(() => {}); }} />
         <View style={s.riga}>
-          <View style={{ flex: 1 }}><Bottone testo="Immagine" etichetta="Salva l’immagine della mappa" attesa={attesa === 'jpg'} onPress={() => salva('jpg', async () => [nomeFile(titolo, 'jpg'), await (await import('@/mappe/immagine')).immagine(presenti, linea, vista), 'image/jpeg'])} /></View>
+          <View style={{ flex: 1 }}><Bottone testo="Immagine" etichetta="Salva l’immagine della mappa" attesa={attesa === 'jpg'} onPress={() => salva('jpg', async () => [nomeFile(titolo, 'jpg'), await (await import('@/mappe/immagine')).immagine(presenti, linea, vista, chi), 'image/jpeg'])} /></View>
           <View style={{ flex: 1 }}><Bottone testo="GPX" etichetta="Scarica GPX" attesa={attesa === 'gpx'} onPress={() => salva('gpx', async () => [nomeFile(titolo, 'gpx'), testo(gpx(titolo, presenti, linea)), 'application/gpx+xml'])} /></View>
           <View style={{ flex: 1 }}><Bottone testo="KML" etichetta="Scarica KML" attesa={attesa === 'kml'} onPress={() => salva('kml', async () => [nomeFile(titolo, 'kml'), testo(kml(titolo, presenti, linea)), 'application/vnd.google-earth.kml+xml'])} /></View>
         </View>

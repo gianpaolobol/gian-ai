@@ -63,6 +63,38 @@ try {
   passo('cambia_consenso: l’API distingue la firma nuova e quella vecchia');
   if (vecchia) { const r = await chat(vecchia, A); assert.equal(r.stato, 200, r.testo); passo('fra migrazione e pubblicazione la versione di oggi continua a rispondere'); }
 
+  // Solo le firme disponibili nel ramo, dopo aver verificato la base 0011.
+  const nuove = readdirSync('server/supabase/migrations').filter(x => /^001[456]_.*\.sql$/.test(x)).sort();
+  for (const f of nuove) {
+    sql(file('migrations/' + f));
+    const [via, dati] = {
+      '0014': ['apri_lavoro', { p_utente: A.id, p_turno: crypto.randomUUID(), p_messaggio: -1, p_impronta: 'test' }],
+      '0015': ['apri_chiave', { p_turno: crypto.randomUUID(), p_impronta: '0'.repeat(64), p_massimo: 1, p_secondi: 1, p_argomento: 'cultura', p_versione: 2 }],
+      '0016': ['prenota_modello', { p_utente: A.id, p_candidati: [], p_pause: {}, p_consenso: ['inesistente'] }],
+    }[f.slice(0, 4)];
+    await finche(async () => { const r = await conServer(via, dati); await r.text(); return r.ok; }, 'firma non disponibile ' + f);
+  }
+
+  // [Codex] Verifica il percorso usato dalle schede sulla vera API locale.
+  sql(file('migrations/0017_progetti.sql'));
+  await finche(async () => (await db(A, 'progetti?select=id')).stato === 200, 'schede non disponibili');
+  const campi = 'select=id,nome,note,versione';
+  const creata = await db(A, 'progetti?' + campi, { method: 'POST', corpo: { nome: 'Mobile', note: 'Prova' } });
+  assert.equal(creata.stato, 201);
+  const scheda = creata.corpo[0];
+  assert.equal(scheda.versione, 1);
+  const viaProgetto = 'progetti?' + campi + '&id=eq.' + scheda.id;
+  assert.deepEqual((await db(B, viaProgetto)).corpo, []);
+  const modifica = { method: 'PATCH', corpo: { note: 'Nuove misure' } };
+  assert.deepEqual((await db(B, viaProgetto, modifica)).corpo, []);
+  const esiti = await Promise.all([1, 2].map(() => db(A, viaProgetto + '&versione=eq.1', modifica)));
+  assert.deepEqual(esiti.map(x => x.stato), [200, 200]);
+  assert.deepEqual(esiti.flatMap(x => x.corpo).map(x => x.versione), [2]);
+  assert.deepEqual((await db(A, viaProgetto + '&versione=eq.1', { method: 'DELETE' })).corpo, []);
+  assert.equal((await db(A, viaProgetto + '&versione=eq.2', { method: 'DELETE' })).corpo.length, 1);
+  sql(file('ritorno/0017.sql'));
+  passo('progetti privati, una modifica su due concorrenti, eliminazione solo della versione attuale');
+
   // Due copie della versione nuova, sullo stesso database.
   const uno = await avvia('.', 8099), due = await avvia('.', 8098);
   for (const base of [uno, due]) for (const chi of [G, A, B]) { const r = await chat(base, chi); assert.equal(r.stato, 200, r.testo); }
@@ -103,6 +135,7 @@ try {
   // La risposta «paga» ha messo in pausa i fornitori nel database, come deve: si toglie, e prima del ritorno si controlla che la versione di oggi risponda.
   assert(Number(sql('select count(*) from uso_modelli where pausa_fino > now()')) > 0); sql('update uso_modelli set pausa_fino = null');
   if (vecchia) { const r = await chat(vecchia, A); assert.equal(r.stato, 200, r.testo); }
+  for (const f of nuove.reverse()) sql(file('ritorno/' + f.slice(0, 4) + '.sql'));
   for (const f of ['ritorno/0011.sql', 'ritorno/0010.sql']) sql(file(f)); if (vecchia) { let r; await finche(async () => (r = await chat(vecchia, A)).stato === 200, 'la versione vecchia dopo il ritorno').catch((x) => { throw new Error(`${x.message}: ${r?.stato} ${r?.testo}`); }); }
   passo('ritorno indietro' + (vecchia ? ': la versione di oggi risponde ancora' : '')); console.log(`${n} prove superate su un Supabase vero e isolato`);
 } catch (e) { console.error(e); console.error(registro.replace(/sb_secret_\S+|eyJ\S+/g, '…').slice(-6_000)); process.exitCode = 1; } finally { for (const p of processi) try { process.kill(-p.pid); } catch { /* già fermo */ } setTimeout(() => process.exit(), 500); }

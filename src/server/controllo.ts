@@ -102,10 +102,22 @@ export function esamina(domanda: string, risposta: string): Esame {
   return ok;
 }
 
-/** Un saluto no, una domanda vera sempre: anche l'AI migliore ogni tanto sbaglia. A fermarsi ci pensano le quote gratuite. */
-export function daRileggere(domanda: string, x: { sospetto: boolean; delicato: boolean; rifatta?: boolean }): boolean {
+// [Codex] La forma «scrivi un messaggio» non limita il contenuto. Solo richieste
+// complete, senza testo libero né turni precedenti, hanno una scorciatoia.
+const SALUTO = /^(?:scrivi(?:mi)?|prepara(?:mi)?) un (?:messaggio|biglietto) di auguri(?: di (?:buon )?compleanno)?[.!]?$/i;
+export const CAPACITA = /^(?:(?:riesci a|puoi|sai) (?:cercare|navigare) (?:su|sul|in) (?:internet|web|rete)|(?:quando rispondi )?usi (?:anche )?(?:codex|claude|chatgpt)(?: (?:o|e) (?:codex|claude|chatgpt))?)\??$/i;
+type Priorita = { sospetto: boolean; delicato: boolean; rifatta?: boolean; contesto?: boolean };
+const importante = (x: Priorita) => x.sospetto || x.delicato || Boolean(x.rifatta);
+
+export function attesaRilettura(domanda: string, x: Priorita) {
+  // Nei compiti liberi il classificatore può sottostimare la delicatezza.
+  return !importante(x) && !x.contesto && contoChiesto(domanda) !== null ? 3_000 : 9_000;
+}
+export function daRileggere(domanda: string, x: Priorita): boolean {
   const d = domanda.trim();
-  return x.sospetto || x.delicato || Boolean(x.rifatta) || !(d.length < 12 || (d.length < 60 && VUOTA_CHIESTA.test(d)));
+  if (importante(x)) return true;
+  if (d.length < 12 || (d.length < 60 && VUOTA_CHIESTA.test(d))) return false;
+  return Boolean(x.contesto) || !(SALUTO.test(d) || CAPACITA.test(d));
 }
 
 /**
