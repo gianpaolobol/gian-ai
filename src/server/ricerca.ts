@@ -1,3 +1,4 @@
+import { giornoRoma, viaggio } from './coerenza';
 import { cerca20b, fornitoreVerificato } from './modelli';
 import { DA_RISERVATO } from './persone';
 export { recapitiDiLavoro, vitaPrivata } from './persone';
@@ -152,7 +153,7 @@ export const nonSa = (domanda: string, risposta: string) => risposta.length < 90
 
 /** «Domani» per un motore non è un giorno: gli si dà la data. */
 export function conDate(testo: string, adesso = new Date()): string {
-  const fra = (n: number) => new Date(adesso.getTime() + n * 86_400_000).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'long', year: 'numeric' });
+  const fra = (n: number) => giornoRoma(adesso, n);
   return testo.replace(/(?<!\p{L})(dopodomani|domani|ieri)(?!\p{L})/giu, (p) => fra(p.toLowerCase() === 'ieri' ? -1 : p.toLowerCase() === 'domani' ? 1 : 2));
 }
 
@@ -168,7 +169,7 @@ export function vaCercato(testo: string): boolean {
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
   if (socialIn(testo) && !DA_CREARE.test(testo) && (/\b(cercare|trova(mi|re)?)\b/i.test(testo) || (DOMANDA.test(testo) && !CAPACITA.test(testo)))) return true;
   if (eConto(testo)) return false;
-  return CARICA.test(testo) || TEMA.test(testo) || parlaDiQualcuno(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
+  return viaggio(testo) || CARICA.test(testo) || TEMA.test(testo) || parlaDiQualcuno(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
 }
 
 const LEGAMI = new Set('a e i o l d dell nell all dall sull un il lo la gli le un uno una di del dello della dei degli delle da dal dalla in nel nella su sul sulla per con tra fra ed al alla ai alle'.split(' '));
