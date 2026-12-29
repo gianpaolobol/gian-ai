@@ -672,3 +672,11 @@ Decisione di Gian, solo per il proprietario (`aperto`). Prevale sulle sezioni pr
 
 - Tavily restituisce 10 risultati invece di 5: il costo dipende da `search_depth`, non dal numero. Testo in tutto entro `TESTO_RISULTATI`.
 - I tetti al giorno seguono i piani gratuiti e non si alzano oltre: Tavily 1.000 crediti al mese (32 al giorno); Groq 100 richieste al giorno per modello, divise fra chat e ricerca. Gian ha chiesto 400 in tutto (29/12/2026): non ci stanno a costo zero.
+
+## [Claude] Tetti delle ricerche e terzo motore — 2026-12-29
+
+Confermato da Gian: il massimo che sta nei piani gratuiti.
+
+- Proprietario 62 al giorno, invitati 10: migrazione `0013_tetti_ricerca.sql`, ritorno `ritorno/0013.sql`. Si esegue solo con il suo sì; senza, il tetto resta 40 e l'app funziona. Non dipende dalla 0012.
+- GPT-OSS 20B cerca come terzo motore solo con `WEB_GROQ_20B=acceso`. Acceso, 30 delle sue 100 richieste passano dalla chat alla ricerca (`WEB_20B`, `perLaChat`).
+- Prima di accenderlo: workflow `Prova motori`, 12 richieste vere a Groq, solo dal ramo principale e dopo averlo detto a Gian. Si guardano risposte giuste e token a ricerca: il limite di 200.000 token al giorno può contare più delle richieste.

@@ -33,8 +33,8 @@ const ricordiSuoi = (n: NomeFornitore, p: Perimetro, env: Ambiente) => Boolean(p
 export const puoRispondere = (n: NomeFornitore, p: Perimetro, env: Ambiente = process.env) =>
   (!FORNITORI[n].soloProprietario || p.proprietario) && (p.chiuso ? (autorizzato(n, env) && p.consenso.includes(n)) || ricordiSuoi(n, p, env) : !FORNITORI[n].usaDati || p.consenso.includes(n));
 /** Cercare con contenuti chiusi: serve il sì alla ricerca, e a Groq anche quello ai dati riservati. Ogni destinazione si controlla da sola. */
-export const puoCercare = (dove: 'web-groq' | 'web-tavily' | 'archivi', p: Perimetro, env: Ambiente = process.env) =>
-  !p.chiuso || (p.consenso.includes('web') && ammesso(dove.replace('web-', ''), env) && (dove !== 'web-groq' || p.consenso.includes('groq')));
+export const puoCercare = (dove: 'web-groq' | 'web-groq-20b' | 'web-tavily' | 'archivi', p: Perimetro, env: Ambiente = process.env) =>
+  !p.chiuso || (p.consenso.includes('web') && ammesso(dove.replace('web-', '').replace('-20b', ''), env) && (!dove.startsWith('web-groq') || p.consenso.includes('groq')));
 /** La registrazione può contenere qualunque cosa: serve il suo sì, distinto da quello ai dati riservati. */
 export const puoTrascrivere = (c: Consenso, env: Ambiente = process.env) => c.includes('voce') && ammesso('groq', env);
 /** Chi può leggere una foto se la persona preme il tasto: i nomi firmati nel permesso, solo fra chi ha un'AI che vede. */

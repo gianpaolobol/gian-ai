@@ -229,6 +229,16 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
+# La 0013 cambia un numero solo, con gli stessi permessi, e torna indietro.
+funzione() { "${P[@]}" -c "select md5(prosrc)||proacl::text||prosecdef||proconfig::text from pg_proc where proname='prenota_ricerca'"; }
+COM_ERA=$(funzione)
+"${P[@]}" -f server/supabase/migrations/0013_tetti_ricerca.sql; "${P[@]}" -f server/supabase/ritorno/0013.sql; uguale "il ritorno della 0013 rimette la funzione identica" "$(funzione)" "$COM_ERA"
+"${P[@]}" -f server/supabase/migrations/0013_tetti_ricerca.sql
+"${P[@]}" -c "delete from inviti where email='b@x.it'; insert into inviti values ('b@x.it',false); insert into uso_giornaliero (utente,giorno,ricerche) values ('$A',(now() at time zone 'Europe/Rome')::date,61),('$B',(now() at time zone 'Europe/Rome')::date,9) on conflict (utente,giorno) do update set ricerche=excluded.ricerche"
+uguale "con la 0013 il proprietario arriva a 62" "$(web $A null true)$(web $A null true)" '{"id": "web-groq"}{"limite": true}'
+uguale "e un invitato resta a 10" "$(web $B null true)$(web $B null true)" '{"id": "web-groq"}{"limite": true}'
+rifiutato "il client non prenota ricerche nemmeno dopo la 0013" $B "select prenota_ricerca('$B',null,true,'$W','{}')"
+"${P[@]}" -c "delete from inviti where email='b@x.it'; update uso_giornaliero set ricerche=0"
 # L'approvazione di una proposta: legata al primo controllo, mai spostata, leggibile solo da chi l'ha ricevuta.
 MA=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','assistant','proposta') returning id"); MU=$(utente $A "insert into messaggi (conversazione,ruolo,testo) values ('$C','user','domanda') returning id")
 lega() { srv "select approvazione_di('$1',$2,'$3','io/a',$4)"; }
@@ -396,6 +406,7 @@ uguale "eliminando l'account spariscono le chiavi" "$("${P[@]}" -c 'select (sele
 # Andata e ritorno delle ultime tre migrazioni, con dati dentro: nulla di ciò che c'era si perde.
 "${P[@]}" -c "insert into auth.users values ('$A','a@x.it')" -c "insert into conversazioni (utente,titolo) values ('$A','resta')" -c "insert into messaggi (conversazione,utente,ruolo,testo,prova) select id,'$A','assistant','resta','o.x.y' from conversazioni where titolo='resta'" 2>/dev/null || "${P[@]}" -c "insert into messaggi (conversazione,ruolo,testo,prova) select id,'assistant','resta','o.x.y' from conversazioni where titolo='resta'"
 "${P[@]}" -c "insert into ricordi (utente,testo) values ('$A','resta il ricordo')"; crea $A Prova $I1 false >/dev/null
+"${P[@]}" -f server/supabase/ritorno/0013.sql
 "${P[@]}" -f server/supabase/ritorno/0011.sql
 uguale "il ritorno rimette identiche le funzioni della 0001 e della 0008, con gli stessi permessi" "$(impronte)" "$PRIMA"
 uguale "il ritorno della 0011 toglie solo chiavi e conto" "$("${P[@]}" -c "select count(*) from information_schema.tables where table_name in ('chiavi_api','uso_api','turni_api','turni_rinunciati','eliminazioni_account','approvazioni')") $("${P[@]}" -c "select count(*) from pg_proc where proname ~ 'approvazione|chiav|_api$|turn[oi]|pause_in|restituisci|eliminazione' or proargnames @> array['p_turno']") $("${P[@]}" -c "select count(*) from ricordi where testo='resta il ricordo'") $("${P[@]}" -c "select count(*) from messaggi where testo='resta'")" "0 0 1 1"
