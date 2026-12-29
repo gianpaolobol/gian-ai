@@ -1,11 +1,12 @@
+import { accessoCambiato } from './locale';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { svuotaMappe } from '@/mappe/memoria';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { cambiaPermessi, leggiAccount, type Account } from './api';
+import { azzeraRichieste, cambiaPermessi, leggiAccount, type Account } from './api';
 import type { Permesso } from './consenso';
-import { accessoCambiato } from './locale';
+import { cambiaIdentita, identita, verifica } from './identita';
 import { configurato, supabase } from './supabase';
 
 export type Preferenze = { benvenuto: boolean; modello: string; vocePersonale: boolean; memoria: boolean; cambiaPassword: boolean };
@@ -31,21 +32,31 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let vivo = true;
+    let eventi = 0;
+    function ricevi(s: Session | null) {
+      if (!vivo) return;
+      accessoCambiato(s?.user.id ?? null);
+      if (cambiaIdentita(s?.user.id ?? null)) {
+        azzeraRichieste();
+        setLetto(null);
+      }
+      setSessione(s);
+    }
     (async () => {
       try {
         const salvate = await AsyncStorage.getItem(CHIAVE);
         if (vivo && salvate) setPreferenze({ ...PREDEFINITE, ...JSON.parse(salvate) });
       } catch { /* archivio non disponibile: valori predefiniti */ }
       try {
-        if (configurato) {
+        if (configurato && !eventi) {
           const { data } = await supabase().auth.getSession();
-          if (vivo) setSessione(data.session);
+          if (!eventi) ricevi(data.session);
         }
       } finally {
         if (vivo) setPronto(true);
       }
     })();
-    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_OUT') svuotaMappe(); accessoCambiato(s?.user.id ?? null); setSessione(s); }) : null;
+    const ascolto = configurato ? supabase().auth.onAuthStateChange((e, s) => { eventi++; if (e === 'SIGNED_OUT' || identita().id && identita().id !== s?.user.id) svuotaMappe(); ricevi(s); }) : null;
     return () => { vivo = false; ascolto?.data.subscription.unsubscribe(); };
   }, []);
 
@@ -58,13 +69,13 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
     return () => ascolto.remove();
   }, []);
 
-  const utente = sessione?.user.id;
+  const utente = sessione?.user.id, chi = identita();
   useEffect(() => {
     let vivo = true;
     if (!utente) { setLetto(null); return; }
     leggiAccount().then((account) => vivo && setLetto({ di: utente, account })).catch(() => vivo && setLetto(null));
     return () => { vivo = false; };
-  }, [utente]);
+  }, [utente, chi]);
   // Mentre si legge quello di chi è appena entrato, quello di prima non vale più: nemmeno per un istante.
   const account = letto && letto.di === utente ? letto.account : null;
 
@@ -77,11 +88,14 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
   }, []);
 
   const permetti = useCallback(async (concedi: Permesso[], togli: Permesso[] = []) => {
+    verifica(chi, utente);
     const permessi = await cambiaPermessi({ concedi, togli });
     // Si rilegge l'account: con Gemini cambia l'elenco delle AI, e se non era ancora arrivato ora serve.
+    verifica(chi);
     const nuovo = await leggiAccount().catch(() => null);
+    verifica(chi);
     if (utente) setLetto((l) => (l?.di !== utente && !nuovo ? l : { di: utente, account: nuovo ?? { ...l!.account, permessi } }));
-  }, [utente]);
+  }, [utente, chi]);
 
   const valore = useMemo(() => ({ pronto, sessione, preferenze, imposta, account, permetti }), [pronto, sessione, preferenze, imposta, account, permetti]);
   return <Contesto.Provider value={valore}>{children}</Contesto.Provider>;

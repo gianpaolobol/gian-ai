@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Testo } from '@/components/Base';
 import { Pagina } from '@/components/Pagina';
+import { identita } from '@/lib/identita';
 import { supabase } from '@/lib/supabase';
 import { colori } from '@/lib/tema';
 
@@ -13,7 +14,7 @@ const PIANI = [
 
 export default function Abbonamenti() {
   const [mio, setMio] = useState<string | null>(null);
-  useEffect(() => { supabase().from('profili').select('piano').single().then(({ data }) => setMio(data?.piano ?? null)); }, []);
+  useEffect(() => { supabase(identita()).from('profili').select('piano').single().then(({ data }) => setMio(data?.piano ?? null)); }, []);
   return (
     <Pagina titolo="Piani" indietro="/impostazioni">
       <View>

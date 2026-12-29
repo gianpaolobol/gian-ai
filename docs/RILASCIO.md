@@ -66,7 +66,7 @@ Se Supabase Auth non risponde, l'account resta bloccato e l'app chiede di ripete
 Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): il rilascio limitato proposto teneva spenti GitHub e motore 3D. **Decisione di Gian del 29/12/2026, dopo che gli è stato descritto il rischio K1: «GITHUB DEVE ESSERE ACCESO».** Il motore 3D resta spento. Nulla di ciò che segue è stato eseguito: ogni passo chiede il sì di Gian.
 
 ### Prima
-1. Su Expo `GITHUB_CONNETTORE=acceso`, da impostare al momento della pubblicazione; `MOTORE_3D` non deve esistere. Le chiavi di GitHub restano dove sono. Finché K1 non è corretto non si rinominano o sostituiscono repo mentre Gian AI ci lavora.
+1. Su Expo `GITHUB_CONNETTORE=acceso`, da impostare al momento della pubblicazione; `MOTORE_3D` non deve esistere. Le chiavi di GitHub restano dove sono. Prima di attivare il collegamento applicare i controlli K1 qui sotto. Non rinominare, sostituire o trasferire la proprietà di una repo mentre Gian AI ci lavora.
 2. Qualifica in ambienti isolati, mai sul database vero: `npm run test:sql` (PostgreSQL 16, sessioni insieme) e il workflow «Prova Supabase» (Auth, API e ruoli veri di Supabase dentro GitHub Actions, gratis e senza chiavi reali).
 3. Il workflow prova: account solo su invito, versione di oggi prima e dopo la migrazione, funzioni nuove viste dall'API, due ospiti separati, due copie del server, chiave annullata e account eliminato durante una risposta, app chiusa a metà, fornitore che chiede di pagare, ritorno. Restano da provare solo online: EAS Hosting (`runTask` vero), GitHub vero, Safari e telefoni.
 
@@ -79,5 +79,10 @@ Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): il rilascio limitato pr
 ### Ritorno
 Prima si ripubblica `35b10e4`, poi `ritorno/0011.sql` e `ritorno/0010.sql`. Si perdono chiavi dei programmi, conti dell'API, turni e legami delle proposte. Chat e ricordi restano. `riserva_0011` si toglie entro 7 giorni.
 
-### Correggere K1 (subito dopo il rilascio)
-Le repo oggi si chiedono per nome: fra controllo e operazione il nome può passare a un'altra. Serve legare letture e scritture all'identificativo della repo, con prove e revisione. Nello schema GraphQL pubblicato da GitHub ci sono `createRef(repositoryId)`, `createCommitOnBranch(branch.id)` e `createPullRequest(repositoryId)`. La pubblicazione dei siti è già legata: identità e commit si leggono in una risposta sola (`versioneAmmessa`), e il workflow accetta solo quel commit.
+### [Codex] K1 · Proprietà del repository durante il lavoro
+
+La #63 usa l’ID numerico del repository dopo la verifica della scheda GitHub. Se il nome viene assegnato a un altro repository, l’operazione continua a riferirsi all’ID verificato. Anche la pubblicazione dei siti è legata a un preciso commit con `versioneAmmessa`.
+
+**Non trasferire la proprietà durante il lavoro.** Un repository trasferito conserva l’ID. Il controllo iniziale sul proprietario non garantisce che una richiesta già autorizzata venga respinta dopo un trasferimento. Per trasferire una repo, interrompere le nuove attività e attendere che le operazioni in corso siano concluse. Verificare di nuovo proprietario e autorizzazioni prima di riprendere.
+
+**Prima di abilitare il connettore della nuova versione** serve una verifica del vincolo imposto da GitHub sull’accesso alla risorsa. Con autorizzazione di Gian, usare esclusivamente un repository di prova con dati sintetici e controllare che i permessi effettivi non consentano letture o scritture dopo il passaggio a un proprietario non autorizzato. Se la verifica manca o fallisce, non procedere all’abilitazione. Registrare solo l’esito e il perimetro verificato, senza dati riservati. Il via libera al merge non costituisce autorizzazione ad attivare il servizio.

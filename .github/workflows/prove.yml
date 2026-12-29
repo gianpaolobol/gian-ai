@@ -35,7 +35,7 @@ jobs:
         env: { MOTORE: '${{ matrix.motore }}', CHROME: /usr/bin/google-chrome }
   stress-chat:
     # Collaudo della modifica su un runner dedicato, separato da build e prove SQL.
-    if: github.event_name == 'pull_request' && github.head_ref == 'perf/chat-lunghe'
+    if: github.event_name == 'push' || github.head_ref == 'fase1/chat' || github.head_ref == 'perf/chat-lunghe'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

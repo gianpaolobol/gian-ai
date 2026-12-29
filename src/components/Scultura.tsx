@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { identita, verifica } from '@/lib/identita';
 import { consegna } from '@/lib/file';
 import { nomeFile, type Allegato, type Opera } from '@/lib/opere';
 import { altezzaDa, leggiOrdine, ritrovaScultura, scolpisci, type Dettaglio, type Ordine, type Passo } from '@/lib/scultura';
@@ -20,10 +21,11 @@ export function Scultura({ opera: o, foto }: { opera: Opera; foto: Allegato | nu
   const [altezza, setAltezza] = useState(mm(chiesto.altezza)), [dettaglio, setDettaglio] = useState(chiesto.dettaglio), [seme, setSeme] = useState(chiesto.seme);
   const [passo, setPasso] = useState<Passo | 'cerca' | null>('cerca'), [errore, setErrore] = useState(''), [salva, setSalva] = useState('');
   const [fatto, setFatto] = useState<{ maglia: Maglia; rapporto?: Rapporto } | null>(null);
+  const [chi] = useState(identita);
   const corsa = useRef<AbortController | null>(null);
 
   const vai = async (ordine: Ordine | null) => {
-    if (!foto || (corsa.current && !corsa.current.signal.aborted)) return;
+    if (chi.signal.aborted || !foto || (corsa.current && !corsa.current.signal.aborted)) return;
     const c = new AbortController(); corsa.current = c; setErrore(''); setPasso(ordine ? 'invio' : 'lavoro');
     try {
       const l = await scolpisci(foto, o, ordine, (x) => { if (!c.signal.aborted) setPasso(x); }, c.signal), { leggiMaglia } = await import('@/solido/scultura');
@@ -44,7 +46,7 @@ export function Scultura({ opera: o, foto }: { opera: Opera; foto: Allegato | nu
   const h = altezzaDa(altezza), r = fatto?.rapporto;
   const scarica = async (f: '3mf' | 'stl') => {
     if (salva || !fatto) return; setSalva(f); setErrore('');
-    try { const e = await import('@/solido/esporta'); await consegna(nomeFile(o.titolo, f), f === 'stl' ? e.stl(fatto.maglia) : e.tremf(fatto.maglia, o.titolo), f === 'stl' ? 'model/stl' : 'model/3mf'); } catch { setErrore('File non creato. Riprova.'); }
+    try { verifica(chi); const e = await import('@/solido/esporta'); verifica(chi); await consegna(nomeFile(o.titolo, f), f === 'stl' ? e.stl(fatto.maglia) : e.tremf(fatto.maglia, o.titolo), f === 'stl' ? 'model/stl' : 'model/3mf', chi); } catch { setErrore('File non creato. Riprova.'); }
     setSalva('');
   };
   if (!foto) return <Avviso>Manca la foto da cui partire.</Avviso>;

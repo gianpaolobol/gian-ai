@@ -41,13 +41,13 @@ export const POST = rottaApi(async (req) => {
     let esterne = 10 - 1 - 1 - 1, env: Record<string, string | undefined> = process.env;
     // Il conto di OpenRouter si controlla qui, prima di prenotare: più tardi cadrebbe fra il controllo della chiave e l'invio della domanda.
     if (fornitoreAttivo('openrouter') && puoRispondere('openrouter', perimetro) && !contoRecente(env, CONTO_VALIDO)) { esterne--; if (!(await contoGratuito('openrouter', env, turno.fetch, CONTO_VALIDO, (p) => Object.assign(pause, p)))) env = { ...env, [FORNITORI.openrouter.chiave]: '' }; }
-    const v = await rispondi(r.messaggi, quotePer(turno, pause), {
+    const v = await rispondi(r.messaggi, quotePer(turno, pause, chi.consenso), {
       fetch: turno.fetch,
       // La chiave è del proprietario, ma le eccezioni decise per la sua chat non valgono per testi mandati da un programma.
       proprietario: false, consenso, env, esterne, ultime: (p) => Object.assign(pause, p), esterna: { istruzioni: r.istruzioni, web: chi.web, ordine },
       ricordi: chi.ricordi ?? undefined, riservata: true, soloMemoria: false, soloSeChiesta: true, soloUltima: true,
       impara: { ...tipo, classifica: unisci(chi.classifica, ESAME), registra: (e) => { turno.richieste++; return registraEsiti(e); }, rileggi: true },
-      ricerca: ordine && chi.web ? ricercaConChiave(turno, chi.utente) : undefined,
+      ricerca: ordine && chi.web ? ricercaConChiave(turno, chi.utente, chi.consenso) : undefined,
     });
     if (v.chiediWeb) throw new ErroreApi(403, 'permission_denied', 'Per rispondere servirebbe cercare sul web, ma il permesso è spento in Gian AI, Impostazioni.');
     testo = v.testo;
