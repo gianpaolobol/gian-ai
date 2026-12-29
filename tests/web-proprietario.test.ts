@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/chat+api';
 import { conAllegato } from '@/lib/opere';
 import { azzeraControlli } from '@/server/costi';
-import { linkDiAccesso } from '@/server/ricerca';
+import { TESTO_RISULTATI, linkDiAccesso, risultatiTavily } from '@/server/ricerca';
 
 const giorno = new Date().toISOString().slice(0, 10), SI = { versione: 3, permessi: ['groq', 'cloudflare', 'openrouter', 'web', 'voce', 'foto', 'immagini'] };
 let email = 'io@x.it', fuori: { url: string; corpo: any }[] = [], esterne = 0, ai = () => 'Ecco la risposta.';
@@ -67,4 +67,10 @@ describe('web senza freni per il proprietario', () => {
   it('«non cercare» ferma tutto anche qui', async () => {
     await vai('Non cercare sul web: che tempo fa domani a Modena?', { fonti: 'config.ts', github: true }); expect(motore()).toEqual([]);
   });
+});
+
+it('dieci risultati al motore, e insieme non superano ciò che le AI gratuite leggono', async () => {
+  await vai('Cerca sul web l’ultima versione di Expo', { fonti: 'config.ts', github: true }); expect(motore()[0].corpo).toMatchObject({ max_results: 10, search_depth: 'basic', auto_parameters: false });
+  const di = (n: number) => risultatiTavily({ results: Array.from({ length: n }, (_, i) => ({ title: 't', url: `https://x.it/${i}`, content: 'a'.repeat(3_000) })) });
+  expect(di(14)).toHaveLength(10); expect(di(14).reduce((s, f) => s + f.testo.length, 0)).toBeLessThanOrEqual(TESTO_RISULTATI); expect(di(3)[0].testo).toHaveLength(1_200);
 });

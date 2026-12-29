@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] Ricerca con Tavily: 10 risultati invece di 5, allo stesso costo. Non pubblicato.
 - 2026-12-29 [Claude] Solo per il proprietario: web acceso anche nelle chat con GitHub o con un file, e lettura dei link di condivisione incollati. Provato con servizi finti; non pubblicato.
 - 2026-12-29 [Claude] Ricerca: lavoro, studi, contatti di lavoro (cellulare compreso, solo se pubblicato per il lavoro) e profili pubblici di una persona nominata partono da soli. Casa, numeri personali, spostamenti e salute restano esclusi. Provato con nomi inventati; non pubblicato.
 - 2026-12-29 [Claude] PR 44, verifica K1 di ChatGPT (NO-GO): la pubblicazione dei siti usa solo la versione della repo controllata; nuova prova su un Supabase intero e isolato, in GitHub Actions, con dati inventati. Nulla pubblicato.

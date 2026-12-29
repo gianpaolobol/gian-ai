@@ -667,3 +667,8 @@ Decisione di Gian, solo per il proprietario (`aperto`). Prevale sulle sezioni pr
 - **Con file o codice davanti** si usa solo Tavily: Groq risponderebbe senza vederli. I collegamenti verso pagine non lette si tolgono (`soloFonti`).
 - **Link di condivisione o firmati.** Partono solo se li ha incollati per farli leggere (`daLeggere`), solo verso Tavily (`corpoDelLink`), mai verso le AI. Restano fermi quelli che aprono un account: password, sessioni, chiavi di servizi, recuperi (`linkDiAccesso`).
 - Limite: Tavily può conservare l'indirizzo e la pagina e usarli per addestrare. Detto a Gian.
+
+## [Claude] Dieci risultati e tetti delle ricerche — 2026-12-29
+
+- Tavily restituisce 10 risultati invece di 5: il costo dipende da `search_depth`, non dal numero. Testo in tutto entro `TESTO_RISULTATI`.
+- I tetti al giorno seguono i piani gratuiti e non si alzano oltre: Tavily 1.000 crediti al mese (32 al giorno); Groq 100 richieste al giorno per modello, divise fra chat e ricerca. Gian ha chiesto 400 in tutto (29/12/2026): non ci stanno a costo zero.
