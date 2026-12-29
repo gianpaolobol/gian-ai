@@ -26,12 +26,12 @@ export function useDettatura(memoria: boolean) {
   }, []);
 
   /** `interrotta`: il telefono ha tolto il microfono; ciò che è stato detto fin lì si può ancora trascrivere. */
-  const inizia = useCallback(async (interrotta?: () => void) => {
+  const inizia = useCallback(async (interrotta?: () => void, sfondo = false) => {
     if (attuale.current !== 'spenta') return;
     const mio = ++giro.current;
     vai('avvio'); zitto(); tieni(null);
     try {
-      if (!(await microfono.avvia(() => { if (mio === giro.current) interrotta?.(); })) || mio !== giro.current) return;
+      if (!(await microfono.avvia(() => { if (mio === giro.current) interrotta?.(); }, sfondo)) || mio !== giro.current) return;
       partenza.current = Date.now();
       vai('ascolto');
     } catch (e) { if (mio !== giro.current) return; vai('spenta'); throw e; }
