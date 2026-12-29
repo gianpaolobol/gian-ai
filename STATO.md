@@ -28,7 +28,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Proposte GitHub
 
-[Codex] 2026-12-29 — K4. La seconda tappa ricontrolla messaggio e proposta quando apre il turno. Applicare 0014 dopo 0011 e prima del codice. Per tornare indietro ripristinare prima il codice, poi ritorno/0014.sql.
+[Codex] 2026-12-29 — K4. La seconda tappa ricontrolla proprietario, messaggio e proposta quando apre il turno. Applicare 0014 dopo 0011 e prima del codice. Per tornare indietro ripristinare prima il codice, poi ritorno/0014.sql.
 
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.

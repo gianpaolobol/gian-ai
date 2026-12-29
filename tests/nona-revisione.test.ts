@@ -227,6 +227,16 @@ describe('J2 e J3: l’approvazione è il messaggio salvato, legata per sempre a
     let n = 0; const partenze: string[] = []; su = (d, i) => { if (d.endsWith('/commits')) return Response.json([{ sha: `c${++n}` }]); if (d.endsWith('/git/refs')) partenze.push(JSON.parse(String(i.body)).sha); }; const c = C(), altra = await nuova();
     await Promise.all([app.preparaModifica(R, c, N), altra.preparaModifica(R, c, N)]); expect(n).toBe(2); await Promise.all([app.inviaModifica(R, 'Prova', c, N), altra.inviaModifica(R, 'Prova', c, N)]); expect(pr).toHaveLength(1); expect(new Set(partenze).size).toBe(1); await (await nuova()).preparaModifica(R, c, N); expect(n).toBe(2);
   }, 15_000);
+  it('K4: se il proprietario diventa ospite fra le due tappe non scrive', async () => {
+    const corpo = { repo: R, modifiche: C(), approvazione: N, titolo: 'Prova' };
+    const { continua } = await (await manda('modifica', corpo)).json();
+    expect(continua).toBeTruthy();
+    m.db.persone.get(A).proprietario = false;
+    ordine = [];
+    expect((await manda('modifica', { ...corpo, continua })).status).toBe(403);
+    expect(invii()).toEqual([]);
+    expect(rami.size).toBe(0);
+  });
   it('K4: una cancellazione dopo il controllo impedisce la scrittura anche con tappa valida', async () => {
     m.db.messaggi = new Map([[N, A]]);
     const corpo = { repo: R, modifiche: C(), approvazione: N, titolo: 'Prova' };

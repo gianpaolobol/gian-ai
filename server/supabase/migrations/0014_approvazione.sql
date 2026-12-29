@@ -7,6 +7,10 @@ begin
     where m.id = p_messaggio and m.utente = p_utente and m.ruolo = 'assistant'
     and a.utente = p_utente and a.impronta = p_impronta for key share of m, a;
   if not found then return 'proposta'; end if;
+  -- Bloccare anche gli aggiornamenti del ruolo finché il turno non è aperto.
+  perform 1 from auth.users u join public.inviti i on i.email = lower(u.email)
+    where u.id = p_utente and i.proprietario for share of i, u;
+  if not found then return 'riservato'; end if;
   return public.apri_lavoro(p_utente, p_turno);
 end $$;
 revoke all on function public.apri_lavoro(uuid,uuid,bigint,text) from public, anon, authenticated;

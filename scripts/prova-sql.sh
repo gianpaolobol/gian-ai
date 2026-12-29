@@ -254,6 +254,7 @@ rifiutato "l'app non legge a che cosa è legata" $A "select dati from approvazio
 k4() { srv "select apri_lavoro('$A',gen_random_uuid(),$MA,'$1')"; }
 uguale "K4 rifiuta impronta diversa" "$(k4 f2)" proposta
 rifiutato "K4 solo servizio" $A "select apri_lavoro('$A',gen_random_uuid(),$MA,'f1')"
+uguale "K4 un proprietario divenuto ospite non apre un turno" "$("${P[@]}" -c "begin; update inviti set proprietario=false where email='a@x.it'; select apri_lavoro('$A',gen_random_uuid(),$MA,'f1'); rollback")" riservato
 uguale "K4 accetta la proposta corrente" "$(srv "begin; select apri_lavoro('$A',gen_random_uuid(),$MA,'f1'); rollback")" ok
 utente $A "delete from messaggi where id in ($MA,$MU)" >/dev/null; uguale "cancellato il messaggio l'approvazione sparisce" "$("${P[@]}" -c 'select count(*) from approvazioni')|$(lega $A $MA f1 null)" '0|{"esito": "assente"}'
 uguale "K4 nega dopo cancellazione" "$(k4 f1)" proposta

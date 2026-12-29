@@ -88,6 +88,7 @@ export class DbApi {
   }
   apri_lavoro(a) {
     if ('p_messaggio' in a || 'p_impronta' in a) {
+      if (!this.padrone(a.p_utente)) return 'riservato';
       const v = this.approvazioni.get(a.p_messaggio);
       if (!v || v.utente !== a.p_utente || v.impronta !== a.p_impronta || (this.messaggi && this.messaggi.get(a.p_messaggio) !== a.p_utente)) return 'proposta';
     }
