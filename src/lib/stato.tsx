@@ -1,3 +1,4 @@
+import { accessoCambiato } from './locale';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { svuotaMappe } from '@/mappe/memoria';
@@ -34,6 +35,7 @@ export function FornitoreStato({ children }: { children: ReactNode }) {
     let eventi = 0;
     function ricevi(s: Session | null) {
       if (!vivo) return;
+      accessoCambiato(s?.user.id ?? null);
       if (cambiaIdentita(s?.user.id ?? null)) {
         azzeraRichieste();
         setLetto(null);

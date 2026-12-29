@@ -14,6 +14,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Concorrenza SQL
 
 [Codex] 2026-12-29 — Aggiunte 12 revoche fra apertura e prenotazione prima delle 120 domande casuali, con gli stessi controlli su quote e consegna.
+[Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
 
 ## Prossimi passi
 1. Provare su iPhone il parlato e il collegamento GitHub. Revisione indipendente della correzione sui link dopo la PR 55, confronto con `a28d5dc` prima del prossimo rilascio. Restano K1–K4 (`docs/RILASCIO.md`).
