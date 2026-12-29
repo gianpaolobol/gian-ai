@@ -23,13 +23,9 @@ jobs:
       - name: Accendi Supabase
         run: |
           mkdir -p /tmp/sb && cd /tmp/sb && npx --yes supabase@3.8.0 init --force
-          python3 - <<'P'
-          import re
-          p = 'supabase/config.toml'; s = open(p).read()
-          s = re.sub(r'(\[auth\.email\][\s\S]*?enable_confirmations = )\w+', r'\1false', s, count=1)
-          s += '\n[auth.hook.before_user_created]\nenabled = true\nuri = "pg-functions://postgres/public/controlla_invito"\n'
-          open(p, 'w').write(s)
-          P
+          # Come online: senza invito l'account non nasce. Qui niente conferma via email, che di partenza è già spenta.
+          sed -i '0,/This hook runs before a new user is created/s|.*This hook runs before a new user is created.*|"hook": { "before_user_created": { "enabled": true, "uri": "pg-functions://postgres/public/controlla_invito" } },|' supabase/config.jsonc
+          grep -q controlla_invito supabase/config.jsonc
           npx --yes supabase@3.8.0 start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,mailpit,postgres-meta
           npx --yes supabase@3.8.0 status -o env > /tmp/stato.env
       - name: Costruisci le due versioni
