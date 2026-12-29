@@ -15,6 +15,7 @@ import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testo
 import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
+import { VUOLE_FONDO, debole, riformula, scegli, type Trovata } from './profondita';
 import { corpoDelLink, corpoSicuro, redigi } from './invio';
 import { perLaChat, FORNITORI, MODELLI, baseDi, fornitoreAttivo, gratuito, type Attitudine, type Modello, type NomeFornitore } from './modelli';
 
@@ -341,6 +342,13 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (mirata || opera || allegato || o.fonti) motori = motori.filter((m) => m.id === 'web-tavily');
     // Con un tema riconosciuto Tavily parte per primo: accetta l'elenco dei siti da preferire.
     else if (tema?.domini) motori = [...motori.filter((m) => m.id === 'web-tavily'), ...motori.filter((m) => m.id !== 'web-tavily')];
+    else if (VUOLE_FONDO.test(ultima)) motori = [...motori.filter((m) => m.id === 'web-tavily'), ...motori.filter((m) => m.id !== 'web-tavily')];
+    /** Pagine già trovate con la prima ricerca, se si sta riprovando con parole diverse. */
+    let primaPassata: Trovata[] = [], diverse = '', riprovata = false;
+    /** Le parole che vanno al motore, già ripulite: anche quelle della seconda ricerca nascono da qui, mai dalla domanda grezza. */
+    const base = recapitiDiLavoro(conDate(parole));
+    /** La seconda ricerca non è riuscita: si risponde con ciò che aveva trovato la prima. */
+    const conLePrime = () => { trovati = scegli(primaPassata, base); avviso = ''; return null; };
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
     // Con dati riservati niente riuso: né si conserva né si ripesca.
     const impronta = sola && web && !privata ? await improntaDi(web.ambito, ultima, new Date().toISOString().slice(0, 10)) : null;
@@ -348,15 +356,17 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     avviso = 'Non sono riuscito a cercare sul web in questo momento.';
     // Tavily serve solo se restano due richieste per far scrivere la risposta.
     for (;;) {
+      if (riprovata && primaPassata.length) return conLePrime();
+      riprovata = Boolean(diverse);
       const usabili = motori.filter((m) => esterne >= (m.fornitore === 'groq' ? 2 : 4));
-      if (!usabili.length || !web) return mirata ? nulla(avviso) : null;
+      if (!usabili.length || !web) return primaPassata.length ? conLePrime() : mirata ? nulla(avviso) : null;
       esterne--;
       const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
       pause = {}; prima = false;
       if (esito?.risposta) return { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
       const m = usabili.find((x) => x.id === esito?.id);
-      if (!m) return mirata ? nulla(avviso) : null;
+      if (!m) return primaPassata.length ? conLePrime() : mirata ? nulla(avviso) : null;
       motori = motori.filter((x) => x !== m);
       const ia = MOTORI.find((x) => x.id === m.id)?.ia, groq = Boolean(ia);
       esterne--;
@@ -371,7 +381,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoria ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoria].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
-            : { query: recapitiDiLavoro(conDate(parole)), search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
+            : { query: diverse || base, search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, include_raw_content: 'markdown', include_usage: true, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);
@@ -396,7 +406,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         continue;
       }
       if (!groq) {
-        trovati = link ? paginaTavily(corpo) : risultatiTavily(corpo);
+        // Una ricerca semplice vale un credito. Se un giorno ne costasse di più si vede nel registro, senza parole dell'utente.
+        if (Number(corpo?.usage?.credits) > 1) console.warn(`[ricerca] ${m.id}: ${Number(corpo.usage.credits)} crediti invece di 1`);
+        if (link) trovati = paginaTavily(corpo);
+        else {
+          const pagine: Trovata[] = [...primaPassata, ...risultatiTavily(corpo)], altre = diverse || o.esterna ? null : riformula(base);
+          // Mai per un programma: lì parte soltanto la domanda così com'è. Seconda ricerca solo se la prima non risponde e restano due richieste per cercare e due per scrivere. Costa un credito.
+          if (altre && esterne >= 4 && fine - Date.now() > 25_000 && debole(pagine, base)) { primaPassata = pagine; diverse = altre; motori = [m, ...motori]; continue; }
+          trovati = scegli(pagine, base);
+        }
         if (!trovati.length && link) return nulla('Non riesco a leggere quella pagina: può richiedere un accesso o bloccare la lettura automatica. Se incolli qui il testo, lavoro su quello.');
         if (!trovati.length && social) return nulla(`Non ho trovato contenuti pubblici su ${social.nomi} per questa domanda. Prova con parole più precise, per esempio il nome esatto della pagina.`);
         if (!trovati.length) continue;

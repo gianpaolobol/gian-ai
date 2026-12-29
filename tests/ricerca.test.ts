@@ -182,11 +182,12 @@ describe('percorso', () => {
   });
   it('i social li cerca solo Tavily, nei loro siti; senza risultati lo dice e nessuna AI inventa', async () => {
     const D = 'Cosa ha pubblicato il Comune di Bologna su Instagram?';
+    tavily = () => Response.json({ results: [{ title: 'Comune di Bologna su Instagram', url: 'https://www.instagram.com/p/1', content: 'Il Comune ha pubblicato le foto della piazza' }] });
     const r = await vai(D); expect(motori()).toEqual(['tavily', expect.any(String)]); expect(r.web).toBe(true); expect(r.testo).toContain('Fonti:');
     expect(chiamate[0].corpo).toMatchObject({ query: D, include_domains: ['instagram.com'] }); expect(chiamate[0].corpo.country).toBeUndefined();
     expect(JSON.stringify(chiamate[0])).not.toContain('via Segreta');
     esterne = 0; chiamate = []; tavily = () => Response.json({ results: [] });
-    const v = await vai('Cosa dicono su Reddit di Bologna?'); expect(motori()).toEqual(['tavily']); expect(v.stato).toBe(200); expect(v.testo).toMatch(/^Non ho trovato contenuti pubblici su Reddit/); expect(etichetta(v)).toBe('Gian AI');
+    const v = await vai('Cosa dicono su Reddit di Bologna?'); expect(motori()).toEqual(['tavily', 'tavily']); expect(chiamate[1].corpo.include_domains).toEqual(['reddit.com']); expect(v.stato).toBe(200); expect(v.testo).toMatch(/^Non ho trovato contenuti pubblici su Reddit/); expect(etichetta(v)).toBe('Gian AI');
     esterne = 0; chiamate = []; prenotata = () => ({ limite: true });
     expect((await vai(D)).testo).toBe('Per oggi hai finito le ricerche sul web.'); expect(chiamate).toEqual([]);
   });

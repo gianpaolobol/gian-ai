@@ -2,7 +2,8 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/chat+api';
 import { conAllegato } from '@/lib/opere';
 import { azzeraControlli } from '@/server/costi';
-import { TESTO_RISULTATI, linkDiAccesso, risultatiTavily } from '@/server/ricerca';
+import { TESTO_RISULTATI, scegli } from '@/server/profondita';
+import { linkDiAccesso, risultatiTavily } from '@/server/ricerca';
 
 const giorno = new Date().toISOString().slice(0, 10), SI = { versione: 3, permessi: ['groq', 'cloudflare', 'openrouter', 'web', 'voce', 'foto', 'immagini'] };
 let email = 'io@x.it', fuori: { url: string; corpo: any }[] = [], esterne = 0, ai = () => 'Ecco la risposta.';
@@ -49,7 +50,7 @@ describe('web senza freni per il proprietario', () => {
   });
   it('in una chat con GitHub si cerca: parte solo la domanda, il codice resta fra le AI', async () => {
     const r = await vai('Cerca sul web l’ultima versione di Expo', { fonti: 'config.ts\nconst nomeInterno = 42', github: true });
-    expect(r.web).toBe(true); expect(motore().map((c) => c.url)).toEqual([expect.stringContaining('tavily')]); expect(JSON.stringify(motore())).not.toContain('nomeInterno');
+    expect(r.web).toBe(true); expect(motore().length).toBeGreaterThan(0); expect(motore().length).toBeLessThanOrEqual(2); expect(motore().every((c) => c.url.includes('tavily'))).toBe(true); expect(JSON.stringify(motore())).not.toContain('nomeInterno');
     expect(JSON.stringify(alle())).toContain('nomeInterno');
   });
   it('se la chiede l’AI che ha davanti il codice, le parole restano quelle dell’utente', async () => {
@@ -58,7 +59,7 @@ describe('web senza freni per il proprietario', () => {
   });
   it('dopo un file si cerca senza dire «cerca sul web»; il contenuto del file non parte', async () => {
     const t = conAllegato('Che tempo fa domani a Modena?', { id: 'abc123xyz', tipo: 'pagina', nome: 'riservato.dxf', scheda: 'Titolo: SEGRETO' });
-    const r = await vai(t); expect(r.web).toBe(true); expect(motore().map((c) => c.url)).toEqual([expect.stringContaining('tavily')]); expect(JSON.stringify(motore())).not.toMatch(/SEGRETO|riservato\.dxf/); expect(JSON.stringify(alle())).toContain('SEGRETO');
+    const r = await vai(t); expect(r.web).toBe(true); expect(motore().length).toBeGreaterThan(0); expect(motore().length).toBeLessThanOrEqual(2); expect(motore().every((c) => c.url.includes('tavily'))).toBe(true); expect(JSON.stringify(motore())).not.toMatch(/SEGRETO|riservato\.dxf/); expect(JSON.stringify(alle())).toContain('SEGRETO');
     email = 'amico@x.it'; fuori = []; esterne = 0; await vai(t); expect(motore()).toEqual([]);
   });
   it('il nome del file non fa partire nulla, nemmeno verso gli archivi', async () => {
@@ -71,6 +72,6 @@ describe('web senza freni per il proprietario', () => {
 
 it('dieci risultati al motore, e insieme non superano ciò che le AI gratuite leggono', async () => {
   await vai('Cerca sul web l’ultima versione di Expo', { fonti: 'config.ts', github: true }); expect(motore()[0].corpo).toMatchObject({ max_results: 10, search_depth: 'basic', auto_parameters: false });
-  const di = (n: number) => risultatiTavily({ results: Array.from({ length: n }, (_, i) => ({ title: 't', url: `https://x.it/${i}`, content: 'a'.repeat(3_000) })) });
-  expect(di(14)).toHaveLength(10); expect(di(14).reduce((s, f) => s + f.testo.length, 0)).toBeLessThanOrEqual(TESTO_RISULTATI); expect(di(3)[0].testo).toHaveLength(1_200);
+  const di = (n: number) => scegli(risultatiTavily({ results: Array.from({ length: n }, (_, i) => ({ title: 't', url: `https://x.it/${i}`, content: 'a'.repeat(3_000), raw_content: 'b'.repeat(90_000) })) }), 'versione Expo');
+  expect(di(14)).toHaveLength(10); expect(di(14).reduce((s, f) => s + f.testo.length, 0)).toBeLessThanOrEqual(TESTO_RISULTATI);
 });
