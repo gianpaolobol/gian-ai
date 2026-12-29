@@ -446,7 +446,7 @@ export default function Chat() {
             const index = dal + k;
             return m.ruolo === 'user'
               ? <View key={m.chiave} ref={index === ultimaMia ? domanda : undefined} collapsable={false}><Mio voce={m} /></View>
-              : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} fare={fare} />;
+              : <Risposta key={m.chiave} voce={m} attiva={index === messaggi.length - 1 && !attesa} copiata={copiato === m.chiave} letta={inLettura === m.chiave} base={basi[index]} chiesta={chiestaPer(messaggi, index)} fare={fare} />;
           })}
             <View style={{ gap: 12 }}>
               {attesa && <View role="status" aria-label="Gian AI sta rispondendo"><Sfera dimensione={44} fase="pensa" /></View>}
@@ -556,12 +556,14 @@ type Azioni = {
   approva: (repo: string, titolo: string, m: Modifica[], v: Voce) => Promise<void>; esegui: (l: Lavoro, privata: boolean) => Promise<void>;
   invia: (testo: string) => void; copia: (v: Voce) => void; ascolta: (v: Voce) => void; rifai: () => void; mostraFoto: () => void; consenti: (cosa: Permesso[]) => void; tolto: (chiave: string, r: RicordoProposto) => void;
 };
+/** L'ultima cosa scritta dall'utente prima di quella risposta. Una stringa: non fa ridisegnare le righe. */
+const chiestaPer = (m: Voce[], i: number) => { for (let k = i - 1; k >= 0; k--) if (m[k].ruolo === 'user') return leggiAllegato(m[k].testo).testo; return ''; };
 const Mio = memo(function Mio({ voce: v }: { voce: Voce }) {
   const { testo, allegato } = leggiAllegato(v.testo);
   return <View style={[s.mio, allegato && { width: '86%', gap: 8 }]}>{allegato ? <FileAllegato allegato={allegato} /> : null}<Testo selectable style={{ fontSize: 17 }}>{testo}</Testo></View>;
 });
 
-const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base = null, fare }: { voce: Voce; attiva: boolean; copiata: boolean; letta: boolean; base?: Base | null; fare: Azioni }) {
+const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base = null, chiesta, fare }: { voce: Voce; attiva: boolean; copiata: boolean; letta: boolean; base?: Base | null; chiesta: string; fare: Azioni }) {
   const { p, opere, fonti } = useMemo(() => {
     const [testo, elencoFonti] = v.testo.split(FONTI);
     const letto = leggiOpere(testo);
@@ -571,7 +573,7 @@ const Risposta = memo(function Risposta({ voce: v, attiva, copiata, letta, base 
   return (
     <View style={{ gap: 10 }}>
       {p.testo ? <Markdown testo={p.testo} /> : null}
-      {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
+      {opere.map((o, i) => <Opera key={i} opera={o} fresca={Boolean(v.fresca)} onChiedi={attiva ? fare.invia : undefined} chiesta={chiesta} base={base && { ...base, prima: [...base.prima, ...opere.slice(0, i).filter((x) => x.tipo === 'ritocco').map((x) => x.corpo)] }} />)}
       {fonti.length ? (
         <View aria-label="Fonti" style={s.fonti}>
           {fonti.map(([, sito, url]) => <Pressable key={url} role="link" aria-label={sito} onPress={() => { Linking.openURL(url).catch(() => {}); }} style={({ pressed }) => [s.sito, pressed && { opacity: 0.6 }]}><Testo tipo="nota" numberOfLines={1} style={{ color: colori.azzurro }}>{sito}</Testo></Pressable>)}

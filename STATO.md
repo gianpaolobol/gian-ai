@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] Sotto ogni modello 3D il proprietario può preparare una bozza per Claude 3D Builds, correggerla, copiarla e aprire Claude. Provato con una pagina finta; non pubblicato.
 - 2026-12-29 [Claude] Revisione di ChatGPT sulla PR 54: i link con una chiave si aprono solo se sono documenti condivisi riconosciuti; corretto un errore casuale del database finto a mezzanotte. Non pubblicato.
 - 2026-12-29 [Claude] Terzo giro di Dot sulla PR 54: le parole di ricerca scelte da un'AI valgono solo se vengono dall'utente. Non pubblicato.
 - 2026-12-29 [Claude] Secondo giro di Dot sulla PR 54: memoria comune spenta di partenza, risposte precedenti mai inviate ai motori, scuola e famiglia riconosciute in minuscolo. Non pubblicato.

@@ -728,3 +728,19 @@ Dal rilievo R54-B1 di ChatGPT sulla PR 54 (`70d1b60f`). Prevale sulle sezioni pr
 - `linkDiAccesso` guarda il percorso decodificato e vince sempre.
 - `soloAmmesse` conta anche le lettere singole.
 - Nel database finto l'ora è una per tutta l'operazione, come `now()`.
+
+## [Claude] Claude 3D Builds — 2026-12-29
+
+Richiesta di Gian: usare 3D Builds quando si chiede un modello 3D.
+
+- È una funzione dell'app Claude, senza un'API pubblicata: Gian AI prepara la richiesta (`src/lib/claude3d.ts`) e la apre in Claude con un tocco. La invia Gian, con il suo account e il suo piano. Mai comandare Claude da solo o con i suoi accessi.
+- Il tasto sta sotto ogni modello 3D, anche quando non si costruisce, e lo vede solo il proprietario. Il modello di Gian AI resta, gratuito.
+- La richiesta si copia anche negli appunti: il testo già scritto dal collegamento (`?q=`) non è documentato e può smettere di funzionare.
+- Il risultato torna allegando lo STL o il 3MF. Se un giorno esce un'API si valuta il costo prima di collegarla.
+
+## [Claude] Rettifica: Claude 3D Builds, bozza prima di tutto — 2026-12-29
+
+Dal rilievo di Dot sulla PR 55 (`8d07f088`). Prevale sulla sezione precedente.
+
+- Il tasto apre una bozza modificabile sul dispositivo. Copia e apertura sono due gesti distinti; l'indirizzo è sempre `https://claude.ai/new`, senza testo. Mai rimettere `?q=`: la richiesta arriverebbe a Claude prima dell'invio.
+- Titolo e domanda passano da `senzaSegreti` e perdono i link. Ciò che resta di riservato lo vede e lo toglie Gian: l'app glielo ricorda.

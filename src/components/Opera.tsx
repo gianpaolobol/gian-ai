@@ -1,8 +1,10 @@
 import { Asset } from 'expo-asset';
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { ErroreRete } from '@/lib/api';
 import { IMMAGINI_DA_CHIEDERE } from '@/lib/consenso';
+import { CLAUDE, richiestaClaude } from '@/lib/claude3d';
 import { consegna } from '@/lib/file';
 import { useStato } from '@/lib/stato';
 import { byte, disegna, ritrova, type Immagine } from '@/lib/immagini';
@@ -29,7 +31,7 @@ const FONT = {
 const carattere = async (k: keyof typeof FONT) => (await fetch(Asset.fromModule(FONT[k]).uri)).arrayBuffer();
 const messaggio = (e: unknown, se: string) => (e instanceof Error && e.message ? e.message : se);
 
-type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null };
+type Props = { opera: DatiOpera; /** Appena arrivata: si può spendere una richiesta per disegnarla. */ fresca: boolean; onChiedi?: (testo: string) => void; /** File allegato su cui si lavora, con i ritocchi già fatti. */ base?: Base | null; /** Cosa ha scritto l'utente per averla. */ chiesta?: string };
 export function Opera(p: Props) { return <View style={s.scheda}><Testo tipo="medio" role="heading">{p.opera.titolo}</Testo>{p.opera.tipo === 'immagine' ? <Disegno {...p} /> : p.opera.tipo === 'scultura' ? <Scultura opera={p.opera} foto={p.base?.allegato.tipo === 'immagine' ? p.base.allegato : null} /> : p.opera.tipo === 'solido' ? <Pezzo {...p} /> : p.opera.tipo === 'disegno' || p.opera.tipo === 'ritocco' ? <Tavola {...p} /> : p.opera.tipo === 'mappa' ? <Mappa opera={p.opera} fresca={p.fresca} onChiedi={p.onChiedi} /> : p.opera.tipo === 'pagina' ? <Compila opera={p.opera} onChiedi={p.onChiedi} pagina={p.base?.allegato.tipo === 'pagina' ? p.base.allegato : null} /> : <Carta {...p} />}</View>; }
 
 function useSalva() {
@@ -66,7 +68,31 @@ function Carta({ opera: o }: Props) {
 }
 
 const mm = (x: number) => x.toFixed(x < 10 ? 1 : 0).replace('.', ',').replace(/,0$/, '');
-function Pezzo({ opera: o, onChiedi, base }: Props) {
+/** Sul web expo-clipboard risponde «copiato» anche quando il browser rifiuta: lì si chiede direttamente al browser. */
+const scriviAppunti = (t: string): Promise<boolean> => (Platform.OS === 'web' ? (async () => { await navigator.clipboard.writeText(t); return true; })() : Clipboard.setStringAsync(t)).catch(() => false);
+/**
+ * Solo per il proprietario: il suo piano Claude comprende 3D Builds. Prima la bozza si legge e si corregge qui, poi si copia, poi si apre Claude.
+ * Nell'indirizzo non va mai il testo: arriverebbe a Claude prima che l'utente decida di inviarlo (rilievo di Dot sulla PR 55).
+ */
+function ConClaude({ titolo, chiesta, misure, allegato }: { titolo: string; chiesta: string; misure?: Solido['misure'] | null; allegato: boolean }) {
+  const { account } = useStato(), [bozza, setBozza] = useState<string | null>(null), [copiata, setCopiata] = useState(false), [errore, setErrore] = useState('');
+  if (!account?.proprietario) return null;
+  if (bozza === null) return <Bottone testo="Progettalo con Claude 3D Builds" variante="linea" onPress={() => setBozza(richiestaClaude(titolo, chiesta, misure))} />;
+  const copia = async () => { const si = await scriviAppunti(bozza); setCopiata(si); setErrore(si ? '' : 'Non si è copiata. Tieni premuto sul testo e scegli Copia.'); };
+  const apri = () => { if (Platform.OS === 'web') window.open(CLAUDE, '_blank', 'noopener'); else Linking.openURL(CLAUDE).catch(() => setErrore('Claude non si è aperto.')); };
+  return (
+    <View style={{ gap: 10 }}>
+      <Testo tipo="nota">Questo testo andrà a Claude solo quando lo incolli e lo invii. Toglici ciò che è riservato.</Testo>
+      <TextInput aria-label="Richiesta per Claude" multiline value={bozza} onChangeText={(t) => { setBozza(t); setCopiata(false); }} style={s.bozza} />
+      {errore ? <Avviso>{errore}</Avviso> : null}
+      <Bottone testo={copiata ? 'Copiata' : 'Copia la richiesta'} variante="linea" onPress={copia} />
+      <Bottone testo="Apri Claude" variante="linea" onPress={apri} />
+      <Testo tipo="nota">{`Incollala in Claude e invia.${allegato ? ' Se vuoi, allega lì anche il file di partenza.' : ''} Lo STL o il 3MF che ottieni si può allegare qui.`}</Testo>
+      <Bottone testo="Chiudi" variante="testo" onPress={() => { setBozza(null); setCopiata(false); setErrore(''); }} />
+    </View>
+  );
+}
+function Pezzo({ opera: o, onChiedi, base, chiesta = '' }: Props) {
   const allegato = base?.allegato ?? null;
   const [pronto, setPronto] = useState<Solido | null>(null), { attesa, errore, setErrore, salva } = useSalva();
   useEffect(() => {
@@ -89,6 +115,7 @@ function Pezzo({ opera: o, onChiedi, base }: Props) {
         <Bottone testo="Scarica 3MF" attesa={attesa === '3mf'} onPress={() => salva('3mf', async () => [nomeFile(o.titolo, '3mf'), (await import('@/solido/esporta')).tremf(pronto.maglia, o.titolo), 'model/3mf'])} />
         <Bottone testo="Scarica STL" variante="linea" attesa={attesa === 'stl'} onPress={() => salva('stl', async () => [nomeFile(o.titolo, 'stl'), (await import('@/solido/esporta')).stl(pronto.maglia), 'model/stl'])} />
       </View> : null}
+      {pronto || errore ? <ConClaude titolo={o.titolo} chiesta={chiesta} misure={m} allegato={Boolean(allegato)} /> : null}
     </>
   );
 }
@@ -168,6 +195,7 @@ function Disegno({ opera: o, fresca }: Props) {
 }
 
 const s = StyleSheet.create({
+  bozza: { minHeight: 150, borderWidth: 1, borderColor: colori.bordo, borderRadius: 12, padding: 12, color: colori.testo, fontSize: 16, lineHeight: 23, textAlignVertical: 'top' },
   scheda: { gap: 14, borderWidth: 1, borderColor: colori.bordo, borderRadius: 18, padding: 16, backgroundColor: colori.superficie },
   chiusa: { maxHeight: 260, overflow: 'hidden' },
   tasti: { gap: 10 },
