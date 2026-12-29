@@ -119,13 +119,15 @@ const NON_PERSONA = /\b(fondazione|associazione|cooperativa|onlus|consorzio|cond
 const VICINO = /\b(vicin[oa]|ex|mogli?e|marito|fidanzat[oa]|ragazz[oa]|amic[oa]|colleg[ah]i?|capo|insegnante|prof(essore|essoressa)?|dottor(e|essa)?|signor[ae]?)\b/i;
 /** «Targa di Bologna»: una provincia, non il proprietario di un'auto. Se segue un altro nome resta una persona. */
 const TARGA_LUOGO = /\btarg(?:a|he) di (?:agrigento|alessandria|ancona|aosta|arezzo|asti|bari|bergamo|bologna|bolzano|brescia|cagliari|catania|como|cremona|cuneo|ferrara|firenze|foggia|forl[iì]|genova|grosseto|latina|lecce|livorno|lucca|mantova|messina|milano|modena|napoli|novara|padova|palermo|parma|pavia|perugia|pesaro|pescara|piacenza|pisa|pistoia|prato|prova|ravenna|reggio emilia|reggio calabria|rimini|roma|rovigo|salerno|sassari|savona|siena|siracusa|taranto|torino|trento|treviso|trieste|udine|varese|venezia|verona|vicenza|viterbo)(?!\s+\p{L}|\p{L})/iu;
-/** Il cellulare di chi lavora con il pubblico è spesso il suo numero di lavoro (rilievo di Gian, 29/12/2026): se la domanda dice il mestiere, si cerca. */
+/** Un cellulare è spesso un numero di lavoro (rilievi di Gian, 29/12/2026): si cerca comunque sia scritta la domanda, ma cercando i recapiti di lavoro (`recapitiDiLavoro`), gli unici che si riportano. */
 const CELLULARE = /\b(il |numero di |numero )?(cellulare|telefonino) di(?!\p{L})/iu;
-const MESTIERE = /(?<!\p{L})(idraulic[oa]|elettricist[ai]|muratore|falegname|fabbro|imbianchin[oa]|giardinier[ea]|meccanic[oa]|carrozziere|artigian[oa]|tecnic[oa]|geometra|architett[oa]|ingegner[ea]|avvocat[oa]|notaio|commercialista|consulente|agente immobiliare|amministrat(ore|rice)|fotograf[oa]|parrucchier[ea]|estetista|veterinari[oa]|medic[oa]|dentista|psicolog[oa]|fisioterapista|geolog[oa]|perit[oa]|guida|professionista|titolare)(?!\p{L})/iu;
+/** Il numero di un ex, di un vicino o di un familiare non è un recapito di lavoro. */
+const NUMERO_DI_LEGAME = /\b(cellulare|telefonino|telefono|numero)\b.{0,40}?(?<!\p{L})(mi[oa]|tu[oa]|su[oa])\s+(vicin[oa]|ex|moglie|marito|fidanzat[oa]|compagn[oa]|ragazz[oa])(?!\p{L})/iu;
 const LEGAME = /(?<!\p{L})(vicin[oa]|ex|moglie|marito|fidanzat[oa]|compagn[oa]|ragazz[oa])(?!\p{L})/iu;
 export function vitaPrivata(testo: string): boolean {
   // Si toglie solo la richiesta del numero: se la stessa frase chiede anche casa o spostamenti resta chiusa.
-  if (testo.length < 2_000 && CELLULARE.test(testo) && MESTIERE.test(testo) && !LEGAME.test(testo)) return PRIVATO.test(testo.replace(new RegExp(CELLULARE.source, 'giu'), ' '));
+  if (testo.length < 2_000 && NUMERO_DI_LEGAME.test(testo)) return true;
+  if (testo.length < 2_000 && CELLULARE.test(testo) && !LEGAME.test(testo)) return PRIVATO.test(testo.replace(new RegExp(CELLULARE.source, 'giu'), ' '));
   const m = testo.length < 2_000 ? PRIVATO.exec(testo) : null;
   if (!m || NON_PERSONA.test(testo) || (/^targa/i.test(m[0]) && TARGA_LUOGO.test(testo))) return false;
   const resto = testo.slice(m.index + m[0].length).replace(/[?!.,;:]+/g, ' ').trim();
@@ -133,6 +135,8 @@ export function vitaPrivata(testo: string): boolean {
   // Tutto minuscolo, come si scrive in fretta o si detta: due parole senza articolo davanti sono un nome.
   return /^(?!(il|lo|la|i|gli|le|l|un|uno|una|chi|cui|tutti|ogni)\b)\p{L}{2,}\s+\p{L}{2,}/iu.test(resto);
 }
+/** Al motore va la richiesta dei recapiti di lavoro, non del cellulare di una persona. */
+export const recapitiDiLavoro = (parole: string) => parole.replace(new RegExp(CELLULARE.source, 'giu'), ' contatti di lavoro di').trim();
 /** «Non cercare»: nessun motore parte, nemmeno se lo chiede l'AI. */
 export const senzaWeb = (testo: string) => /\b(non cercare|senza cercare|non (andare|guardare) (su|sul|in) (internet|web|rete)|senza (internet|web))\b/i.test(testo);
 
