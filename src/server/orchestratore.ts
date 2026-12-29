@@ -12,7 +12,7 @@ import { ELENCO_REPO } from './connettore';
 import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
+import { RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, portaRicordi, fontiGroq, improntaDi, linkDiAccesso, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { corpoDelLink, corpoSicuro, redigi } from './invio';
@@ -371,7 +371,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
             messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoria ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoria].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: daCercare }] : messaggi, 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
-            : { query: recapitiDiLavoro(conDate(parole)), search_depth: 'basic', auto_parameters: false, max_results: 5, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
+            : { query: recapitiDiLavoro(conDate(parole)), search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now()))),
         });
         corpo = await r.json().catch(() => null);

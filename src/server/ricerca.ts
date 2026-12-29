@@ -222,9 +222,12 @@ export function fontiGroq(strumenti: unknown): string[] {
   return aperte.length ? aperte : url(false).slice(0, 3);
 }
 
+/** Dieci pagine costano un credito come cinque (controllato il 29/12/2026). Il testo in tutto resta entro 8.000 caratteri: di più, con la domanda, Groq non legge. */
+export const RISULTATI = 10, TESTO_RISULTATI = 8_000;
 export function risultatiTavily(corpo: any): Fonte[] {
-  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, 5)
-    .map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, 1_200) }));
+  const buoni = (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI);
+  const spazio = Math.min(1_200, Math.floor(TESTO_RISULTATI / Math.max(1, buoni.length)));
+  return buoni.map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, spazio) }));
 }
 
 /** Testo della pagina di un link. Una pagina quasi vuota o di accesso non è contenuto. */
