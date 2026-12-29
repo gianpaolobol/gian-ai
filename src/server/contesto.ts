@@ -184,7 +184,7 @@ export const prenotaGiudizio = async (impronta: string, candidati: { id: string;
 /** Le chiavi per gli altri programmi: qui passa solo l'impronta. Serve la migrazione 0011. */
 export async function chiaveAperta(turno: Turno, impronta: string, massimo: number, secondi: number, argomento: Argomento): Promise<{ utente: string; ricordi: Ricordo[] | null; web: boolean; classifica: Classifica; consenso: Consenso } | 'limite' | null> {
   console.info(`[turno] ${turno.id}`);
-  const v = await turno.chiedi(() => rpc<unknown>('apri_chiave', { p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => esitoChiave(x) === 'ok');
+  const v = await turno.chiedi(() => rpc<unknown>('apri_chiave', { p_versione: 2, p_turno: turno.id, p_impronta: impronta, p_massimo: massimo, p_secondi: secondi, p_argomento: argomento }), (x) => esitoChiave(x) === 'ok');
   // Tre risposte dicono che nessun turno è nato: null (chiave sconosciuta o annullata), il tetto da solo, un rifiuto che conosciamo. Una che non si capisce no: chi chiama lo finisce.
   if (v === null) { turno.concludi(); return null; }
   if (!oggetto(v)) throw incerto();
@@ -194,14 +194,23 @@ export async function chiaveAperta(turno: Turno, impronta: string, massimo: numb
   // Senza sapere di chi è e con quale chiave, un annullamento già arrivato a questo server non la fermerebbe: non è un sì.
   // Non basta che siano scritti bene: la prova li lega a questo turno e alla chiave presentata. Una risposta scambiata, anche in parte, non è un sì.
   const chi = uuid(v.utente), chiave = uuid(v.chiave);
-  if (!chi || !chiave || typeof v.web !== 'boolean' || v.prova !== (await provaDi([turno.id, impronta, chi, chiave, v.web, v.ricordi !== null]))) throw incerto();
+  const r = v.ricordi, c = v.consenso;
+  if (!chi || !chiave || typeof v.web !== 'boolean' || !oggetto(c)) throw incerto();
+  if (Object.keys(c).length && (!Number.isInteger(c.versione) || !Array.isArray(c.permessi)
+    || c.permessi.some(x => typeof x !== 'string'))) throw incerto();
+  if (r !== null && (!Array.isArray(r) || !r.every(x => oggetto(x) && Number.isSafeInteger(x.id)
+    && (x.tipo === 'regola' || x.tipo === 'fatto') && typeof x.testo === 'string'))) throw incerto();
+  const campi = ['v2', turno.id, impronta, chi, chiave, String(v.web), String(r !== null),
+    c.versione === undefined ? null : String(c.versione), JSON.stringify(c.permessi ?? []),
+    ...(r ?? []).map((x: Ricordo) => JSON.stringify([String(x.id), x.tipo, x.testo]))];
+  if (v.prova !== await provaDi(campi)) throw incerto();
   turno.utente = chi; turno.di = [chi, chiave];
   // L'annullamento è già arrivato a questo server: la domanda nuova non comincia, anche se il database ha detto sì prima di saperlo.
   if (turno.fermato) { await fineTurno(turno, -secondi); return null; }
   return { utente: chi, ricordi: Array.isArray(v.ricordi) ? v.ricordi : null, web: v.web === true, classifica: Array.isArray(v.classifica) ? v.classifica : [], consenso: capisciConsenso(v.consenso) };
 }
-/** La stessa somma di `apri_chiave` nella 0011: chi cambia una cambia l'altra. */
-const provaDi = async (x: (string | boolean)[]) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x.join('|'))))].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** La stessa somma di `apri_chiave` nella 0015: chi cambia una cambia l'altra. */
+const provaDi = async (x: (string | null)[]) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(x))))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const soltanto = (v: object, k: string) => Object.keys(v).length === 1 && Object.hasOwn(v, k);
 /** Null = nessuno libero. Altrimenti uno di quelli chiesti: qualunque altra cosa non è una prenotazione. */
 function unoDi(v: unknown, candidati: { id: string }[]): string | null { if (v === null || candidati.some((c) => c.id === v)) return v as string | null; throw incerto(); }
