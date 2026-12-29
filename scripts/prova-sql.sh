@@ -229,6 +229,8 @@ uguale "un codice scritto male non entra" "$( (srv "select prenota_scultura('$A'
 impronte() { "${P[@]}" -c "select string_agg(proname||' '||md5(prosrc)||' '||prosecdef||' '||coalesce(proacl::text,'-')||' '||coalesce(proconfig::text,'-'),',' order by proname) from pg_proc where proname in ('correggi_uso','prenota_scultura','segna_scultura','metti_in_pausa','prenota_modello','prenota_ricerca','prenota_uso','inizia_chat')"; }
 PRIMA=$(impronte)
 "${P[@]}" -f server/supabase/migrations/0011_chiavi_api.sql
+"${P[@]}" -f server/supabase/migrations/0016_revoca.sql
+rifiutato "K2 riservato al servizio" $A "select prenota_modello('[]','{}','$A','[]')"
 # La 0013 cambia un numero solo, con gli stessi permessi, e torna indietro.
 funzione() { "${P[@]}" -c "select md5(prosrc)||proacl::text||prosecdef||proconfig::text from pg_proc where proname='prenota_ricerca'"; }
 COM_ERA=$(funzione)
@@ -251,8 +253,6 @@ uguale "altre modifiche o un altro nome non sono la stessa proposta" "$(lega $A 
 uguale "A sa di quale repo era, B no" "$(utente $A 'select repo from approvazioni')|$(utente $B 'select repo from approvazioni')" "io/a|"
 rifiutato "l'app non legge a che cosa è legata" $A "select dati from approvazioni"; rifiutato "l'app non scrive approvazioni" $A "insert into approvazioni (messaggio,utente,impronta,repo,dati) values ($MA,'$A','x','io/a','{}')"; rifiutato "l'app non le cambia" $A "update approvazioni set repo='io/b'"; rifiutato "l'app non chiama la funzione" $A "select approvazione_di('$A',$MA,'f1','io/a',null)"
 utente $A "delete from messaggi where id in ($MA,$MU)" >/dev/null; uguale "cancellato il messaggio l'approvazione sparisce" "$("${P[@]}" -c 'select count(*) from approvazioni')|$(lega $A $MA f1 null)" '0|{"esito": "assente"}'
-"${P[@]}" -f server/supabase/migrations/0016_revoca.sql
-rifiutato "K2 riservato al servizio" $A "select prenota_modello('[]','{}','$A','[]')"
 # La seconda tappa di una ripresa si usa una volta sola, e solo dal tentativo di adesso.
 rip() { srv "select riprendi_scultura('$A','$K','$1')"; }; suo() { echo "${1#*:}"; }; scade() { "${P[@]}" -c "update sculture set libero_dal=now()-interval '1 second' where utente='$A'"; }
 segnaT() { srv "select segna_scultura('$A','$K','$1',30,'$2')" >/dev/null; }; statoS() { "${P[@]}" -c "select stato from sculture where utente='$A'"; }

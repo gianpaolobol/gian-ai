@@ -141,7 +141,9 @@ export class DbApi {
   }
   /** Come PostgREST: funzione sconosciuta o argomenti con nomi diversi = 404; errore della funzione = 400, senza cambiare nulla. */
   chiama(nome, a) {
-    const vuole = FIRME[nome]; if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
+    const extra = nome === 'prenota_modello' ? ['p_consenso?', 'p_utente?']
+      : ['prenota_modello_chiave', 'prenota_ricerca_chiave'].includes(nome) ? ['p_consenso?'] : [];
+    const vuole = FIRME[nome]?.concat(extra); if (!vuole || vuole.some((x) => !x.endsWith('?') && !(x in a)) || Object.keys(a).some((x) => !vuole.includes(x) && !vuole.includes(`${x}?`))) return { stato: 404, corpo: null };
     const prima = structuredClone([this.chiavi, this.turni, this.usoApi, this.uso, this.modelli, this.imp, this.eliminazioni, this.rinunciati, this.approvazioni]);
     // Come now() in PostgreSQL: l'ora è una per tutta la transazione, anche a cavallo della mezzanotte.
     const vera = this.ora, adesso = vera(); this.ora = () => adesso;
@@ -152,8 +154,8 @@ export const FIRME = {
   approvazione_di: ['p_utente', 'p_messaggio', 'p_impronta', 'p_repo', 'p_dati'],
   crea_chiave: ['p_utente', 'p_nome', 'p_impronta', 'p_coda', 'p_ricordi', 'p_web'], elenca_chiavi: ['p_utente'], annulla_chiave: ['p_utente', 'p_id'], chiave_esiste: ['p_impronta'], stato_turni: ['p_utente', 'p_chiave'],
   prepara_eliminazione: ['p_utente', 'p_tentativo'], rinuncia_eliminazione: ['p_tentativo'], apri_chiave: ['p_turno', 'p_impronta', 'p_massimo', 'p_secondi', 'p_argomento'],
-  prenota_modello_chiave: ['p_turno', 'p_consenso?', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_consenso?', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
+  prenota_modello_chiave: ['p_turno', 'p_candidati', 'p_pause'], prenota_ricerca_chiave: ['p_turno', 'p_prima', 'p_candidati', 'p_pause'], chiudi_api: ['p_turno', 'p_pause', 'p_consegna'], fine_turno: ['p_turno', 'p_delta?', 'p_pause?'],
   apri_lavoro: ['p_utente', 'p_turno'], prenota_uso: ['p_utente', 'p_secondi', 'p_turno?'], inizia_chat: ['p_utente', 'p_secondi', 'p_argomento', 'p_esiti', 'p_testo?', 'p_turno?'],
-  prenota_modello: ['p_utente?', 'p_consenso?', 'p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
+  prenota_modello: ['p_candidati', 'p_pause'], metti_in_pausa: ['p_pause'],
   restituisci_uso: ['p_utente', 'p_delta', 'p_pause', 'p_giorno'], correggi_uso: ['p_utente', 'p_delta', 'p_pause'], registra_esiti: ['p_esiti'],
 };
