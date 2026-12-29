@@ -143,7 +143,7 @@ export default function Impostazioni() {
         <Riga testo="Apri la memoria" onPress={() => router.push('/memoria')} />
       </Sezione>
       <Sezione titolo="Permessi">
-        <Testo tipo="nota">Sono accesi di partenza: spegni ciò che non vuoi. Vale dalla domanda dopo. Ciò che è già partito non si può richiamare.</Testo>
+        <Testo tipo="nota">Puoi togliere un permesso anche durante una risposta. Dopo la conferma, il nuovo limite vale per i prossimi invii alle AI e ai motori di ricerca. Un invio già autorizzato può completarsi.</Testo>
         {permessi === null ? <Testo tipo="nota">Non riesco a leggere i permessi. Ricarica la pagina.</Testo>
           : PERMESSI_VISTI.filter(([id]) => id !== 'gemini' || account?.proprietario).map(([id, titolo, nota]) => (
             <Interruttore key={id} titolo={titolo} nota={nota} valore={permessi.includes(id)} onChange={(v) => { void cambia(id, v); }} />

@@ -55,7 +55,11 @@ try {
   await p.getByRole('button', { name: 'Inizia' }).click();
   const campo = (n) => p.getByLabel(n, { exact: true }), premi = (n) => p.getByRole('button', { name: n, exact: true }).click(), esci = async () => { await p.goto(`${URL_APP}/impostazioni`); await premi('Esci'); await p.getByText('Accedi a Gian AI').waitFor(); };
   await p.getByText('Accedi a Gian AI').waitFor(); await p.waitForTimeout(300); await foto('2-accesso');
-  await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor(); await foto('2b-dati'); await premi('Indietro');
+  await premi('Come usiamo i tuoi dati'); await p.getByText('Chi se ne occupa').waitFor();
+  await p.getByText(/La revoca non annulla un invio già autorizzato/).waitFor();
+  await p.getByText(/Modificare o eliminare la scheda non cambia quella copia/).waitFor();
+  await p.getByText(/gli appunti di sistema potrebbero sincronizzarsi/).waitFor();
+  await foto('2b-dati'); await premi('Indietro');
   await premi('Non hai un account? Registrati'); await campo('Email').fill('estraneo@esempio.it'); await campo('Password (almeno 8 caratteri)').fill('una-password-lunga'); await premi('Crea account');
   await p.getByText('Gian AI è su invito: chiedi').waitFor(); assert.deepEqual(stato.account, {});
   await campo('Email').fill('Amico@esempio.it'); await foto('2c-registrati'); await premi('Crea account');

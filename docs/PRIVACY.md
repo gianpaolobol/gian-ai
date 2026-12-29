@@ -22,3 +22,15 @@ La conversazione vocale **non è locale**: solo la sintesi della voce personale 
 - I registri del server contengono id del modello e codice HTTP, mai testi, audio, email o chiavi.
 - Eliminando l'account si cancellano chat, memoria e contatori.
 - L'informativa per gli utenti è in `src/app/dati.tsx`, adatta alla prova con pochi amici invitati. Prima di un'apertura al pubblico va rivista da chi se ne occupa per mestiere, con un recapito del titolare.
+
+## [Codex] Funzioni in collaudo, 29 dicembre 2026
+
+Queste indicazioni si applicano quando la funzione corrispondente è disponibile.
+
+| Funzione | Dati e destinazione | Limite |
+|---|---|---|
+| Revoca confermata, 0016 | Nuovi controlli su prenotazioni di modelli e ricerca, anche a risposta iniziata | Una richiesta già autorizzata può completarsi |
+| Lettore di documenti | Nome ed estratto modificabile inviati con la chat ai fornitori ammessi | La lettura è parziale e il testo estratto può includere elementi invisibili |
+| Schede, 0017 | Nome e note su Supabase, comprese le misure salvate | Una copia inviata in chat segue la conservazione di quella chat. Le esportazioni locali restano sul dispositivo |
+| Dettatura su app abilitata | Audio temporaneo sul dispositivo, trascrizione tramite Groq | La modalità a schermo bloccato richiede una scelta per ogni registrazione. Durata massima dieci minuti |
+| Chat locale del proprietario | Strata sul computer. Il piano si copia solo su conferma | Il sistema può sincronizzare gli appunti. Nessuna esecuzione automatica del piano |
