@@ -7,6 +7,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 
 ## Fase
 [Codex] Collaudo cumulativo delle bozze 60–74. Usare le singole PR per le decisioni di integrazione. Nessun rilascio da questo ramo.
+[Codex] Verifica anche il cambio di larghezza 375, 620, 320, 375 px e lo scorrimento successivo con le stesse soglie.
 `test interno`
 
 ## Dove è pubblicata
