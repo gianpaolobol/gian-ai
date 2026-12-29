@@ -603,3 +603,5 @@ Prevale sulla sezione precedente dove dice di non accenderlo.
 - Descritto il rischio K1 e chiesto se lo accettava, Gian ha risposto: «GITHUB DEVE ESSERE ACCESO». Nel primo rilascio si imposta `GITHUB_CONNETTORE=acceso`. L'interruttore resta, spento di partenza, per poterlo chiudere senza toccare le chiavi.
 - K1 resta aperto e si corregge subito dopo. Fino ad allora non si rinominano o sostituiscono repo mentre Gian AI ci lavora. Con GitHub acceso torna raggiungibile anche K4.
 - Una copia dei dati si dichiara utile solo se il suo ripristino è stato provato: `rilascio/ripristino-0011.sql`, in `test:sql`.
+- **Pubblicazione dei siti.** Dalla verifica di ChatGPT (`b4367d9a`): scheda e commit chiesti in due volte potevano far pubblicare un'altra repo. `versioneAmmessa` li legge insieme; mai tornare a due richieste. Lettura e modifiche restano per nome (K1).
+- **Prova Supabase.** Chi tocca una migrazione, un accesso o i turni guarda anche quel workflow: SQL giusto non vuol dire API giusta.

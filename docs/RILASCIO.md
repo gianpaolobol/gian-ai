@@ -67,8 +67,8 @@ Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): il rilascio limitato pr
 
 ### Prima
 1. Su Expo `GITHUB_CONNETTORE=acceso`, da impostare al momento della pubblicazione; `MOTORE_3D` non deve esistere. Le chiavi di GitHub restano dove sono. Finché K1 non è corretto non si rinominano o sostituiscono repo mentre Gian AI ci lavora.
-2. Qualifica della `0011` in un database separato, mai quello vero: `0010`, `0011`, `controllo-0011.sql`, `verifica-0011.sql`, ritorno, di nuovo `0011`. In locale lo fa `npm run test:sql` su PostgreSQL 16, con sessioni insieme; su un progetto Supabase di prova (gratuito) resta da fare, perché ruoli e API lì sono quelli veri.
-3. Prova minima nell'ambiente di prova, con due ospiti inventati: ognuno vede solo le sue chat e i suoi ricordi; una chiave annullata durante una risposta; un account eliminato durante una risposta, con più copie del server; app chiusa a metà (`runTask`); nessun fornitore a pagamento quando i gratuiti sono esauriti; Safari e Chrome.
+2. Qualifica in ambienti isolati, mai sul database vero: `npm run test:sql` (PostgreSQL 16, sessioni insieme) e il workflow «Prova Supabase» (Auth, API e ruoli veri di Supabase dentro GitHub Actions, gratis e senza chiavi reali).
+3. Il workflow prova: account solo su invito, versione di oggi prima e dopo la migrazione, funzioni nuove viste dall'API, due ospiti separati, due copie del server, chiave annullata e account eliminato durante una risposta, app chiusa a metà, fornitore che chiede di pagare, ritorno. Restano da provare solo online: EAS Hosting (`runTask` vero), GitHub vero, Safari e telefoni.
 
 ### Database vero, con l'app online ancora vecchia
 1. In una sola transazione: `begin;`, `rilascio/copia-0011.sql`, `0010`, `0011`, `rilascio/controllo-0011.sql`, `commit;`. Le scritture aspettano qualche secondo; se un solo dato cambia si annulla tutto. 2. `rilascio/verifica-0011.sql`: cinque righe, tutte `true`. 3. Solo dopo si pubblica.
@@ -80,4 +80,4 @@ Undicesima revisione di ChatGPT (`fe44a7a2` su GIA-112): il rilascio limitato pr
 Prima si ripubblica `35b10e4`, poi `ritorno/0011.sql` e `ritorno/0010.sql`. Si perdono chiavi dei programmi, conti dell'API, turni e legami delle proposte. Chat e ricordi restano. `riserva_0011` si toglie entro 7 giorni.
 
 ### Correggere K1 (subito dopo il rilascio)
-Le repo oggi si chiedono per nome: fra controllo e operazione il nome può passare a un'altra. Serve legare letture e scritture all'identificativo della repo, con prove e revisione. Nello schema GraphQL pubblicato da GitHub ci sono `createRef(repositoryId)`, `createCommitOnBranch(branch.id)` e `createPullRequest(repositoryId)`. L'avvio di un workflow non c'è: la pubblicazione dei siti resta per nome e va decisa a parte.
+Le repo oggi si chiedono per nome: fra controllo e operazione il nome può passare a un'altra. Serve legare letture e scritture all'identificativo della repo, con prove e revisione. Nello schema GraphQL pubblicato da GitHub ci sono `createRef(repositoryId)`, `createCommitOnBranch(branch.id)` e `createPullRequest(repositoryId)`. La pubblicazione dei siti è già legata: identità e commit si leggono in una risposta sola (`versioneAmmessa`), e il workflow accetta solo quel commit.

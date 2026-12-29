@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] PR 44, verifica K1 di ChatGPT (NO-GO): la pubblicazione dei siti usa solo la versione della repo controllata; nuova prova su un Supabase intero e isolato, in GitHub Actions, con dati inventati. Nulla pubblicato.
 - 2026-12-29 [Claude] PR 44: ripristino dei dati dalla copia, provato riga per riga su un database temporaneo; la verifica confronta i valori e non più il numero di righe (osservazione di Dot). Registrata la decisione di Gian: GitHub acceso. Il codice dell'app non cambia.
 - 2026-12-29 [Claude] PR 44, undicesima revisione di ChatGPT (K1): il collegamento con GitHub è spento di partenza, chiavi e permessi non toccati. K2–K4 registrati per dopo. Copia e verifica per la `0011` pronte e provate solo su un database temporaneo. Attende la verifica circoscritta.
 - 2026-12-28 [Claude] PR 44, decima revisione di ChatGPT (J1–J4): risposta del database legata a turno e chiave, approvazione legata al messaggio salvato e a una repo sola, corpi di errore letti prima della fine, conto delle dieci richieste separato per domanda nelle prove. La `0011` è cambiata, mai eseguita su Supabase. Provato solo con servizi finti. Da rivedere da ChatGPT.

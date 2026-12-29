@@ -100,6 +100,9 @@ try {
   // Un fornitore che chiede soldi: ci si ferma, nessun altro indirizzo.
   attesa = 0; stato402 = true; const prima = chieste.length, r402 = await chat(uno, A); assert.notEqual(r402.stato, 200); assert(chieste.length > prima); stato402 = false; assert(!registro.includes('rete vietata')); passo('un fornitore che risponde «paga» non viene usato e non ne parte uno a pagamento');
 
-  for (const f of ['ritorno/0011.sql', 'ritorno/0010.sql']) sql(file(f)); if (vecchia) await finche(async () => (await chat(vecchia, A)).stato === 200, 'la versione vecchia dopo il ritorno');
+  // La risposta «paga» ha messo in pausa i fornitori nel database, come deve: si toglie, e prima del ritorno si controlla che la versione di oggi risponda.
+  assert(Number(sql('select count(*) from uso_modelli where pausa_fino > now()')) > 0); sql('update uso_modelli set pausa_fino = null');
+  if (vecchia) { const r = await chat(vecchia, A); assert.equal(r.stato, 200, r.testo); }
+  for (const f of ['ritorno/0011.sql', 'ritorno/0010.sql']) sql(file(f)); if (vecchia) { let r; await finche(async () => (r = await chat(vecchia, A)).stato === 200, 'la versione vecchia dopo il ritorno').catch((x) => { throw new Error(`${x.message}: ${r?.stato} ${r?.testo}`); }); }
   passo('ritorno indietro' + (vecchia ? ': la versione di oggi risponde ancora' : '')); console.log(`${n} prove superate su un Supabase vero e isolato`);
 } catch (e) { console.error(e); console.error(registro.replace(/sb_secret_\S+|eyJ\S+/g, '…').slice(-6_000)); process.exitCode = 1; } finally { for (const p of processi) try { process.kill(-p.pid); } catch { /* già fermo */ } setTimeout(() => process.exit(), 500); }
