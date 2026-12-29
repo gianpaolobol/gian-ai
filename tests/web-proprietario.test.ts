@@ -6,15 +6,16 @@ import { TESTO_RISULTATI, scegli } from '@/server/profondita';
 import { linkDiAccesso, risultatiTavily } from '@/server/ricerca';
 
 const giorno = new Date().toISOString().slice(0, 10), SI = { versione: 3, permessi: ['groq', 'cloudflare', 'openrouter', 'web', 'voce', 'foto', 'immagini'] };
+let ricordi: { id: number; tipo: string; testo: string }[] = [];
 let email = 'io@x.it', fuori: { url: string; corpo: any }[] = [], esterne = 0, ai = () => 'Ecco la risposta.';
 beforeEach(() => {
-  azzeraControlli(); email = 'io@x.it'; fuori = []; esterne = 0; ai = () => 'Ecco la risposta.';
+  azzeraControlli(); ricordi = []; email = 'io@x.it'; fuori = []; esterne = 0; ai = () => 'Ecco la risposta.';
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   for (const [k, v] of Object.entries({ EXPO_PUBLIC_SUPABASE_URL: 'http://db', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 's', PROPRIETARIO_EMAIL: 'io@x.it', GROQ_API_KEY: 'g', TAVILY_KEY: 'tv', FORNITORI_GRATUITI_VERIFICATI: `groq:${giorno},tavily:${giorno}` })) vi.stubEnv(k, v);
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     esterne++;
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: '00000000-0000-4000-8000-0000000000aa', email, email_confirmed_at: '2026-01-01' });
-    if (url.includes('/ricordi')) return Response.json([]);
+    if (url.includes('/ricordi')) return Response.json(ricordi);
     const a = init?.body ? JSON.parse(String(init.body)) : null;
     if (url.includes('/rpc/')) {
       const nome = url.split('/').at(-1)!;
@@ -26,7 +27,7 @@ beforeEach(() => {
     fuori.push({ url, corpo: a });
     if (url.includes('tavily')) return Response.json({ results: [{ title: 'Pagina', url: 'https://esempio.it/a', content: 'Testo', raw_content: 'Testo della pagina. '.repeat(20) }], usage: { credits: 1 } });
     return Response.json({ choices: [{ message: { content: ai() } }] });
-  });
+  }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 const vai = async (testo: string, altro: object = {}) => {
@@ -35,11 +36,15 @@ const vai = async (testo: string, altro: object = {}) => {
   return { stato: r.status, ...(await r.json()) } as any;
 };
 const motore = () => fuori.filter((c) => c.url.includes('tavily') || c.corpo.tools), alle = () => fuori.filter((c) => !motore().includes(c));
+const turni = (nome: string) => vi.mocked(fetch).mock.calls
+  .filter(([url]) => String(url).endsWith('/rpc/' + nome))
+  .map(([, init]) => JSON.parse(String(init?.body)));
 const CHIAVE = 'https://drive.google.com/file/d/abcSEGRETO/view?usp=sharing';
 
 describe('web senza freni per il proprietario', () => {
   it('legge un link di condivisione che ha incollato; alle AI la chiave non arriva', async () => {
     const r = await vai(`Riassumi ${CHIAVE}`);
+    expect(turni('inizia_chat')[0].p_testo).not.toContain('abcSEGRETO');
     expect(r.web).toBe(true); expect(motore()).toHaveLength(1); expect(motore()[0].corpo.urls).toEqual([CHIAVE]);
     expect(alle().length).toBeGreaterThan(0); expect(JSON.stringify(alle())).not.toContain('SEGRETO');
   });
@@ -49,10 +54,19 @@ describe('web senza freni per il proprietario', () => {
       const r = await vai(`Leggi https://example.invalid/${percorso}`, { web });
       expect(r.testo).toContain('chiave personale');
       expect(r.web).toBe(false);
+      const aperto = turni('inizia_chat').at(-1);
+      expect(aperto.p_testo).toBe('Leggi https://example.invalid/[link privato tolto]');
+      expect(turni('fine_turno').at(-1).p_turno).toBe(aperto.p_turno);
       expect(fuori).toEqual([]);
     }
   });
+  it('oscura il link prima del taglio delle ultime 3.000 battute per la RPC', async () => {
+    await vai('Leggi https://example.invalid/a?sid=' + 'x'.repeat(3100));
+    expect(turni('inizia_chat')[0].p_testo).toBe('Leggi https://example.invalid/[link privato tolto]');
+    expect(fuori).toEqual([]);
+  });
   it('non inoltra il link di accesso del turno precedente', async () => {
+    ricordi = [{ id: 1, tipo: 'fatto', testo: 'Studio la fotosintesi nelle piante.' }];
     const testo = 'Spiegami la fotosintesi in due frasi.';
     await vai(testo, { web: false, memoria: true, messaggi: [
       { ruolo: 'user', testo: 'Leggi https://example.invalid/a?sid=abc' },
@@ -61,6 +75,7 @@ describe('web senza freni per il proprietario', () => {
     ] });
     expect(alle().length).toBeGreaterThan(0);
     expect(JSON.stringify(fuori)).not.toContain('sid=abc');
+    expect(turni('inizia_chat')[0].p_testo).toBe(`Leggi https://example.invalid/[link privato tolto]\n${testo}`);
   });
   it('un invitato no, e i link che aprono un account mai', async () => {
     email = 'amico@x.it'; expect((await vai(`Riassumi ${CHIAVE}`)).testo).toContain('chiave personale'); expect(fuori).toEqual([]);

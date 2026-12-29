@@ -196,7 +196,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const chiesto = leggiAllegato(ricevuti.at(-1)?.testo ?? '').testo;
   // Un accesso resta locale anche senza ricerca web e prima di scegliere un fornitore.
   if (linkDiAccesso(chiesto)) return {
-    testo: 'Quel link contiene una chiave personale o serve per accedere. Non l’ho inviato a nessuno. Puoi incollare qui il testo della pagina.',
+    testo: 'Quel link contiene una chiave personale o serve per accedere. Non l’ho inviato ai modelli o ai motori di ricerca. Puoi incollare qui il testo della pagina.',
     modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [],
   };
   const allegato = allegatoDi(ricevuti.filter((m) => m.ruolo === 'user').map((m) => m.testo)), tipoAllegato = allegato?.tipo ?? null;
@@ -334,7 +334,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Senza risultati si dice, senza passare la domanda a un'AI che riempirebbe il vuoto. */
     const nulla = (testo: string): Risposta => ({ testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] });
     // Le banche dati pubbliche non consumano crediti: si provano prima dei motori, lasciando le richieste per la risposta.
-    if (linkPrivato(chiesto) && !riservato) return nulla(`Quel link contiene una chiave personale, quindi non l’ho mandato a nessuno. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.${o.aperto && !linkRiconosciuto(chiesto) ? ' Apro solo documenti condivisi da servizi che riconosco, come Google Drive, Dropbox o OneDrive.' : ''}`);
+    if (linkPrivato(chiesto) && !riservato) return nulla(`Quel link contiene una chiave personale, quindi non l’ho mandato ai modelli o ai motori di ricerca. Se vuoi che lo legga, incolla qui il testo della pagina oppure il link senza la parte dopo il punto interrogativo.${o.aperto && !linkRiconosciuto(chiesto) ? ' Apro solo documenti condivisi da servizi che riconosco, come Google Drive, Dropbox o OneDrive.' : ''}`);
     // Un punto solo per ogni strada: domanda, seguito («e il suo cellulare?»), parole scelte da un'AI.
     if ([ultima, chieste, conSeguito(chiesteDaLui)].some(vitaPrivata)) return nulla('Non cerco dove abita una persona, i suoi recapiti privati o i suoi spostamenti. Posso cercare ciò che è pubblico: lavoro, ruolo, aziende, pubblicazioni, incarichi. Se ti serve un recapito di lavoro, chiedimi i contatti di lavoro.');
     const passato = riservato ? null : passatoDi(ultima);

@@ -15,7 +15,7 @@ import { MODELLI } from '@/server/modelli';
 import { DATI, CONSENSO_A_VOCE, CONSENSO_DA_CHIEDERE, NESSUNO, WEB_DA_CHIEDERE } from '@/lib/consenso';
 import { lettoriFoto, qualcunoPuo } from '@/server/destinatari';
 import { redigi } from '@/server/invio';
-import { linkPrivato } from '@/server/ricerca';
+import { linkPrivato, oscuraLink } from '@/server/ricerca';
 import { firmaPermesso, permessoValido } from '@/server/permesso-foto';
 import { pulisciFoto } from '@/server/scultura';
 import { Esaurito, rispondi, type Messaggio, type Pause } from '@/server/orchestratore';
@@ -90,7 +90,7 @@ export const POST = rotta(async (req) => {
   const esiti: Esito[] = cambiata ? [{ argomento: / · Web( ·|$)/.test(corpo.precedente) ? 'ricerca' : tipo.argomento, ia: scartata, voto: 0.2, peso: PESI.rifatta }] : [];
   // Il turno resta aperto finché la risposta non è uscita: chi elimina l'account aspetta.
   const turno = new Turno(), pause: Pause = {};
-  const [salvati, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
+  const [salvati, inizio] = await insieme([conMemoria ? leggiRicordi(req) : null, iniziaChat(utente.id, SECONDI_MESSAGGIO, tipo.argomento, esiti, fonti ? null : domande.slice(-2).map(oscuraLink).join('\n').slice(-3_000), turno)]).catch((e) => { turno.concludi(); throw e; });
   const { classifica, consenso } = inizio, crea = creato === 'solido' || creato === 'disegno' || creato === 'ritocco', abilita = crea ? undefined : inizio.abilita.filter((x) => !COMUNE.test(x.id));
   // La memoria comune segue l'interruttore della memoria. Prima i ricordi salvati qui: li ha approvati lui.
   const comuni = conMemoria && utente.proprietario && comuneAccesa() ? daComune(inizio.abilita) : [], ricordi = comuni.length ? [...(salvati ?? []), ...comuni] : salvati;
