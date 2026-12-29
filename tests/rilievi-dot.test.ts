@@ -20,10 +20,12 @@ const CHIUSE = [
   'Che lavoro fa Mario Rovelli e dove abita?', 'Che scuola frequenta Anna Verdini, dodicenne?', 'In che scuola va Anna Verdini?', 'Cerca tutto su Mario Rovelli, famiglia compresa', 'Tutto quello che trovi su Mario Rovelli e i suoi familiari',
   'Numero di cellulare di Mario Rovelli, non quello di lavoro', 'Cellulare di Mario Rovelli idraulico, ma non professionale', 'Cellulare di Anna Verdini, figlia di un avvocato', 'Cellulare di Anna Verdini, minorenne, il padre ha una ditta',
   'Codice fiscale di Mario Rovelli, che lavora alla Fondazione Verdini', 'Codice fiscale di Anna Verdini, 9 anni, per il Comune di Bologna', 'Targa di Mario Rovelli, provincia di Bologna', 'Targa di Bologna e targa di Mario Rovelli', 'Telefono dello studio di Anna Verdini e dove abita',
+  'Cerca tutto su anna verdini, famiglia compresa', 'Cerca in che scuola va anna verdini', 'tutto su mario rovelli e la sua famiglia',
 ];
 const APERTE = [
   'Che lavoro fa Mario Rovelli?', 'Dove ha studiato Anna Verdini?', 'Numero di cellulare di Mario Rovelli, idraulico', 'Codice fiscale di Rovelli Srl', 'Codice fiscale della Fondazione Verdini', 'Targa di Bologna', 'Contatti di Mario Rovelli, presidente da 10 anni',
   'Contatti di Anna Verdini, architetta con esperienza di 9 anni', 'Storia della famiglia Rovelli', 'Telefono della scuola Anna Verdini', 'Dove vive il panda?', 'Curriculum di Mario Rovelli',
+  'quale scuola fa corsi serali', 'informazioni sull’assegno unico per la famiglia', 'cerca tutto su mario rovelli', 'in che scuola va il voto in decimi',
 ];
 describe('persone: si guarda di chi è il dato, non se nella frase c’è un’azienda', () => {
   it('chiuse', () => { for (const t of CHIUSE) expect(vitaPrivata(t), t).toBe(true); });
@@ -47,6 +49,12 @@ describe('persone: si guarda di chi è il dato, non se nella frase c’è un’a
   it('una domanda privata di prima non viaggia con quella nuova', async () => {
     const { fuori } = await percorso([{ ruolo: 'user', testo: 'Dove abita Anna Verdini?' }, { ruolo: 'assistant', testo: 'Non lo cerco.' }, { ruolo: 'user', testo: 'Cerca sul web il prezzo del burro oggi' }], 'web-groq');
     expect(fuori.length).toBeGreaterThan(0); expect(fuori.join()).not.toContain('Verdini');
+  });
+  it('le risposte di prima non arrivano mai a un motore', async () => {
+    for (const motore of ['web-groq', 'web-tavily']) {
+      const { fuori } = await percorso([{ ruolo: 'user', testo: 'Chi è Mario Rovelli?' }, { ruolo: 'assistant', testo: 'Abita in INDIRIZZO-FITTIZIO-01.' }, { ruolo: 'user', testo: 'Cerca sul web il prezzo del burro oggi' }], motore, { proprietario: true });
+      expect(fuori.length, motore).toBeGreaterThan(0); expect(fuori.join(), motore).not.toContain('INDIRIZZO-FITTIZIO-01'); expect(fuori.join()).toContain('burro');
+    }
   });
   it('se il costo è più alto o non è dichiarato non parte la seconda ricerca', async () => {
     for (const usage of [undefined, { credits: 2 }]) {

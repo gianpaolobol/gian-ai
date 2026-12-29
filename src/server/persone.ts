@@ -31,10 +31,15 @@ const DA_RINTRACCIARE = /(?<!\p{L})(scuol[ae]|classe|dove|numero|cellulare|telef
 /** «Tutto su Mario Rovelli, famiglia compresa». «La famiglia Agnelli» resta una domanda come le altre. */
 const FAMIGLIA = /(?<!\p{L})(?:famigliari|familiari|parenti|famiglia)(?!\p{L})/giu, RACCOLTA = /(?<!\p{L})(tutto|tutte|informazioni|contatti|recapiti|dove|numer[oi]|profil[oi])(?!\p{L})/iu;
 
+/** Le stesse domande scritte tutte in minuscolo: qui la persona si riconosce da come è costruita la frase, non dal nome. */
+const SCUOLA_MINUSCOLO = /\b(?:(?:che|quale) (?:scuola|classe|liceo|asilo) (?:frequenta|va)|dove va a (?:scuola|asilo))\s+(?!(?:il|lo|la|i|gli|le|un|una|chi|per|a|in|di|con)\s)\p{L}{2,}/iu;
+const SUA_FAMIGLIA = /(?<!\p{L})(?:famiglia (?:compresa|inclusa)|(?:compresa|inclusa) la (?:sua )?famiglia|(?:la |della )?sua famiglia|(?:i |dei )?suoi (?:familiari|famigliari|parenti|genitori|figli))(?!\p{L})/giu;
+
 export function vitaPrivata(testo: string): boolean {
   if (testo.length >= 2_000) return false;
   const persona = nominata(testo), t = testo.replace(/\s+/g, ' ');
-  if (NUMERO_DI_LEGAME.test(t)) return true;
+  if (NUMERO_DI_LEGAME.test(t) || SCUOLA_MINUSCOLO.test(t)) return true;
+  if (RACCOLTA.test(t) && [...t.matchAll(SUA_FAMIGLIA)].some((m) => !escluso(t, m.index))) return true;
   if (persona && !DA_PICCOLO.test(t)) {
     if (SCUOLA_DI_ADESSO.test(t)) return true;
     if (MINORE.test(t) && DA_RINTRACCIARE.test(t)) return true;

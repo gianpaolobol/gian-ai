@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store.
 Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## Registro aggiornamenti
+- 2026-12-29 [Claude] Secondo giro di Dot sulla PR 54: memoria comune spenta di partenza, risposte precedenti mai inviate ai motori, scuola e famiglia riconosciute in minuscolo. Non pubblicato.
 - 2026-12-29 [Claude] Corretti insieme i rilievi di Dot sulle PR 45-53: persone, link con chiave, memoria comune, quote di GPT-OSS 20B, seconda ricerca, scelta della repo. Provato con servizi finti; in attesa di revisione, non pubblicato.
 - 2026-12-29 [Claude] Ricerca più profonda: legge i brani giusti delle tre pagine più pertinenti e riprova con altre parole se la prima ricerca non risponde. Provata con servizi finti; non pubblicata.
 - 2026-12-29 [Claude] Ricerche al giorno del proprietario da 40 a 62 (migrazione 0013, non eseguita) e GPT-OSS 20B come terzo motore, spento finché non è confrontato con le AI vere.

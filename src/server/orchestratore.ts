@@ -384,8 +384,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           body: riservato ? corpoDelLink(riservato) : corpoSicuro(groq ? {
             model: ia!.modello, reasoning_effort: 'low', max_completion_tokens: TOKEN_RISPOSTA,
             tools: [{ type: 'browser_search' }], tool_choice: 'required',
-            // Agli invitati niente ricordi e solo le loro domande: ciò che non arriva qui non può finire in una ricerca.
-            messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoriaSua ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoriaSua].filter(Boolean).join('\n\n') }, ...taglia(ristretta ? [{ ruolo: 'user' as const, testo: recapitiDiLavoro(daCercare) }] : messaggi.filter((x) => x.ruolo !== 'user' || !vitaPrivata(x.testo)).map((x) => (x.ruolo === 'user' ? { ...x, testo: recapitiDiLavoro(x.testo) } : x)), 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
+            // Mai le risposte di prima: possono contenere dati privati (rilievo di Dot sulla PR 54). Solo domande dell'utente; agli invitati niente ricordi.
+            messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoriaSua ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoriaSua].filter(Boolean).join('\n\n') }, ...taglia([{ ruolo: 'user' as const, testo: recapitiDiLavoro(daCercare) }], 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
             : { query: diverse || base, search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, include_raw_content: 'markdown', include_usage: true, topic: 'general', ...(social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
           signal: attesa,

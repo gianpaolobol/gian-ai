@@ -703,3 +703,11 @@ Prevale sulle sezioni precedenti dove dicono altro.
 - **Seconda ricerca.** Mai se la domanda esclude qualcosa, se il costo della prima non è dichiarato o supera un credito. Oltre un credito Tavily si ferma fino a domani. Costa un credito in più: non è «allo stesso costo».
 - **Repo.** Le cartelle si chiedono per nome del proprietario, non per titolare della chiave. Un rifiuto o due nomi non scelgono nulla, con o senza la parola «repo».
 - Limite: sono regole sulle parole. Riconoscono le frasi comuni, non ogni formulazione.
+
+## [Claude] Rettifica: memoria comune spenta e niente risposte ai motori — 2026-12-29
+
+Dal rilievo di Dot sulla PR 54 (`8c84b586`). Prevale sulle sezioni precedenti.
+
+- **Memoria comune.** Serve `MEMORIA_COMUNE=acceso` (`comuneAccesa`), spenta di partenza. Si accende solo con un sì di Gian che nomini le AI che la ricevono. La memoria personale non cambia.
+- **Motori.** A Groq e a Tavily vanno solo domande dell'utente, mai le risposte di prima. Restano i ricordi personali del proprietario a Groq, come deciso il 27/12/2026.
+- **Persone.** Scuola e famiglia si riconoscono anche scritte tutte in minuscolo.
