@@ -45,9 +45,12 @@ type Scheda = { id: number; default_branch: string; private?: boolean; descripti
  * Due condizioni insieme: la repo è del proprietario, e il proprietario l'ha ammessa con «tutte», con il suo ID o creandola da qui. Un ID da solo non basta:
  * resta lo stesso quando una repo passa a un'altra persona. Se GitHub non dice di chi è, vale come un no.
  */
-const ammessa = (x: Scheda) => typeof x.owner?.login === 'string' && x.owner.login.toLowerCase() === PROPRIETARIO && Number.isInteger(x.id)
+const ammessa = (x: Scheda) => typeof x.owner?.login === 'string' && x.owner.login.toLowerCase() === PROPRIETARIO && Number.isSafeInteger(x.id) && x.id > 0
   && (tutte() || ammessi().has(String(x.id)) || Boolean(x.description?.endsWith(MARCHIO)));
 export const githubAttivo = (env: Record<string, string | undefined> = process.env) => githubAcceso(env) && Boolean(env.GITHUB_TOKEN_REPO) && (tutte(env) || ammessi(env).size > 0);
+
+/** Il nome serve solo a risolvere la scheda. Nessun ripiego sul nome dopo il controllo. */
+export const perId = (id: number) => `/repositories/${id}`;
 
 /** Da aspettare prima di chiedere qualunque altra cosa di quella repo, anche solo i nomi dei file o dei commit. Vale anche con «tutte». */
 export async function schedaAmmessa(repo: string): Promise<{ id: number; di: string; base: string; principale: string; privata: boolean }> {
@@ -175,7 +178,7 @@ export function finestra(testo: string, spazio: number, chiavi: string[]): { tes
 const MAX_STORIA = 1_400;
 const riga = (t: unknown) => String(t ?? '').split('\n')[0].slice(0, 120);
 export async function leggiStoria(repo: string): Promise<{ fonti: string }> {
-  const { base } = await schedaAmmessa(repo), [commit, pr] = await insieme([facoltativo(`${base}/commits?per_page=6`), facoltativo(`${base}/pulls?state=open&per_page=10`)]);
+  const { id } = await schedaAmmessa(repo), base = perId(id), [commit, pr] = await insieme([facoltativo(`${base}/commits?per_page=6`), facoltativo(`${base}/pulls?state=open&per_page=10`)]);
   return { fonti: senzaSegreti([
     `Ultimi commit:\n${(commit ?? []).map((c: any) => `- ${String(c.commit?.author?.date ?? '').slice(0, 10)} ${riga(c.commit?.message)}`).join('\n') || '- non disponibili'}`,
     `Pull request aperte:\n${pr ? pr.map((p: any) => `- #${p.number} ${riga(p.title)}`).join('\n') || '- nessuna' : '- non disponibili'}`,
@@ -184,7 +187,7 @@ export async function leggiStoria(repo: string): Promise<{ fonti: string }> {
 
 export async function leggiFile(repo: string, domanda: string): Promise<Lettura> {
   const modifica = chiedeModifica(domanda), termini = parole(domanda).slice(0, 3);
-  const { base, id } = await schedaAmmessa(repo);
+  const { id } = await schedaAmmessa(repo), base = perId(id);
   const [albero, ricerca] = await insieme([
     github(`${base}/git/trees/HEAD?recursive=1`),
     termini.length ? facoltativo(`/search/code?per_page=10&q=${encodeURIComponent(`${termini.join(' OR ')} repo:${repo}`)}`) : null,
@@ -195,7 +198,7 @@ export async function leggiFile(repo: string, domanda: string): Promise<Lettura>
   const validi = a.tree.filter((x) => x.type === 'blob' && (x.size ?? 0) < 200_000 && leggibile(x.path));
   const percorsi = validi.map((x) => x.path), leggibili = percorsi.length;
   const massimo = modifica ? 2 : MAX_FILE;
-  const scelti = completa(scegliFile(percorsi, domanda, (ricerca?.items ?? []).map((x: any) => x.path), massimo), validi, massimo);
+  const scelti = completa(scegliFile(percorsi, domanda, (ricerca?.items ?? []).filter((x: any) => x?.repository?.id === id).map((x: any) => x.path), massimo), validi, massimo);
   const testa = [
     `Repository ${repo}, ramo principale. File leggibili: ${leggibili}.`,
     `Elenco parziale dei file:\n${percorsi.slice().sort((x, y) => x.split('/').length - y.split('/').length).join('\n').slice(0, modifica ? 700 : 1_500)}`,
