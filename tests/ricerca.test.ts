@@ -4,7 +4,7 @@ import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { guidaApp } from '@/server/guida';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, vitaPrivata } from '@/server/ricerca';
+import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, portaRicordi, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, recapitiDiLavoro, vitaPrivata } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -269,11 +269,15 @@ describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/
     const r = await vai('Quanti piani ha la torre Kratzler?'); expect(r.stato).toBe(200); expect(r.testo).toContain('finito le ricerche'); expect(rpc.filter((x) => x.nome === 'prenota_ricerca')).toHaveLength(1);
   });
   it('casa, recapiti privati e spostamenti di una persona non partono', async () => {
-    for (const t of ['Dove abita Anna Verdini?', 'Cerca il numero di cellulare di Anna Verdini', 'indirizzo di casa di Anna Verdini', 'cerca il cellulare di anna verdini', 'cerca sul web dove abita il mio vicino', 'di che malattia soffre anna verdini?', 'cerca il telefono privato di anna verdini', 'a che ora esce Anna Verdini?']) { chiamate = []; esterne = 0; const r = await vai(t); expect(chiamate, t).toEqual([]); expect(r.testo).toContain('Non cerco dove abita'); }
+    for (const t of ['Dove abita Anna Verdini?', 'Cerca il cellulare privato di Anna Verdini', 'indirizzo di casa di Anna Verdini', 'cerca il cellulare del mio vicino', 'cerca sul web dove abita il mio vicino', 'di che malattia soffre anna verdini?', 'cerca il telefono privato di anna verdini', 'a che ora esce Anna Verdini?']) { chiamate = []; esterne = 0; const r = await vai(t); expect(chiamate, t).toEqual([]); expect(r.testo).toContain('Non cerco dove abita'); }
     for (const t of ['Dove vive il panda?', 'Telefono dell’Osteria Da Pino', 'Che lavoro fa Anna Verdini?', 'telefono dello studio di Anna Verdini', 'qual è il miglior cellulare di fascia media?', 'sintomi della malattia di Lyme', 'Chi è anna verdini?', 'dove vive la volpe rossa?']) expect(vitaPrivata(t), t).toBe(false);
   });
+  it('per un cellulare al motore vanno i contatti di lavoro', async () => {
+    pause.add('web-groq'); await vai('Numero di cellulare di Anna Verdini');
+    const inviate = JSON.stringify(chiamate); expect(inviate).toContain('contatti di lavoro di Anna Verdini'); expect(motori()).toContain('tavily');
+  });
   it('la protezione vale anche per il seguito e per le parole scelte da un’AI', async () => {
-    const r = await vai('x', { messaggi: [{ ruolo: 'user', testo: 'Cerca chi è Anna Verdini' }, { ruolo: 'assistant', testo: 'Una geologa.' }, { ruolo: 'user', testo: 'e il cellulare di anna verdini?' }] }); expect(r.testo).toContain('Non cerco dove abita'); expect(chiamate).toEqual([]);
+    const r = await vai('x', { messaggi: [{ ruolo: 'user', testo: 'Cerca chi è Anna Verdini' }, { ruolo: 'assistant', testo: 'Una geologa.' }, { ruolo: 'user', testo: 'e dove abita anna verdini?' }] }); expect(r.testo).toContain('Non cerco dove abita'); expect(chiamate).toEqual([]);
     ai = () => '<<<WEB indirizzo di casa di Anna Verdini'; const s = await vai('Mi aiuti con Anna?'); expect(motori()).not.toContain('tavily'); expect(motori()).not.toContain('groq-web'); expect(s.testo).toContain('Non cerco dove abita');
   });
   it('«non cercare» ferma ogni motore, anche se l’AI lo chiede', async () => {
@@ -286,4 +290,31 @@ describe('ricerca libera su persone, aziende e luoghi (richiesta di Gian, 29/12/
   it('la guida non lascia fingere: niente Codex o Claude, niente impostazioni', () => {
     for (const t of ['Già, ma hai finito la tua quota di gemini?', 'Quando rispondi a una domanda, come fai a indirizzarti verso un agente piuttosto che l’altro?', 'Ma tu non hai la disposizione Codex e Claude, scusa?', 'Io voglio che tu abbia più libertà per accedere al web']) { const g = guidaApp(t); expect(g, t).toContain('Codex, Claude e ChatGPT non sono collegati'); expect(g).toContain('GPT-OSS 120B'); expect(g).not.toContain('SambaNova'); }
   });
+});
+
+it('lavoro, studi e profili pubblici di una persona nominata si cercano; la vita privata no', () => {
+  for (const t of ['Che lavoro fa Mario Rovelli?', 'Che studi ha fatto Mario Rovelli?', 'In che città lavora Mario Rovelli?', 'Dove ha studiato Anna Verdini?', "Email di lavoro dell'architetto Mario Rovelli", 'Tutto quello che trovi su Mario Rovelli', 'Pubblicazioni di Anna Verdini', 'Cerca Mario Rovelli su LinkedIn', 'Contatti di Mario Rovelli']) {
+    expect(vaCercato(t), t).toBe(true);
+    expect(vitaPrivata(t), t).toBe(false);
+  }
+  for (const t of ['Che lavoro mi consigli?', 'Che studi servono per fare il geometra?', 'Dove ha lavorato di più il ferro?', 'Tutto quello che si sa fare con la pasta', 'Il mio profilo è troppo lungo?']) expect(vaCercato(t), t).toBe(false);
+  for (const t of ['Dove abita Mario Rovelli?', 'Spostamenti di Mario Rovelli', 'Tutto quello che trovi su dove abita Mario Rovelli']) expect(vitaPrivata(t), t).toBe(true);
+});
+
+it('un cellulare si cerca come recapito di lavoro; privato, di un ex o di un vicino no', () => {
+  expect(recapitiDiLavoro('Numero di cellulare di Mario Rovelli')).toBe('contatti di lavoro di Mario Rovelli');
+  for (const t of ['Numero di cellulare di Mario Rovelli', 'cellulare di anna verdini', 'Numero di cellulare di Mario Rovelli, idraulico', 'Cellulare di Anna Verdini architetta', 'Cellulare di lavoro di Mario Rovelli', "Cellulare dell'elettricista Mario Rovelli"]) {
+    expect(vitaPrivata(t), t).toBe(false);
+    expect(vaCercato(t), t).toBe(true);
+  }
+  for (const t of ['Telefono della mia ex', 'Cellulare di Mario Rovelli e dove abita, è un idraulico', 'Dove abita Mario Rovelli, avvocato?', 'Cellulare privato di Mario Rovelli, idraulico', 'Cellulare di Anna Verdini, la mia ex, avvocata']) expect(vitaPrivata(t), t).toBe(true);
+});
+
+it('codice fiscale di un ente e targa di una provincia non sono dati di una persona', () => {
+  for (const t of ['Codice fiscale di Rovelli Srl', 'Codice fiscale di Fondazione Verdini', 'Codice fiscale del Comune di Bologna']) {
+    expect(vitaPrivata(t), t).toBe(false);
+    expect(vaCercato(t), t).toBe(true);
+  }
+  for (const t of ['Targa di Bologna', 'Come si legge una targa di Roma?', 'Come verifico se una targa è assicurata?', 'Come si calcola il codice fiscale?']) expect(vitaPrivata(t), t).toBe(false);
+  for (const t of ['Codice fiscale di Mario Rovelli', 'Targa di Mario Rovelli', 'Targa di Roma Verdini']) expect(vitaPrivata(t), t).toBe(true);
 });
