@@ -62,6 +62,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
 ## Coerenza delle risposte
+[Codex] Scarta proposte incompatibili anche in elenchi e condimenti. Mantiene consultive le menzioni ambigue e conserva le sostituzioni.
 [Codex] 2026-12-29 — Controlli su date italiane, preferenze vegetariane, fonti prive di testo, documenti di viaggio e pontefice in carica. Date e ingredienti segnalati senza eliminare risposte ambigue. Da riconfrontare prima della pubblicazione.
 ## Proposte GitHub
 

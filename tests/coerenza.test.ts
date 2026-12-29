@@ -69,3 +69,15 @@ it('non scarta risposte per una seconda data o un ingrediente citato', () => {
   expect(cautela(v, tofu, true, ora)).toBeNull();
   expect(incongruenza(v, 'Fonti: ', true, ora)).toBeTruthy();
 });
+
+it('[Codex] scarta anche una sola proposta incompatibile tra più piatti', () => {
+  const q = 'Che cosa cucino per cena?';
+  for (const t of ['Pennette alla crema di prosciutto', 'Frittata arricchita con la pancetta',
+    'Pasta al pesto.\n* Bruschette con **tonno**', 'Evita il pesce. Pollo al forno.']) {
+    expect(incongruenza(q, t, true, ora)).toBeTruthy();
+    expect(incongruenza(q, t, false, ora)).toBeNull();
+  }
+  for (const t of ['Senza tonno né salmone, con carne vegetale.', 'Evita la pasta al tonno.',
+    'Al posto del pollo usa tofu.', 'Il pesce non va bene', 'Sostituisci la pasta al salmone con riso.'])
+    expect(incongruenza(q, t, true, ora)).toBeNull();
+});

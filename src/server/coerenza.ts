@@ -26,14 +26,28 @@ export function vegetariano(q: string, ricordi: { testo: string }[]) {
     ricordi.some(r => /^(?:(?:l['’]utente )?(?:è|sono) )?vegetarian[oa][.! ]*$/i.test(r.testo.trim()));
 }
 
+// La sola menzione resta consultiva. Scarta un ingrediente consigliato,
+// anche nel secondo piatto di un elenco, ma non una sostituzione.
+function propostaAnimale(prosa: string) {
+  for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|oppure|però)\b/i)) {
+    for (const m of frase.matchAll(animale)) {
+      const prima = frase.slice(0, m.index).trim();
+      const dopo = frase.slice(m.index! + m[0].length).trim();
+      if (/^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
+          /\b(?:evita\w*|senza|sostituisci|sostituire|invece di|al posto|non|niente|escludi)\b[^,:]*$/i.test(prima)) continue;
+      if (/\b(?:con|aggiungi|unisci|usa)(?:\s+(?:il|la|lo|i|gli|le|del|della|dei|delle))?$/i.test(prima) ||
+          /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto) (?:al|alla|alle|ai|di)$/i.test(prima) ||
+          /^(?:[-•]|\d+\))?$/.test(prima) && /^(?:al forno|alla griglia|in padella|arrosto|ai ferri)\b/i.test(dopo)) return true;
+    }
+  }
+  return false;
+}
+
 export function incongruenza(q: string, risposta: string, veg: boolean, ora: Date): string | null {
   const prosa = risposta.replace(/[*_]/g, '').split(/(?:^|\n)\s*(?:#{1,6}\s*)?fonti\s*:/i)[0];
   const t = prosa.replace(/\s+/g, ' ').trim();
   if (/^(?:【[^】]*】\s*)*$/.test(t)) return 'Manca il testo della risposta.';
-  // Solo un piatto intero, senza qualificatori, oppure una data esplicitamente
-  // equiparata al giorno richiesto. Le altre menzioni restano consultive.
-  if (veg && /^(?:pasta|riso|risotto|filetto|insalata|panino|pizza) (?:al|alla|di|con) [a-z]+[.!]?$/i.test(t)
-      && t.search(animale) >= 0) return 'Proponi un piatto vegetariano.';
+  if (veg && propostaAnimale(prosa)) return 'Proponi soltanto piatti vegetariani, anche nelle varianti e nei condimenti.';
   const data = /^(oggi|domani|dopodomani|ieri)[:,]?\s+/i.exec(t);
   if (data && q.toLowerCase().split(/\W+/).includes(data[1].toLowerCase())) {
     const m = [...t.slice(data[0].length).matchAll(dataScritta)][0];

@@ -375,3 +375,10 @@ it('conserva la sostituzione vegetariana', async () => {
   ai = () => tofu;
   expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain(tofu);
 });
+
+it('[Codex] non consegna il menù misto come riserva', async () => {
+  ai = () => 'Riso alle verdure. Oppure bruschette con tonno.';
+  const r = await vai('Non cercare. Sono vegetariano, cosa mangiare?');
+  expect(r.testo).not.toContain('tonno');
+  expect(r.testo).toContain('coerente');
+});
