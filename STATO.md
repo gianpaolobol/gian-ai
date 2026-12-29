@@ -23,7 +23,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Blocchi
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
-- GitHub: collegamento previsto acceso per decisione di Gian. Finché resta K1, non rinominare o sostituire le repo mentre Gian AI le usa. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
+- GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
 ## Precisazione sui link della PR 56
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
