@@ -96,7 +96,7 @@ const TOKEN_OPERA = 4_000, CARATTERI_CONTESTO_OPERA = 9_000;
 export function classifica(testo: string, vocale = false): Attitudine {
   if (vocale) return 'veloce';
   if (/```|\b(codice|funzione|script|bug|typescript|javascript|python|php|sql|html|css|regex|api)\b/i.test(testo)) return 'codice';
-  if (/\b(perch[eé]|confronta|analizza|calcola|dimostra|valuta|strategia|pro e contro|passo passo|normativa|progetta)\b/i.test(testo) || testo.length > 900) return 'ragionamento';
+  if (/\bperché(?![\p{L}\p{N}_])/iu.test(testo) || /\b(perche|confronta|analizza|calcola|dimostra|valuta|strategia|pro e contro|passo passo|normativa|progetta)\b/i.test(testo) || testo.length > 900) return 'ragionamento';
   if (/\b(scrivi|riscrivi|email|lettera|racconto|traduci|riassumi|post|titolo|articolo)\b/i.test(testo)) return 'scrittura';
   return testo.length < 160 ? 'veloce' : 'ragionamento';
 }
@@ -281,8 +281,13 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // lo stesso modello con identificatori di prenotazione diversi.
   const saturi = new Set<string>();
   const limita = (id: string, r: Response) => {
-    pause[id] = attesaDa(r);
-    saturi.add(MOTORI.find(x => x.id === id)?.ia?.id ?? id);
+    // [Codex] La pausa deve valere anche al turno successivo per entrambi
+    // i nomi del modello. I contatori di prenotazione rimangono distinti.
+    const modello = MOTORI.find(x => x.id === id)?.ia?.id ?? id;
+    const secondi = attesaDa(r);
+    saturi.add(modello);
+    pause[modello] = secondi;
+    for (const motore of MOTORI) if (motore.ia?.id === modello) pause[motore.id] = secondi;
   };
   /** Ricordi davvero usati, dati di altre app, GitHub, file, o una conversazione non dimostrabilmente libera. */
   const privata = o.riservata !== false || scelti.length > 0 || Boolean(app || o.fonti || allegato);
@@ -541,7 +546,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (tempo < 1_000 && !o.attesaMs) break;
     esterne--;
     stop?.throwIfAborted();
-    restanti = restanti.filter(c => !saturi.has(c.id));
+    // [Codex] Non spendere l'ultima prenotazione se manca spazio per
+    // il controllo del conto. Dopo un 429, a parità di possibilità, usare
+    // l'ultimo tentativo su un altro fornitore già ammesso.
+    restanti = restanti.filter(c => !saturi.has(c.id) &&
+      (c.fornitore !== 'openrouter' || contoRecente(env) || (!o.esterna && esterne >= 2)));
+    if (esterne <= 2 && saturi.size && !o.scelto && !o.esterna && !lungo && !vedenti && suoi.length === scelti.length) {
+      const limitati = new Set(MODELLI.filter(m => saturi.has(m.id)).map(m => m.fornitore));
+      restanti.sort((a, b) => Number(limitati.has(a.fornitore)) - Number(limitati.has(b.fornitore)));
+    }
     if (!restanti.length) break;
     const id = await quote.prenota(restanti, pause);
     pause = {};

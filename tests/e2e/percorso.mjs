@@ -99,6 +99,7 @@ try {
   await p.getByRole('button', { name: 'Interrompi' }).waitFor(); await p.waitForTimeout(300); await foto('5-attesa');
   await p.getByText('GPT-OSS 120B · Cloudflare').waitFor(); await p.waitForTimeout(400); await foto('6-risposta');
   assert.deepEqual(stato.chiamate, ['openai/gpt-oss-120b', '@cf/openai/gpt-oss-120b']); assert.equal(stato.pause['groq-120b'], 90);
+  assert.equal(stato.pause['web-groq'], 90, 'la ricerca rispetta la pausa del modello');
   passo('429 sul primo modello, risponde il secondo');
 
   await p.getByRole('button', { name: 'Copia la risposta' }).click(); await p.getByRole('button', { name: 'Copiato', exact: true }).waitFor();
@@ -384,7 +385,12 @@ try {
   }
   assert.notEqual(modelli[0], modelli[1]);
   // Con i ricordi accesi una domanda da cercare si cerca subito, anche al secondo messaggio: ai motori mai i ricordi.
-  { const cercate = stato.ricerche.length; await premi('Nuova chat'); await scrivi('Come si scrive un sollecito?'); await p.getByText('Tre passi').waitFor(); await scrivi('Che film ci sono stasera in TV?');
+  { const cercate = stato.ricerche.length; await premi('Nuova chat'); await scrivi('Come si scrive un sollecito?'); await p.getByText('Tre passi').waitFor();
+    // [Codex] Il simulatore registra secondi, senza un orologio che li faccia scadere.
+    // Verifica la condivisione e simula la scadenza del solo 120B prima della guida TV.
+    assert.equal(stato.pause['web-groq'], stato.pause['groq-120b']);
+    delete stato.pause['web-groq']; delete stato.pause['groq-120b'];
+    await scrivi('Che film ci sono stasera in TV?');
     await p.getByRole('link', { name: 'guidatv.example.it' }).last().waitFor(); assert(stato.ricerche.length > cercate); for (let k = 0; k < 30 && !stato.messaggi.at(-1).prova; k++) await p.waitForTimeout(100); assert.match(stato.messaggi.at(-1).prova, /^m\./, 'la chat non diventa sconosciuta'); assert.doesNotMatch(JSON.stringify(stato.ricerche.at(-1)), /via Emilia/); }
   passo('proposta approvata e stessa memoria consegnata ad AI diverse');
 
