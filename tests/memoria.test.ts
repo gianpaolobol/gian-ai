@@ -208,17 +208,28 @@ it.each([
   expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
 });
 
-it('[Codex] il fornitore riceve il fatto pertinente e la regola, senza gli altri progetti', async () => {
-  const r = await (await vai({ modello: 'groq-120b' }, 'A che punto è il libro sui funghi?')).json();
-  expect(r.memoria).toBe(2);
-  expect(sistema()).toContain(R[1].testo);
-  expect(sistema()).toContain(R[2].testo);
-  expect(sistema()).not.toContain(R[0].testo);
-});
-it('[Codex] mantiene regole, restrizioni e richieste generali', () => {
-  const dati: Ricordo[] = [...R, { id: 4, tipo: 'fatto', testo: 'Allergia alle noci' }];
-  const ids = (q: string) => scegliRicordi(dati, q, 2500).map(x => x.id);
-  expect(ids('Mostrami il laboratorio')).toEqual([2, 1, 4]);
-  expect(ids('Ricetta per la cena al laboratorio')).toHaveLength(4);
-  expect(ids('Cosa sai di me oltre al laboratorio?')).toHaveLength(4);
+it('[Codex] solo i fatti con ambito esplicito sono filtrati, mai i vincoli personali', async () => {
+  const dati: Ricordo[] = [
+    { id: 10, tipo: 'fatto', testo: 'Ama il dolce al cioccolato' },
+    { id: 11, tipo: 'fatto', testo: 'Ha avuto shock anafilattico dopo aver ingerito nocciole' },
+    { id: 12, tipo: 'regola', testo: 'Rispondere in breve' },
+    { id: 13, tipo: 'fatto', testo: 'Spesa massima 30 euro entro venerdì' },
+    { id: 14, tipo: 'fatto', testo: 'Ha un impegno alle 16' },
+    { id: 15, tipo: 'fatto', testo: '[solo progetto: alfa] Libro sui funghi' },
+    { id: 16, tipo: 'fatto', testo: '[solo progetto: beta] Laboratorio di stampa' },
+  ];
+  for (const righe of [dati, [...dati].reverse()]) {
+    memoria = () => Response.json(righe);
+    await vai({ modello: 'groq-120b' }, 'Che dolce mi consigli?');
+    for (const r of dati) expect(sistema()).toContain(r.testo);
+    await vai({ modello: 'groq-120b' }, '[progetto: alfa] Che dolce mi consigli?');
+    for (const r of dati.slice(0,6)) expect(sistema()).toContain(r.testo);
+    expect(sistema()).not.toContain('Laboratorio di stampa');
+    await vai({ modello: 'groq-120b', memoria: false }, '[progetto: alfa] Che dolce mi consigli?');
+    for (const r of dati) expect(sistema()).not.toContain(r.testo);
+  }
+  expect(scegliRicordi(dati, '[progetto: alfa] domanda\nDomanda nuova', 2500, 'Domanda nuova')).toHaveLength(dati.length);
+  for (const q of ['[progetto: gamma] Come va?', '[progetto: alfa] [progetto: beta] Confrontali', 'Parlami di alfa']) {
+    expect(scegliRicordi(dati, q, 2500)).toHaveLength(dati.length);
+  }
 });

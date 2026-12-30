@@ -11,7 +11,7 @@ import { colori } from '@/lib/tema';
 
 const TIPI: { tipo: TipoRicordo; nome: string; titolo: string; nota: string }[] = [
   { tipo: 'regola', nome: 'Regola', titolo: 'Regole', nota: 'Come vuoi che lavori. Valgono sempre.' },
-  { tipo: 'fatto', nome: 'Fatto', titolo: 'Fatti', nota: 'Cose da sapere su di te e sui tuoi progetti. Si usano quando servono.' },
+  { tipo: 'fatto', nome: 'Fatto', titolo: 'Fatti', nota: 'Per distinguere i progetti, inizia un fatto con [solo progetto: alfa] e la domanda con [progetto: alfa]. Usa nomi singoli senza spazi o accenti. Se il progetto è riconosciuto, si escludono i fatti marcati per altri progetti. Senza selezione i fatti restano generali. Non usare il prefisso per vincoli personali o dati riservati.' },
 ];
 type Bozza = { id?: number; tipo: TipoRicordo; testo: string };
 
