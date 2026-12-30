@@ -1,4 +1,5 @@
 import type { Avanza } from '@/lib/flusso';
+import { avverti, verificaSignificato } from './semantica';
 import { confermaNome, soloConferma } from './attualita';
 import { cautela, giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
@@ -346,11 +347,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const pontefice = controlla && papaAttuale(ultima);
   const verifica = (t: string) => {
     if (!controlla) return null;
-    return incongruenza(ultima, t, veg, ora) ||
+    return incongruenza(ultima, t, veg, ora) || verificaSignificato(ultima, t, ora) ||
       (pontefice && !confermaNome(t, trovati) ? 'Riporta soltanto il nome pontificale completo confermato dalle fonti vaticane attuali.' :
         soloConferma(domande, t) ? 'Dai la previsione per la località già indicata o spiega quali dati mancano.' : null);
   };
   const precisa = (r: Risposta): Risposta => {
+    if (controlla && r.testo) r = { ...r, testo: avverti(ultima, r.testo) };
     const nota = controlla && r.id && cautela(ultima, r.testo, veg, ora);
     return nota ? { ...r, testo: r.testo + '\n\n' + nota } : r;
   };

@@ -399,3 +399,17 @@ it('mantiene una spiegazione che esclude il piatto', async () => {
   ai = () => testo;
   expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain(testo);
 });
+
+it('[Codex] la contraddizione sull’origine degli ingredienti non torna di scorta', async () => {
+  ai = () => 'Uova strapazzate. Le ricette non contengono derivati animali.';
+  const r = await vai('Non cercare. Cosa cucinare?');
+  expect(r.testo).not.toContain('strapazzate');
+  expect(r.testo).toContain('coerente');
+});
+
+it('[Codex] antepone la cautela anche senza ricerca', async () => {
+  ai = () => 'La latenza è variabile.';
+  const r = await vai('Non cercare. Sintomi della sindrome falloidea?');
+  expect(r.testo).toMatch(/^Se sospetti.*112/);
+  expect(r.testo).toContain('latenza');
+});
