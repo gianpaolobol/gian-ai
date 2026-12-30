@@ -96,7 +96,7 @@ const TOKEN_OPERA = 4_000, CARATTERI_CONTESTO_OPERA = 9_000;
 export function classifica(testo: string, vocale = false): Attitudine {
   if (vocale) return 'veloce';
   if (/```|\b(codice|funzione|script|bug|typescript|javascript|python|php|sql|html|css|regex|api)\b/i.test(testo)) return 'codice';
-  if (/\b(perch[eé]|confronta|analizza|calcola|dimostra|valuta|strategia|pro e contro|passo passo|normativa|progetta)\b/i.test(testo) || testo.length > 900) return 'ragionamento';
+  if (/\bperché(?![\p{L}\p{N}_])/iu.test(testo) || /\b(perche|confronta|analizza|calcola|dimostra|valuta|strategia|pro e contro|passo passo|normativa|progetta)\b/i.test(testo) || testo.length > 900) return 'ragionamento';
   if (/\b(scrivi|riscrivi|email|lettera|racconto|traduci|riassumi|post|titolo|articolo)\b/i.test(testo)) return 'scrittura';
   return testo.length < 160 ? 'veloce' : 'ragionamento';
 }

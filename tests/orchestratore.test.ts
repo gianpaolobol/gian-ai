@@ -37,7 +37,7 @@ function banco(risposte: (modello: string) => Response | Promise<Response>, cont
     return risposte(corpo.model);
   }) as unknown as typeof fetch;
   const vai = (o = {}) => rispondi(domanda, quote, { proprietario: false, consenso: TUTTI, env, fetch: finta, ...o });
-  return { chiamate, pause, quote, vai };
+  return { chiamate, pause, quote, vai, finta };
 }
 
 describe('costo zero', () => {
@@ -262,9 +262,23 @@ it('[Codex] con spazio per Tavily il 120B saturo non viene riprenotato dopo la r
 
 it('[Codex] dopo 429 usa l’ultima occasione su un altro fornitore disponibile senza bloccare gli altri modelli', async () => {
   const b = banco(m => m.includes('gemini') ? ok('Risposta alternativa') : new Response('{}', { status: 429 }));
-  const r = await b.vai({ esterne: 4, proprietario: true, riservata: false });
+  expect(classifica('Perché?')).toBe('ragionamento');
+  expect(classifica('perchémai')).toBe('veloce');
+  // Senza riordino, nella categoria ragionamento Qwen precede Gemini.
+  const r = await rispondi([{ ruolo: 'user', testo: 'Perché?' }], b.quote, {
+    esterne: 4, proprietario: true, riservata: false, consenso: TUTTI, env,
+    fetch: b.finta,
+  });
   expect(b.chiamate).toHaveLength(2);
   expect(r.fornitore).toBe('Gemini');
   expect(b.pause.has('fornitore:groq')).toBe(false);
-  expect(b.pause.has('web-groq')).toBe(false);
+  expect(b.pause.get('web-groq')).toBe(60);
+  expect(b.pause.has('groq-qwen')).toBe(false);
+});
+
+it('[Codex] non riserva OpenRouter se manca una richiesta per verificare il conto gratuito', async () => {
+  const b = banco(() => ok('Risposta senza controllo extra'));
+  const r = await b.vai({ esterne: 2, scelto: 'openrouter-free', proprietario: true, riservata: false });
+  expect(r.id).not.toBe('openrouter-free');
+  expect(b.chiamate).toHaveLength(1);
 });

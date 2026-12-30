@@ -79,7 +79,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
 
 ## Capacità dei fornitori
-[Codex] 2026-12-30 — Pausa 429 condivisa tra chat e ricerca sullo stesso modello. Ultimo tentativo su un altro fornitore ammesso quando possibile, senza aumentare il budget. Solo in prova locale.
+[Codex] 2026-12-30 — Pausa 429 condivisa tra chat e ricerca sullo stesso modello. Ultimo tentativo su un altro fornitore ammesso quando possibile, senza aumentare il budget. Solo in prova locale. Verificata anche la classificazione di «Perché?» nel percorso senza storico di apprendimento e il budget per il conto OpenRouter.
 
 [Codex] 2026-12-29 — Riprende la visualizzazione di #42, preservando il piano personale e i limiti già in vigore. Solo dopo verifica di 0013 impostare RICERCA_0013=applicata per mostrare il tetto di 62 anziché 40.
 
