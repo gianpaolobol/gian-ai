@@ -43,6 +43,8 @@ export const POST = rottaApi(async (req) => {
     if (fornitoreAttivo('openrouter') && puoRispondere('openrouter', perimetro) && !contoRecente(env, CONTO_VALIDO)) { esterne--; if (!(await contoGratuito('openrouter', env, turno.fetch, CONTO_VALIDO, (p) => Object.assign(pause, p)))) env = { ...env, [FORNITORI.openrouter.chiave]: '' }; }
     const v = await rispondi(r.messaggi, quotePer(turno, pause, chi.consenso), {
       fetch: turno.fetch,
+      spazioMisure: () => { turno.spazioMisure = true; },
+      misure: process.env.MONITOR_0018 === 'applicata' ? turno.misure : undefined,
       // La chiave è del proprietario, ma le eccezioni decise per la sua chat non valgono per testi mandati da un programma.
       proprietario: false, consenso, env, esterne, ultime: (p) => Object.assign(pause, p), esterna: { istruzioni: r.istruzioni, web: chi.web, ordine },
       ricordi: chi.ricordi ?? undefined, riservata: true, soloMemoria: false, soloSeChiesta: true, soloUltima: true,

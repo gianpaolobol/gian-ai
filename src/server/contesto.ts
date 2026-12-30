@@ -53,8 +53,8 @@ export async function leggiRicordi(req: Request): Promise<Ricordo[] | null> {
 }
 
 /** Risposte del database, buone o cattive: tornano solo con il corpo già letto o annullato. Così nessuna è ancora in viaggio quando il turno finisce. */
-async function comeServer(percorso: string, init: RequestInit = {}, altre: Record<string, string> = {}) {
-  const { url, segreta } = config(), signal = AbortSignal.timeout(8_000);
+async function comeServer(percorso: string, init: RequestInit = {}, altre: Record<string, string> = {}, attesa = 8_000) {
+  const { url, segreta } = config(), signal = AbortSignal.timeout(attesa);
   return intera(await fetch(`${url}${percorso}`, {
     ...init,
     headers: { apikey: segreta, authorization: `Bearer ${segreta}`, 'content-type': 'application/json', ...altre },
@@ -255,6 +255,7 @@ export async function chiudiApi(turno: Turno, pause: Pause, consegna: boolean): 
 /** Ciò che questo server ha finito senza riuscire a dirlo. Lo sa solo lui: lo ripete quando qualcuno guarda le chiavi o elimina l'account. */
 const nonDetti = new Map<string, { utente: string; delta: number | null; pause: Pause }>();
 const di = async (id: string, delta: number | null, pause: Pause) => { await rpc('fine_turno', { p_turno: id, p_delta: delta === null ? null : Math.round(delta), p_pause: pause }); nonDetti.delete(id); };
+export const statisticheOggi = () => rpc<import('./monitor').Statistica[]>('misure_oggi', {});
 /**
  * L'ultima richiesta di una domanda. Prima questo server smette davvero, poi lo dice. Se non arriva si ripete una volta, se c'è ancora spazio nelle dieci
  * richieste, e poi alla prima occasione: intanto chi annulla resta in attesa, mai una conferma falsa. `delta` corregge i secondi nel giorno della prenotazione.
@@ -265,7 +266,21 @@ async function finisci(turno: Turno, delta: number | null, pause: Pause): Promis
   try {
     nonDetti.set(turno.id, { utente: turno.utente, delta, pause }); if (nonDetti.size > 200) nonDetti.delete(nonDetti.keys().next().value!);
     turno.richieste++;
-    await di(turno.id, delta, pause).catch(() => (turno.richieste < 10 ? di(turno.id, delta, pause) : Promise.reject())).catch(() => console.warn(`[turno] ${turno.id}: fine non registrata`));
+    // [Codex] Prima la chiusura ordinaria. Un retry usa lo spazio residuo al posto del monitor.
+    try { await di(turno.id, delta, pause); }
+    catch {
+      if (turno.richieste < 10) {
+        turno.richieste++;
+        try { await di(turno.id, delta, pause); return; } catch { /* recupero con ripetiFini */ }
+      }
+      console.warn(`[turno] ${turno.id}: fine non registrata`);
+      return;
+    }
+    if (turno.spazioMisure && turno.misure.length && turno.richieste < 10) {
+      turno.richieste++;
+      await comeServer('/rest/v1/rpc/registra_misure', { method: 'POST',
+        body: JSON.stringify({ p_turno: turno.id, p_misure: turno.misure }) }, {}, 800).catch(() => {});
+    }
   } finally { turno.concludi(); }
 }
 /** Quelle di una persona, e quelle di cui non si era ancora saputo di chi fossero. Al massimo due per volta: chi chiama ha poche richieste. */

@@ -8,7 +8,13 @@ import type { Consenso } from '@/lib/consenso';
 /** Una riga di `uso_modelli`: quante richieste ha già fatto oggi un modello, contate dal database a ogni invio. */
 export type Riga = { modello: string; giorno: string; richieste_giorno: number; pausa_fino: string | null };
 export type Quota = { usate: number; totale: number };
-export type Uso = { avvisi: string[]; modelli: (Quota & { id: string; nome: string; pausa: boolean })[]; ai: Quota; ricerche: Quota; voce: Quota; immagini: Quota; /** Fornitori fermi: ciò che non hanno usato non è disponibile. */ fermi: string[]; ricarica: string };
+export type Uso = {
+  aggiornato: string;
+  attivo?: boolean;
+  misure?: import('./monitor').Statistica[] | null;
+  tavily?: Awaited<ReturnType<typeof import('./monitor').leggiTavily>>;
+  web: (Quota & { id: string; nome: string; pausa: boolean })[];
+  avvisi: string[]; modelli: (Quota & { id: string; nome: string; pausa: boolean })[]; ai: Quota; ricerche: Quota; voce: Quota; immagini: Quota; /** Fornitori fermi: ciò che non hanno usato non è disponibile. */ fermi: string[]; ricarica: string };
 
 /** Il tetto di ricerche al giorno del proprietario, lo stesso di `prenota_ricerca`. */
 // Prima della 0013 vale 40. Il rilascio conferma esplicitamente la migrazione.
@@ -34,7 +40,8 @@ export function contaUso(righe: Riga[], cercate: number, consenso: Consenso, env
   };
   const chiuso = { proprietario: true, consenso, chiuso: true };
   // Per le ricerche ci sono due limiti, quello dei motori e quello della persona: vale il più stretto.
-  const motori = somma(motoriAttivi(env).filter((m) => puoCercare(m.id, chiuso, env)));
+  const web = motoriAttivi(env).filter((m) => puoCercare(m.id, chiuso, env));
+  const motori = somma(web);
   const mezzanotte = new Date(`${oggi}T00:00:00Z`).getTime() + 86_400_000;
   const attivi = disponibili({ proprietario: true, consenso, env });
   const avvisi: string[] = [];
@@ -44,7 +51,15 @@ export function contaUso(righe: Riga[], cercate: number, consenso: Consenso, env
     if (quando >= ora && quando - ora <= 7 * 86_400_000)
       avvisi.push('Rinnova la verifica gratuita di ' + FORNITORI[nome].nome + ' prima del ' + new Date(quando).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' }) + '.');
   }
+  // [Codex] La soglia usa i tetti configurati, mai il saldo dell'account.
+  for (const m of [...new Map([...attivi, ...web].map(x => [x.id, x])).values()]) {
+    const { usate } = somma([m]);
+    if (usate >= m.giorno * 0.8) avvisi.push(m.id + ' · ' + (usate >= m.giorno ? 'limite interno raggiunto' : 'resta al massimo il 20% del limite interno'));
+  }
   return {
+    aggiornato: new Date(ora).toISOString(),
+    web: web.map(m => ({ id: m.id, nome: m.id === 'web-tavily' ? 'Tavily' : m.id === 'web-groq' ? 'Groq 120B web' : 'Groq 20B condiviso con la chat',
+      pausa: [m.id, 'fornitore:' + m.fornitore].some(id => Date.parse(per.get(id)?.pausa_fino ?? '') > ora), ...somma([m]) })),
     avvisi,
     modelli: attivi.map(m => ({ id: m.id, nome: m.etichetta + ' · ' + FORNITORI[m.fornitore].nome,
       pausa: [m.id, 'fornitore:' + m.fornitore].some(id => Date.parse(per.get(id)?.pausa_fino ?? '') > ora), ...somma([m]) })),

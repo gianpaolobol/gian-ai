@@ -40,6 +40,8 @@ export class Turno {
   fine: Promise<void> | null = null;
   /** Richieste esterne fatte per questa domanda, database compreso: chi ha ancora spazio può ripetere la fine. */
   richieste = 0;
+  spazioMisure = false;
+  readonly misure: import('./monitor').Misura[] = [];
   /** Di chi è, appena si sa. */
   utente = '';
   /** Si risolve quando non c'è più nulla da dire al database. */
