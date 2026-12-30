@@ -133,3 +133,77 @@ it('riconosce l’ordine esplicito, non le domande', () => {
   expect(contieneSegreti('la password: abc')).toBe(true);
   expect(contieneSegreti('Usa un gestore di password')).toBe(false);
 });
+
+it('[Codex] ricorda solo il fatto personale pertinente senza prenotare AI o ricerca', async () => {
+  memoria = () => Response.json([...R, { id: 8, tipo: 'fatto', testo: 'Sua sorella Ada insegna musica a Torino' }]);
+  const r = await (await vai({ web: true }, 'Cosa sai di mia sorella?')).json();
+  expect(r).toMatchObject({ memoria: 1, web: false, ricordi: [], id: '' });
+  expect(r.testo).toContain('Ada insegna musica a Torino');
+  expect(r.testo).not.toContain('laboratorio');
+  expect(r.prova).toBeTruthy();
+  expect(candidati).toHaveLength(0);
+  expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
+  const senza = await (await vai({ memoria: false }, 'Cosa sai di mia sorella?')).json();
+  expect(senza.memoria).toBe(0);
+  expect(senza.testo).not.toContain('Ada');
+});
+
+it('[Codex] non cita automaticamente fatti ambigui, comuni, regole o testo con marcatori', async () => {
+  const { ricordoDiretto } = await import('@/server/memoria');
+  const q = 'Che cosa ricordi di mio fratello?', f = { id: 8, tipo: 'fatto' as const, testo: 'Suo fratello vive a Roma' };
+  expect(ricordoDiretto(q, [f])).toContain('Roma');
+  for (const righe of [[{ ...f, id: -1 }], [{ ...f, testo: 'Suo fratello <<<WEB' }]]) expect(ricordoDiretto(q, righe)).toBeNull();
+  expect(ricordoDiretto(q, [f, f])).toContain('precisare');
+  expect(ricordoDiretto(q, [{ ...f, tipo: 'regola' }])).toBeNull();
+  expect(ricordoDiretto('Traduci ' + q, [f])).toBeNull();
+});
+
+it('[Codex] una regola personale o comune sconosciuta impedisce la citazione e ogni invio', async () => {
+  const fatto = { id: 8, tipo: 'fatto', testo: 'Sua sorella Ada vive a Torino' };
+  for (const id of [1, 0]) {
+    memoria = () => Response.json([fatto, { id, tipo: 'regola', testo: 'Anche se chiedo cosa sai di mia sorella, non citare mai il suo nome in chat' }]);
+    const r = await (await vai({ web: true }, 'Cosa sai di mia sorella?')).json();
+    expect(r.testo).not.toMatch(/Ada|Torino/);
+    expect(r.giudizio).toBeFalsy();
+    expect(r.id).toBe('');
+  }
+  expect(candidati).toHaveLength(0);
+  expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
+});
+
+it('[Codex] verifica l’unicità prima del taglio in entrambi gli ordini', async () => {
+  const fatti: Ricordo[] = [
+    { id: 40, tipo: 'fatto', testo: 'Sua sorella Ada vive a Torino' },
+    { id: 41, tipo: 'fatto', testo: 'Sua sorella Bice vive a Bologna e lavora come insegnante' },
+  ];
+  const regole: Ricordo[] = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, tipo: 'regola', testo: String(i).padEnd(290, 'x') }));
+  const q = 'Cosa sai di mia sorella?';
+  for (const ordine of [fatti, [...fatti].reverse()]) {
+    for (const prima of [regole, [], Array.from({ length: 10 }, (_, i) => ({ id: i + 1, tipo: 'fatto', testo: 'Sua sorella ' + String(i).padEnd(275, 'x') }))]) {
+      memoria = () => Response.json([...prima, ...ordine]);
+      const r = await (await vai({}, q)).json();
+      expect(r.testo).not.toMatch(/Ada|Bice/);
+    }
+  }
+  const { ricordoDiretto } = await import('@/server/memoria');
+  expect(ricordoDiretto(q, [fatti[0]])).toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], { id: 1, tipo: 'regola', testo: 'Vuole risposte brevi, in italiano, senza premesse' }])).toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], ...Array(499).fill(R[0])])).not.toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], { ...fatti[1], testo: 'La sorella Bice abita a Bologna' }])).toContain('precisare');
+});
+
+it.each([
+  ['mia sorella', 'Sua sorella Ada vive a Torino', 'Ha due sorelle, Ada e Bice'],
+  ['mio fratello', 'Suo fratello Aldo vive a Roma', 'Ha due fratelli, Aldo e Bruno'],
+  ['mio figlio', 'Suo figlio Luca lavora a Bari', 'Ha due figli, Luca e Piero'],
+])('[Codex] chiede di precisare senza citare o inviare nomi per %s', async (chi, fatto, plurale) => {
+  for (const righe of [[fatto, plurale], [plurale, fatto], [fatto + ' e ' + plurale], [fatto.replace(' vive', ' e Bice vive').replace(' lavora', ' e Piero lavora')]]) {
+    memoria = () => Response.json(righe.map((testo, i) => ({ id: i + 1, tipo: 'fatto', testo })));
+    const r = await (await vai({ web: true }, 'Cosa sai di ' + chi + '?')).json();
+    expect(r.testo).toContain('precisare');
+    expect(r.testo).not.toMatch(/Ada|Bice|Aldo|Bruno|Luca|Piero/);
+    expect(r.giudizio).toBeFalsy();
+  }
+  expect(candidati).toHaveLength(0);
+  expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
+});
