@@ -606,7 +606,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const guida = controlla ? indicazioni(domande) : '';
     const sintesi = controlla && !lungo && !o.vocale && !imp?.delicato && ultima.length < 280 &&
       !/dettagli|approfond|passo (?:per|a) passo|complet|estes[oa]|spiega|analizza|codice|racconto|saggio|traduci/i.test(ultima);
-    const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero;
+    // [Codex] Su Qwen riduciamo solo la storia remota. Conserviamo l'ultimo scambio
+    // completo già ammesso e la domanda, anche se da soli superano 8.000 caratteri.
+    const recente = m.id === 'groq-qwen' && !opera && !o.esterna && !allegato && !o.fonti && !app && !vedenti
+      ? taglia(contesto, Math.max(8_000, contesto.slice(-3).reduce((n, x) => n + x.testo.length, 0))) : contesto;
+    const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? recente : intero;
     esterne--;
     const partenzaMisura = performance.now();
     try {
