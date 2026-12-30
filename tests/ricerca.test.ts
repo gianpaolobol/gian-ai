@@ -52,6 +52,16 @@ const vai = async (testo = TV, extra: object = {}) => {
 };
 const motori = () => chiamate.map((c) => (c.url.includes('tavily') ? 'tavily' : c.corpo.tools ? 'groq-web' : c.corpo.model));
 
+it('[Codex] non reinserisce il modello che ha chiesto la ricerca se il suo alias web riceve 429', async () => {
+  let n = 0;
+  ai = () => ++n === 1 ? '<<<WEB programma serale' : 'Elf Me alle 21:30.';
+  groqWeb = () => new Response('{}', { status: 429, headers: { 'retry-after': '1' } });
+  const r = await vai('Raccontami qualcosa', { modello: 'groq-120b', memoria: false });
+  expect(motori()).toEqual(['openai/gpt-oss-120b', 'groq-web', expect.not.stringContaining('120b')]);
+  expect(rpc.filter(x => x.nome === 'prenota_modello').at(-1)?.a.p_candidati.map((c: any) => c.id)).not.toContain('groq-120b');
+  expect(r.testo).toContain('Elf Me');
+});
+
 describe('quando cercare', () => {
   it('riconosce le domande che cambiano nel tempo', () => {
     for (const t of [TV, 'Che tempo fa domani a Bologna?', 'notizie principali', 'Cerca un idraulico a Modena', 'Chi è l’attuale sindaco di Bologna?', 'quanto costa il PLA', 'Vorrei sapere cosa c’è in tv', 'Orari della biblioteca Salaborsa']) expect(vaCercato(t), t).toBe(true);

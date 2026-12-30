@@ -305,7 +305,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const id = await quote.prenota(liberi.map(({ id, fornitore, minuto, giorno }) => ({ id, fornitore, minuto: Math.min(minuto, 5), giorno: Math.min(giorno, RILETTURE_AL_GIORNO) })), pause).catch((e) => { if (e instanceof Revocata) throw e; return null; });
     pause = {};
     const g = liberi.find((x) => x.id === id);
-    if (!g) return null;
+    if (!g || saturi.has(g.id)) return null;
     let r: Response, corpo: any;
     esterne--;
     try {
@@ -537,10 +537,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (tempo < 1_000 && !o.attesaMs) break;
     esterne--;
     stop?.throwIfAborted();
+    restanti = restanti.filter(c => !saturi.has(c.id));
+    if (!restanti.length) break;
     const id = await quote.prenota(restanti, pause);
     pause = {};
     const m = restanti.find((x) => x.id === id);
-    if (!m) break;
+    if (!m || saturi.has(m.id)) break;
     restanti = restanti.filter((x) => x.id !== id);
 
     // Ultimo controllo prima di ogni invio: vale anche per riserve e rifacimenti.
@@ -632,7 +634,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const r2 = await cerca(parole);
       if (r2) return chiudi(r2);
       // L'AI è libera e ha capito la domanda: le si ridà la parola, con i risultati o senza.
-      restanti = [m, ...restanti];
+      if (!saturi.has(m.id)) restanti = [m, ...restanti];
       continue;
     }
     // Le proposte di ricordi si tolgono subito: da qui in poi nessun controllo, voto o riserva le vede. Una risposta fatta solo di proposte resta vuota.
