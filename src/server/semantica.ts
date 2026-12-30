@@ -6,6 +6,16 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   if (letterale(q)) return null;
   const prosa = risposta.split(/(?:^|\n)\s*(?:#{1,6}\s*)?\**fonti\**\s*:/i)[0]
     .replace(/https?:\/\/\S+|[*_]/g, '').replace(/\s+/g, ' ').trim();
+  // [Codex] Solo richieste di calcolo isolate e risultati espliciti in cifre.
+  const conto = /^(?:quanto (?:fa|è)|calcola|risolvi)\s+(\d{1,6})\s*([+×x*-])\s*(\d{1,6})\s*[?=.]?$/i.exec(q.trim());
+  if (conto) {
+    const [, a, op, b] = conto;
+    const atteso = op === '+' ? Number(a) + Number(b) : op === '-' ? Number(a) - Number(b) : Number(a) * Number(b);
+    const risultato = /^(?:(?:il )?risultato (?:è|vale) |(?:fa|è) )?(-?\d{1,13})[.!]?$/i.exec(risposta.trim());
+    const uguaglianza = /^(\d{1,6})\s*([+×x*-])\s*(\d{1,6})\s*=\s*(-?\d{1,13})[.!]?$/i.exec(risposta.trim());
+    const valore = risultato?.[1] ?? (uguaglianza && uguaglianza[1] === a && uguaglianza[3] === b && uguaglianza[2] === op ? uguaglianza[4] : null);
+    if (valore != null && Number(valore) !== atteso) return 'Ricalcola il risultato e verifica i segni prima di rispondere.';
+  }
   // [Codex] Art. 873 c.c. italiano, solo regola generale tra costruzioni.
   // Non estendere il minimo alle distanze dai confini o alle singole finestre.
   const costruzioni = /\b(?:costruzioni|fabbricati|edifici)\b/i.test(q) &&

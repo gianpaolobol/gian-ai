@@ -533,6 +533,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         avviso = '';
         return null;
       }
+      // [Codex] Mai mettere in cache una risposta web interrotta.
+      if (corpo?.choices?.[0]?.finish_reason === 'length') { incoerente = true; continue; }
       const scritto = corpo?.choices?.[0]?.message;
       const lette = fontiGroq(scritto?.executed_tools);
       const conRicordi = !ristretta && scelti.length > 0;
@@ -656,6 +658,14 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       continue;
     }
 
+    // [Codex] Una risposta interrotta può superare i 400 caratteri.
+    // Nessuna riserva parziale, proposta di ricordo o voto negativo sulla qualità.
+    if (corpo?.choices?.[0]?.finish_reason === 'length') {
+      incoerente = true;
+      sbaglio = 'Completa la risposta in meno spazio, conservando i vincoli.';
+      if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
+      return chiudi(prudente());
+    }
     const grezzo = corpo?.choices?.[0]?.message?.content;
     const scritto = typeof grezzo === 'string' ? grezzo.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim() : '';
     const originale = opera ? sistemaOpera(scritto, opera) : scritto;
