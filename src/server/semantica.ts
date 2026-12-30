@@ -18,7 +18,7 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   if (/\b(?:tv|televisione|palinsest[oi])\b/i.test(q) &&
       (/\b(?:oggi|stasera)\b/i.test(q) || new RegExp('\\b' + giornoRoma(ora, 0) + '\\b', 'i').test(q)) &&
       !/\b(?:domani|dopodomani|prossim[ao])\b/i.test(q) &&
-      /\b(?:(?:consulta\w*|controlla\w*|riprova)\b[^.!?]{0,110}a ridosso (?:dell['’]evento|della data)|(?:data|giornata) (?:è )?(?:ancora )?(?:futura|lontana)|(?:palinsesti|programmi) (?:ufficiali )?(?:saranno pubblicati (?:solo )?(?:pochi |alcuni )?giorni prima))\b/i.test(prosa))
+      /\b(?:(?:consulta\w*|controlla\w*|riprova)\b[^!?]{0,160}a ridosso (?:dell['’]evento|della data)|(?:data|giornata) (?:è )?(?:ancora )?(?:futura|lontana)|(?:palinsesti|programmi) (?:ufficiali )?(?:saranno pubblicati (?:solo )?(?:pochi |alcuni )?giorni prima))\b/i.test(prosa))
     return 'La data richiesta è oggi a Roma. Usa le fonti della giornata oppure indica cosa manca, senza presentarla come futura.';
   const frasi = prosa.split(/[.!?;]+/);
   if (/\b(?:ricett\w*|cucin\w*|menu|menù|cena|pranzo|piatt\w*)/i.test(q) &&

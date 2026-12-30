@@ -48,7 +48,7 @@ it('[Codex] rifiuta la negazione della distanza generale anche con tre metri ass
 });
 
 it('[Codex] la data TV esplicita usa il giorno di Roma anche a cavallo della mezzanotte', () => {
-  const t = "Consulta una guida a ridosso dell'evento.";
+  const t = "Ti consiglio di consultare una guida o i siti delle reti (Rai, ecc.) a ridosso dell'evento.";
   const v = (q: string) => verificaSignificato(q, t, new Date('2026-12-29T23:30:00Z'));
   expect(v('Programmi tv in prima serata del 30 dicembre 2026')).toContain('oggi');
   expect(v('Programmi TV per domani')).toBeNull();
