@@ -1,3 +1,4 @@
+import { sistemaTotali } from '../documenti/totali';
 // [Codex] Istruzioni fisse, senza riportare in un messaggio di sistema dati della conversazione.
 export function indicazioni(q: string) {
   if (/\b(?:falloide\w*|avvelenament\w*|intossicazione da funghi)\b/i.test(q)) return 'In caso di sospetta ingestione tossica raccomanda subito Centro Antiveleni o 112, senza attendere i sintomi. Distingui latenza e durata.';
@@ -9,6 +10,7 @@ export function indicazioni(q: string) {
 }
 
 export function segnalaEsempio(testo: string, richieste: string[]) {
+  testo = testo.replace(/(^<<<FOGLIO[^\n]*\n)([\s\S]*?)(?=^<<<FINE)/gm, (_, apertura, corpo) => apertura + sistemaTotali(corpo));
   if (!richieste.some(q => /\b(?:spese|bilancio|budget|uscite)\b/i.test(q))) return testo;
   if (richieste.some(q => /\b(?:esempio|fittizi|simulati)\b/i.test(q)))
     return testo.replace(/^<<<FOGLIO[ \t]+/m, '<<<FOGLIO Esempio - ');

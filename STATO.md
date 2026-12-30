@@ -50,6 +50,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] C1-R1. Controllo dell’identità di partenza prima e dopo la preparazione e alla consegna web e nativa. Interruzione delle richieste di mappe e delle tessere al cambio. La dettatura conserva la generazione in un riferimento anche nel simulatore nativo.
 
 ## Lettura di documenti
+[Codex] Le somme verticali finali in Excel che includono se stesse si fermano alla riga precedente. Controllo su testo, anteprima e file esportato. Un unico parser calcola le coordinate anche con righe introduttive e formattazione Markdown.
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.
 ## Blocchi
