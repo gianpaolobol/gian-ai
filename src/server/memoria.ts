@@ -19,8 +19,15 @@ const radici = (t: string) => new Set(parole(t).map((p) => p.slice(0, 5)));
 export function scegliRicordi(tutti: Ricordo[], domanda: string, spazio: number): Ricordo[] {
   const cercate = radici(domanda);
   const voto = (r: Ricordo) => (r.tipo === 'regola' ? 1_000 : 0) + [...radici(r.testo)].filter((x) => cercate.has(x)).length;
+  // [Codex] Per temi specifici inviare solo i fatti pertinenti. La selezione
+  // resta conservativa se la domanda è generica o coinvolge vincoli personali.
+  const graduatoria = tutti.map((r, i) => ({ r, i, v: voto(r) }));
+  const generale = /\b(?:ricordi|memoria|sai di me|profilo|dieta|allerg\w*|intolleran\w*|salute|farmac\w*|mang\w*|ricett\w*|cucin\w*|pranzo|cena|menu|aliment\w*|viagg\w*)\b|menù/i.test(domanda);
+  const mirata = !generale && graduatoria.some(({ r, v }) => r.tipo === 'fatto' && r.id > 0 && v > 0);
   let resto = spazio;
-  return tutti.map((r, i) => ({ r, i, v: voto(r) })).sort((a, b) => b.v - a.v || a.i - b.i)
+  return graduatoria.filter(({ r, v }) => !mirata || r.tipo === 'regola' || v > 0 ||
+    /\b(?:allerg\w*|intolleran\w*|celiac\w*|vegetarian\w*|vegan\w*|evit\w*|vietat\w*|non|mai)\b/i.test(r.testo))
+    .sort((a, b) => b.v - a.v || a.i - b.i)
     .filter(({ r }) => { const n = r.testo.length + 12; if (n > resto) return false; resto -= n; return true; })
     .map((x) => x.r);
 }

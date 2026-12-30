@@ -75,6 +75,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] Scarta proposte incompatibili anche in elenchi e condimenti. Mantiene consultive le menzioni ambigue e conserva le sostituzioni. Controllata anche la negazione dopo il piatto e il cambio di azione.
 [Codex] 2026-12-29 — Controlli su date italiane, preferenze vegetariane, fonti prive di testo, documenti di viaggio e pontefice in carica. Date e ingredienti segnalati senza eliminare risposte ambigue. Da riconfrontare prima della pubblicazione.
 ## Proposte GitHub
+[Codex] Per domande mirate la memoria riduce i fatti estranei inviati alle AI. Restano le regole e i vincoli riconosciuti. Collaudo in corso.
 
 [Codex] 2026-12-29 — K4. La seconda tappa ricontrolla proprietario, messaggio e proposta quando apre il turno. Applicare 0014 dopo 0011 e prima del codice. Per tornare indietro ripristinare prima il codice, poi ritorno/0014.sql.
 

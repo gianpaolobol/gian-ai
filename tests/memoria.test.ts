@@ -207,3 +207,18 @@ it.each([
   expect(candidati).toHaveLength(0);
   expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
 });
+
+it('[Codex] il fornitore riceve il fatto pertinente e la regola, senza gli altri progetti', async () => {
+  const r = await (await vai({ modello: 'groq-120b' }, 'A che punto è il libro sui funghi?')).json();
+  expect(r.memoria).toBe(2);
+  expect(sistema()).toContain(R[1].testo);
+  expect(sistema()).toContain(R[2].testo);
+  expect(sistema()).not.toContain(R[0].testo);
+});
+it('[Codex] mantiene regole, restrizioni e richieste generali', () => {
+  const dati: Ricordo[] = [...R, { id: 4, tipo: 'fatto', testo: 'Allergia alle noci' }];
+  const ids = (q: string) => scegliRicordi(dati, q, 2500).map(x => x.id);
+  expect(ids('Mostrami il laboratorio')).toEqual([2, 1, 4]);
+  expect(ids('Ricetta per la cena al laboratorio')).toHaveLength(4);
+  expect(ids('Cosa sai di me oltre al laboratorio?')).toHaveLength(4);
+});
