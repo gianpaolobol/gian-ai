@@ -1,3 +1,4 @@
+import { misura, type Misura } from './monitor';
 import type { Avanza } from '@/lib/flusso';
 import { avverti, letterale, soccorso, urgente, verificaSignificato } from './semantica';
 import { confermaNome, soloConferma } from './attualita';
@@ -35,6 +36,7 @@ export type Quote = {
   pausa(pause: Pause): Promise<void>;
 };
 export type Opzioni = {
+  misure?: Misura[];
   avanza?: Avanza;
   stop?: AbortSignal;
   proprietario: boolean;
@@ -225,6 +227,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const vedeFoto = (m: Modello) => vedenti && Boolean(m.vede) && (!o.lettori || o.lettori.includes(m.fornitore));
   const env = o.env ?? process.env;
   const stop = o.stop, invia = o.fetch ?? fetch;
+  // [Codex] Un campione per tentativo effettivo, anche durante le riletture.
+  const osserva = (id: string, inizio: number, r?: Response, corpo?: any) => {
+    if (!o.misure) return;
+    const dato = misura(id, inizio, r, corpo);
+    if (dato) o.misure.push(dato);
+  };
   const chiama: typeof fetch = stop ? (url, init) => {
     stop.throwIfAborted();
     return invia(url, { ...init, signal: init?.signal ? AbortSignal.any([stop, init.signal]) : stop });
@@ -321,6 +329,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!g || saturi.has(g.id)) return null;
     let r: Response, corpo: any;
     esterne--;
+    const partenzaMisura = performance.now();
     try {
       r = await chiama(`${baseDi(g.fornitore, env)}/chat/completions`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env[FORNITORI[g.fornitore].chiave]}` },
@@ -328,7 +337,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         signal: AbortSignal.timeout(Math.max(1, Math.min(attesaRilettura(ultima, { contesto: conContesto, sospetto: Boolean(sospetto), delicato: imp.delicato, rifatta: imp.rifatta }), fine - Date.now()))),
       });
       corpo = await r.json().catch(() => null);
-    } catch { console.warn(`[rilettura] ${g.id}: nessuna risposta`); return null; }
+      osserva(g.id, partenzaMisura, r, corpo);
+    } catch {
+      osserva(g.id, partenzaMisura); console.warn(`[rilettura] ${g.id}: nessuna risposta`); return null; }
     if (await costa(g.fornitore, r, corpo)) { restanti = restanti.filter((x) => x.fornitore !== g.fornitore); return null; }
     if (r.status === 429) limita(g.id, r);
     const p = r.ok ? leggiParere(String(corpo?.choices?.[0]?.message?.content ?? '')) : null;
@@ -463,6 +474,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       esterne--;
       let r: Response, corpo: any;
       const attesa = AbortSignal.timeout(Math.max(1, Math.min(o.attesaMs ?? 25_000, fine - Date.now())));
+      const partenzaMisura = performance.now();
       try {
         r = await chiama(groq ? `${FORNITORI.groq.base}/chat/completions` : link ? 'https://api.tavily.com/extract' : 'https://api.tavily.com/search', {
           method: 'POST',
@@ -479,7 +491,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         // Con le pagine intere la risposta può essere enorme: si legge fino a un massimo, poi si annulla.
         if (!groq) r = await intera(r, attesa, 6_000_000);
         corpo = await r.json().catch(() => null);
+        osserva(m.id, partenzaMisura, r, corpo);
       } catch (e) {
+        osserva(m.id, partenzaMisura);
         console.warn(`[ricerca] ${m.id}: nessuna risposta`);
         if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
         continue;
@@ -592,6 +606,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       !/dettagli|approfond|passo (?:per|a) passo|complet|estes[oa]|spiega|analizza|codice|racconto|saggio|traduci/i.test(ultima);
     const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? contesto : intero;
     esterne--;
+    const partenzaMisura = performance.now();
     try {
       r = await chiama(`${baseDi(m.fornitore, env)}/chat/completions`, {
         method: 'POST',
@@ -616,7 +631,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         signal: AbortSignal.timeout(tempo),
       });
       corpo = await r.json().catch(() => null);
+      osserva(m.id, partenzaMisura, r, corpo);
     } catch (e) {
+      osserva(m.id, partenzaMisura);
       stop?.throwIfAborted();
       segnala('nessuna risposta');
       if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;

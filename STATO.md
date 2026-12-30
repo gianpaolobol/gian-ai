@@ -21,6 +21,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
 
 ## Prossimi passi
+[Codex] 2026-12-30 — Monitor di chat e ricerche, solo in collaudo. Migrazione 0018 e lettura Tavily disattivate. Vedi docs/MONITOR.md. Nessun rilascio.
 [Codex] Controlli più precisi su numeri, negazione della distanza, mail e punti del documento. Domande invariate, resta necessaria la lettura qualitativa.
 1. Provare su iPhone il parlato e il collegamento GitHub. Revisione indipendente della correzione sui link dopo la PR 55, confronto con `a28d5dc` prima del prossimo rilascio. Restano K1–K4 (`docs/RILASCIO.md`).
 2. Entro il 24/01/2027 ricontrollare che i fornitori siano ancora gratuiti e aggiornare `FORNITORI_GRATUITI_VERIFICATI`: dopo si spengono da soli.

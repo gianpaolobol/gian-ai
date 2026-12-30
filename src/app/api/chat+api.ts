@@ -117,6 +117,7 @@ const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
     const r = await rispondi(messaggi, quoteConConsenso(utente.id, consenso), {
       proprietario: utente.proprietario,
       consenso, avanza, stop,
+      misure: process.env.MONITOR_0018 === 'applicata' ? turno.misure : undefined,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,
       immagine,

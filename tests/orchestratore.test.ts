@@ -282,3 +282,15 @@ it('[Codex] non riserva OpenRouter se manca una richiesta per verificare il cont
   expect(r.id).not.toBe('openrouter-free');
   expect(b.chiamate).toHaveLength(1);
 });
+
+// [Codex] Il monitor osserva gli invii esistenti senza modificare le risposte.
+it('separa il 429 di Qwen dal ripiego riuscito e non conserva testi', async () => {
+  const misure: import('@/server/monitor').Misura[] = [];
+  let i = 0;
+  const b = banco(() => !i++ ? Response.json({ error: { message: 'privato output tokens per minute' } }, { status: 429 }) :
+    ok('Ciao, come posso aiutarti?', { usage: { prompt_tokens: 40, completion_tokens: 6 } }, { 'x-ratelimit-remaining-requests': '31', 'x-ratelimit-remaining-tokens': '4500' }));
+  await b.vai({ misure, scelto: 'groq-qwen', env: { ...env, OPENROUTER_APIKEY: '' } });
+  expect(b.chiamate).toHaveLength(2);
+  expect(misure).toMatchObject([{ stato: 429, motivo: 1 }, { stato: 200, ingresso: 40, uscita: 6, richieste: 31, minuto: 4500 }]);
+  expect(JSON.stringify(misure)).not.toMatch(/privato|Ciao|Bearer/);
+});

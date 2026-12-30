@@ -386,6 +386,18 @@ pa() { srv "select v->>'id' from prossima_abilita('$A','$EL',null) v"; }; { pa; 
 uguale "abilità chieste insieme: tutte e cinque, ognuna una volta" "$(grep -c . "$D"/ab) $(grep . "$D"/ab | sort -u | wc -l)" "5 5"; rm -f "$D"/ab; "${P[@]}" -c "delete from abilita"
 # API40H: GitHub, 3D, giudizi, abilità e inviti aprono un turno che non consuma uso. Chi elimina lo aspetta.
 LAV=00000000-0000-0000-0000-0000000000f1; PR=$(sec); uguale "un lavoro aperto non consuma uso e tiene in attesa l'eliminazione; finito, no" "$(srv "select apri_lavoro('$A','$LAV')") $(srv "select stato_turni('$A',null)") $(fine $LAV)$(srv "select stato_turni('$A',null)") $(( $(sec) - PR ))" "ok attesa confermata 0"
+# [Codex] Prova del monitor con turno vero, senza traffico verso i fornitori.
+"${P[@]}" -f server/supabase/migrations/0018_monitor.sql
+rifiutato "misure solo del server" $A "select * from misure_oggi()"
+rifiutato "nessuna lettura diretta delle misure" $A "select * from misure_ai"
+rifiutato "nessuna scrittura dal client" $A "select fine_con_misure(gen_random_uuid(),0,'{}','[]')"
+TM=$(cat /proc/sys/kernel/random/uuid)
+uguale "apertura per monitor" "$(srv "select apri_lavoro('$A','$TM')")" ok
+for i in 1 2; do
+  srv "select fine_con_misure('$TM',0,'{}','[{\"modello\":\"groq-qwen\",\"stato\":429,\"ms\":100,\"motivo\":1},{\"modello\":\"groq-qwen\",\"stato\":200,\"ms\":200,\"motivo\":0,\"uscita\":75}]')" >/dev/null
+done
+uguale "due invii, niente doppioni" "$(srv 'select invii,errori,limiti,otp,durata,uscita from misure_oggi()')" '2|1|1|1|300|75'
+"${P[@]}" -f server/supabase/ritorno/0018.sql
 uguale "lo stesso lavoro non si apre due volte; uno rinunciato mai" "$( (srv "select apri_lavoro('$A','$LAV')" 2>&1 || true) | grep -c 'duplicate key') $(srv "select apri_lavoro('$A','$NESSUN')") $(srv "select apri_lavoro('$NESSUN',gen_random_uuid())")" "1 rinunciato non_invitato"
 uguale "un permesso cambiato dopo l'eliminazione non si scrive: la persona non c'è più" "$( (srv "select cambia_consenso('$NESSUN',array['web'],array[]::text[],1)" 2>&1 || true) | grep -c 'foreign key') $("${P[@]}" -c "select count(*) from consensi where utente='$NESSUN'")" "1 0"
 for x in $(seq 40); do L=$(cat /proc/sys/kernel/random/uuid); srv "select apri_lavoro('$A','$L')" >/dev/null & srv "select fine_turno('$L')" >/dev/null & [ $((x % 8)) = 0 ] && wait; done; wait

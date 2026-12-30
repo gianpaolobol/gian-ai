@@ -254,7 +254,14 @@ export async function chiudiApi(turno: Turno, pause: Pause, consegna: boolean): 
 }
 /** Ciò che questo server ha finito senza riuscire a dirlo. Lo sa solo lui: lo ripete quando qualcuno guarda le chiavi o elimina l'account. */
 const nonDetti = new Map<string, { utente: string; delta: number | null; pause: Pause }>();
-const di = async (id: string, delta: number | null, pause: Pause) => { await rpc('fine_turno', { p_turno: id, p_delta: delta === null ? null : Math.round(delta), p_pause: pause }); nonDetti.delete(id); };
+// [Codex] Al secondo tentativo si privilegia sempre la chiusura del turno.
+const di = async (id: string, delta: number | null, pause: Pause, misure?: Turno['misure']) => {
+  const dati = { p_turno: id, p_delta: delta === null ? null : Math.round(delta), p_pause: pause };
+  if (misure?.length) await rpc('fine_con_misure', { ...dati, p_misure: misure });
+  else await rpc('fine_turno', dati);
+  nonDetti.delete(id);
+};
+export const statisticheOggi = () => rpc<import('./monitor').Statistica[]>('misure_oggi', {});
 /**
  * L'ultima richiesta di una domanda. Prima questo server smette davvero, poi lo dice. Se non arriva si ripete una volta, se c'è ancora spazio nelle dieci
  * richieste, e poi alla prima occasione: intanto chi annulla resta in attesa, mai una conferma falsa. `delta` corregge i secondi nel giorno della prenotazione.
@@ -265,7 +272,7 @@ async function finisci(turno: Turno, delta: number | null, pause: Pause): Promis
   try {
     nonDetti.set(turno.id, { utente: turno.utente, delta, pause }); if (nonDetti.size > 200) nonDetti.delete(nonDetti.keys().next().value!);
     turno.richieste++;
-    await di(turno.id, delta, pause).catch(() => (turno.richieste < 10 ? di(turno.id, delta, pause) : Promise.reject())).catch(() => console.warn(`[turno] ${turno.id}: fine non registrata`));
+    await di(turno.id, delta, pause, turno.misure).catch(() => (turno.richieste < 10 ? di(turno.id, delta, pause) : Promise.reject())).catch(() => console.warn(`[turno] ${turno.id}: fine non registrata`));
   } finally { turno.concludi(); }
 }
 /** Quelle di una persona, e quelle di cui non si era ancora saputo di chi fossero. Al massimo due per volta: chi chiama ha poche richieste. */
