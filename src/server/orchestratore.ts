@@ -1,5 +1,5 @@
 import type { Avanza } from '@/lib/flusso';
-import { avverti, verificaSignificato } from './semantica';
+import { avverti, letterale, soccorso, urgente, verificaSignificato } from './semantica';
 import { confermaNome, soloConferma } from './attualita';
 import { cautela, giornoRoma, incongruenza, papaAttuale, vegetariano, viaggio } from './coerenza';
 import { circuito, contoGratuito, contoRecente, rilevaCosto } from './costi';
@@ -203,6 +203,8 @@ Cambia il minimo indispensabile, al massimo 2 file. Per un file nuovo lascia vuo
 export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni): Promise<Risposta> {
   // La scheda del file sta a parte: resta visibile all'AI anche in una chat lunga e non finisce mai nelle parole di una ricerca.
   const chiesto = leggiAllegato(ricevuti.at(-1)?.testo ?? '').testo;
+  if (urgente(ricevuti.filter(m => m.ruolo === 'user').slice(-2).map(m => leggiAllegato(m.testo).testo)))
+    return { testo: soccorso, modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
   // Un accesso resta locale anche senza ricerca web e prima di scegliere un fornitore.
   if (linkDiAccesso(chiesto)) return {
     testo: 'Quel link contiene una chiave personale o serve per accedere. Non l’ho inviato ai modelli o ai motori di ricerca. Puoi incollare qui il testo della pagina.',
@@ -343,7 +345,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const ultima = senzaNomeFile(messaggi.at(-1)?.testo ?? '');
   const ora = new Date();
   const controlla = !opera && !allegato && !o.fonti && !o.soltanto && !o.esterna && !app;
-  const veg = controlla && vegetariano(ultima, suoi);
+  const veg = controlla && !letterale(ultima) && vegetariano(ultima, suoi);
   const pontefice = controlla && papaAttuale(ultima);
   const verifica = (t: string) => {
     if (!controlla) return null;

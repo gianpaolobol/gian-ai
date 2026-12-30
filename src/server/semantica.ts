@@ -3,6 +3,7 @@
 import { giornoRoma } from './coerenza';
 
 export function verificaSignificato(q: string, risposta: string, ora: Date) {
+  if (letterale(q)) return null;
   const prosa = risposta.split(/(?:^|\n)\s*(?:#{1,6}\s*)?\**fonti\**\s*:/i)[0]
     .replace(/https?:\/\/\S+|[*_]/g, '').replace(/\s+/g, ' ').trim();
   const frasi = prosa.split(/[.!?;]+/);
@@ -31,7 +32,24 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
 }
 
 export function avverti(q: string, t: string) {
-  if (!/\b(?:sindrome falloidea|amanita (?:falloide|phalloides)|intossicazione da funghi)\b/i.test(q)) return t;
+  if (letterale(q) || !/\b(?:sindrome falloidea|amanita (?:falloide|phalloides)|intossicazione da funghi)\b/i.test(q)) return t;
   const avviso = 'Se sospetti un’ingestione, chiama subito il 112 o un Centro Antiveleni senza aspettare i sintomi.';
+  if (/\b(?:aspetta|attendi) (?:i sintomi|prima di chiamare)|\bnon (?:serve |occorre )?chiamare\b/i.test(t) && !/\bnon (?:attendi|aspettare|aspetta)\b/i.test(t)) return soccorso;
   return t.startsWith(avviso) ? t : avviso + '\n\n' + t;
+}
+
+// [Codex] Solo il testo delle domande, mai il contenuto del file o le risposte
+// generate. Un'indicazione di soccorso non deve attendere la rete dei modelli.
+export const letterale = (q: string) => /^\s*(?:per favore[ ,]+)?(?:traduci|trascrivi|ricopia|copia|riporta letteralmente|cita|ripeti esattamente)\b/i.test(q);
+const rischio = /\b(?:amanit[ae]|falloide\w*|fung(?:o|hi) (?:\w+ ){0,3}(?:velenos\w*|tossic\w*|sconosciut\w*|non identificat\w*|di bosco|raccolt\w*|selvatic\w*|dubbi\w*|sospett\w*))\b/i;
+const consumo = /\b(?:ho|hai|ha|abbiamo|avete|hanno)\s+(?:appena |già |forse )?(?:ingerit|mangiat|assaggiat|consumat)[oaie]\b|\bingestione\b/i;
+// Riferimenti: https://www.centroantiveleni.org/ e https://www.nhs.uk/conditions/poisoning/
+export const soccorso = 'Possibile intossicazione da funghi. Chiama subito il 112 o un Centro Antiveleni, anche se non hai sintomi. Non aspettare e non provocare il vomito.';
+export function urgente(domande: string[]) {
+  const q = domande.at(-1) ?? '', prima = domande.at(-2) ?? '';
+  if (letterale(q) || /^\s*(?:lezione|per una lezione|esercizio|esempio didattico|citazione)\b/i.test(q)) return false;
+  if (/\bnon (?:li |lo |ne )?(?:ho|ha|abbiamo) (?:ingerit|mangiat|assaggiat)[oaie]\b/i.test(q)) return false;
+  const seguito = !letterale(prima) && rischio.test(prima) && /\b(?:li|lo|ne|quest[oi]|quell[oi])\b/i.test(q);
+  const sintomi = /\bfung(?:o|hi)\b/i.test(q) && /\b(?:vomito|nausea|mal[ei] di pancia|sto male|avvelenament\w*|intossicazione)\b/i.test(q);
+  return consumo.test(q) && (rischio.test(q) || seguito || sintomi);
 }

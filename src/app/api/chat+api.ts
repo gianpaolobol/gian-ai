@@ -1,3 +1,4 @@
+import { soccorso, urgente } from '@/server/semantica';
 import { FORMATO, type Avanza } from '@/lib/flusso';
 import { flusso } from '@/server/flusso';
 import { GIUDICE, PESI, contrassegna, giudicabile, quantoGiudicare, unisci, type Esito } from '@/server/apprendimento';
@@ -61,6 +62,8 @@ const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
   if (utente.proprietario && linkPrivato(messaggi.at(-1)!.testo)) prima.add('f');
   // Stessa regola dell'app, qualunque cosa mandi. `guarda` è il permesso firmato da questo server quando l'utente ha premuto il tasto: nessuna parola lo sostituisce.
   const locale = async (testo: string, altro: object = {}, origini: Origine[] = ['f']) => Response.json({ testo, prova: await attesta(segretoServer(), utente.id, storia, testo, origini), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], memoriaPersa: false, ...altro });
+  if (urgente(messaggi.filter(m => m.ruolo === 'user').slice(-2).map(m => leggiAllegato(m.testo).testo)))
+    return locale(soccorso);
   const sulla = domandeSullaFoto(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo)), originale = allegatoDi(messaggi.filter((m) => m.ruolo === 'user').map((m) => m.testo));
   let lettori: string[] | undefined, inPiu = 0;
   if (sulla) {

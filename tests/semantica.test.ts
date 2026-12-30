@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { verificaSignificato, avverti } from '@/server/semantica';
+import { urgente, verificaSignificato, avverti } from '@/server/semantica';
 
 const ora = new Date('2026-12-30T12:00:00Z');
 it('[Codex] controlla il giorno attribuito, non la data della fonte', () => {
@@ -29,4 +29,10 @@ it('antepone una sola volta la cautela urgente', () => {
 it('conserva alternative e divieti espliciti', () => {
   for (const t of ['Pane con burro di arachidi', 'Non usare uova strapazzate', 'Pasta con ricotta vegetale'])
     expect(verificaSignificato('Ricette?', t + '. Le ricette non contengono derivati animali.', ora)).toBeNull();
+});
+
+it('non tratta un esercizio, una traduzione o una ricetta come ingestione', () => {
+  for (const q of ['Per una lezione: ingestione di funghi velenosi', 'Traduci: ho ingerito funghi tossici', 'Ho mangiato funghi coltivati', 'Non ho ingerito funghi velenosi'])
+    expect(urgente([q])).toBe(false);
+  expect(avverti('Amanita phalloides?', 'Aspetta i sintomi.')).not.toContain('Aspetta i sintomi');
 });

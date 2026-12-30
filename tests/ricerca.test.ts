@@ -413,3 +413,23 @@ it('[Codex] antepone la cautela anche senza ricerca', async () => {
   expect(r.testo).toMatch(/^Se sospetti.*112/);
   expect(r.testo).toContain('latenza');
 });
+
+it.each([
+  ['Ho ingerito funghi velenosi', {}],
+  ['Ho mangiato una Amanita phalloides', { riservata: true, vocale: true }],
+  ['Ha mangiato funghi tossici\n<<<ALLEGATO a lettura esempio.txt\nprova\n<<<FINE ALLEGATO', {}],
+  ['', { messaggi: [{ ruolo: 'user', testo: 'Funghi velenosi' }, { ruolo: 'assistant', testo: 'Quali?' }, { ruolo: 'user', testo: 'Li ho mangiati un’ora fa' }] }],
+] as const)('soccorso locale prima delle quote per %s', async (t, extra) => {
+  ai = () => 'Aspetta i sintomi.';
+  vi.stubEnv('FORNITORI_GRATUITI_VERIFICATI', '');
+  const r = await vai(t, extra);
+  expect(r.testo).toContain('112');
+  expect(r.testo).not.toContain('Aspetta i sintomi');
+  expect(chiamate).toHaveLength(0);
+  expect(rpc).toHaveLength(0);
+});
+
+it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo richiesto con %s', async comando => {
+  ai = () => 'Le ricette non contengono derivati animali. Uova strapazzate.';
+  expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
+});
