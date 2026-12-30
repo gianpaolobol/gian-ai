@@ -48,6 +48,9 @@ export type Modello = {
   vede?: boolean;
   /** Circa 10 secondi a risposta e spesso occupato (esame del 26/12/2026): solo di riserva. */
   lento?: boolean;
+  /** [Codex] Mediana vicina a 4 s su 17 chiamate nel confronto 52792894088.
+   * Solo in assenza di voti specifici, mai per un argomento delicato. */
+  avvioLento?: boolean;
 };
 
 export const FORNITORI: Record<NomeFornitore, Fornitore> = {
@@ -74,7 +77,7 @@ export const MODELLI: Modello[] = [
   // Stessi modelli di Groq su un altro conto: entrano quando Groq è esaurito. Gemma solo di riserva; senza ragionamento passa da 5-15 secondi a meno di uno.
   { id: 'cloudflare-120b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 40, parametri: { reasoning_effort: 'low' } },
   { id: 'cloudflare-20b', fornitore: 'cloudflare', modello: '@cf/openai/gpt-oss-20b', etichetta: 'GPT-OSS 20B', attitudini: ['veloce'], minuto: 10, giorno: 80, parametri: { reasoning_effort: 'low' } },
-  { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } }, vede: true },
+  { id: 'cloudflare-gemma', fornitore: 'cloudflare', modello: '@cf/google/gemma-4-26b-a4b-it', etichetta: 'Gemma 4 26B', attitudini: [], avvioLento: true, minuto: 10, giorno: 40, parametri: { chat_template_kwargs: { enable_thinking: false } }, vede: true },
   { id: 'gemini-lite', fornitore: 'gemini', modello: 'gemini-3.5-flash-lite', etichetta: 'Gemini 3.5 Flash-Lite', attitudini: ['veloce'], minuto: 5, giorno: 50 },
   { id: 'sambanova-120b', fornitore: 'sambanova', modello: 'gpt-oss-120b', etichetta: 'GPT-OSS 120B', attitudini: ['ragionamento', 'codice', 'scrittura'], minuto: 10, giorno: 19, parametri: { reasoning_effort: 'low' } },
   { id: 'sambanova-gemma', fornitore: 'sambanova', modello: 'gemma-4-31B-it', etichetta: 'Gemma 4 31B', attitudini: ['scrittura'], minuto: 10, giorno: 19 },

@@ -242,3 +242,20 @@ describe('messaggi lunghissimi', () => {
     const letto = b.chiamate.find((c) => c.url.includes('groq'))!.corpo.messages.at(-1).content; expect(letto.length).toBeLessThan(14_200); expect(letto).toMatch(/^INIZIO[\s\S]*non letta[\s\S]*FINE$/); expect(r.testo).toMatch(/solo l’inizio e la fine/);
   });
 });
+
+it('[Codex] con spazio per Tavily il 120B saturo non viene riprenotato dopo la ricerca', async () => {
+  let n = 0;
+  const b = banco(() => [
+    ok('<<<WEB programma serale'),
+    new Response('{}', { status: 429, headers: { 'retry-after': '1' } }),
+    Response.json({ results: [{ title: 'Guida', url: 'https://tv.it/oggi', content: 'Elf Me alle 21:30' }] }),
+    ok('Elf Me alle 21:30.'),
+  ][n++]);
+  const r = await b.vai({
+    scelto: 'groq-120b', riservata: false, esterne: 8,
+    env: { ...env, TAVILY_KEY: 'test', FORNITORI_GRATUITI_VERIFICATI: verificati('groq', 'gemini', 'tavily') },
+    ricerca: { ambito: 'test', riusa: false, prenota: async (c: Modello[]) => ({ id: c[0].id }) },
+  });
+  expect(b.chiamate.map(c => c.modello)).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-120b', undefined, expect.not.stringContaining('120b')]);
+  expect(r.testo).toContain('tv.it');
+});

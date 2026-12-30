@@ -52,6 +52,16 @@ const vai = async (testo = TV, extra: object = {}) => {
 };
 const motori = () => chiamate.map((c) => (c.url.includes('tavily') ? 'tavily' : c.corpo.tools ? 'groq-web' : c.corpo.model));
 
+it('[Codex] non reinserisce il modello che ha chiesto la ricerca se il suo alias web riceve 429', async () => {
+  let n = 0;
+  ai = () => ++n === 1 ? '<<<WEB programma serale' : 'Elf Me alle 21:30.';
+  groqWeb = () => new Response('{}', { status: 429, headers: { 'retry-after': '1' } });
+  const r = await vai('Raccontami qualcosa', { modello: 'groq-120b', memoria: false });
+  expect(motori()).toEqual(['openai/gpt-oss-120b', 'groq-web', expect.not.stringContaining('120b')]);
+  expect(rpc.filter(x => x.nome === 'prenota_modello').at(-1)?.a.p_candidati.map((c: any) => c.id)).not.toContain('groq-120b');
+  expect(r.testo).toContain('Elf Me');
+});
+
 describe('quando cercare', () => {
   it('riconosce le domande che cambiano nel tempo', () => {
     for (const t of [TV, 'Che tempo fa domani a Bologna?', 'notizie principali', 'Cerca un idraulico a Modena', 'Chi è l’attuale sindaco di Bologna?', 'quanto costa il PLA', 'Vorrei sapere cosa c’è in tv', 'Orari della biblioteca Salaborsa']) expect(vaCercato(t), t).toBe(true);
@@ -109,6 +119,24 @@ describe('percorso', () => {
     expect(JSON.stringify(chiamate[2].corpo)).toContain('Elf Me alle 21:30'); expect(JSON.stringify(chiamate[2].corpo)).toContain('via Segreta'); expect(JSON.stringify(chiamate[1])).not.toContain('via Segreta');
     expect(rpc.filter((x) => x.nome === 'prenota_ricerca').map((x) => x.a.p_prima)).toEqual([true, false]);
     expect(pause.has('web-groq')).toBe(true);
+  });
+  it('[Codex] evita un secondo tentativo sul modello saturo anche tramite il web', async () => {
+    let n = 0;
+    ai = () => ++n === 1 ? '<<<WEB programma serale' : 'Ci sono due spettacoli.';
+    const originale = globalThis.fetch;
+    let bloccato = false;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!bloccato && url.includes('groq.com') && String(init?.body).includes('gpt-oss-120b')) {
+        bloccato = true;
+        return new Response('{}', { status: 429 });
+      }
+      return originale(url, init);
+    });
+    const risultato = await vai('Raccontami qualcosa', { modello: 'groq-120b' });
+    expect(bloccato).toBe(true);
+    expect(motori()).not.toContain('groq-web');
+    expect(motori().length).toBeGreaterThan(0);
+    expect(risultato.testo).toContain('due spettacoli');
   });
   it('se falliscono tutti e due risponde comunque e lo dice', async () => {
     groqWeb = () => new Response('{}', { status: 500 }); tavily = () => new Response('{}', { status: 432 });
