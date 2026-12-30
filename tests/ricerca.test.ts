@@ -110,6 +110,24 @@ describe('percorso', () => {
     expect(rpc.filter((x) => x.nome === 'prenota_ricerca').map((x) => x.a.p_prima)).toEqual([true, false]);
     expect(pause.has('web-groq')).toBe(true);
   });
+  it('[Codex] evita un secondo tentativo sul modello saturo anche tramite il web', async () => {
+    let n = 0;
+    ai = () => ++n === 1 ? '<<<WEB programma serale' : 'Ci sono due spettacoli.';
+    const originale = globalThis.fetch;
+    let bloccato = false;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!bloccato && url.includes('groq.com') && String(init?.body).includes('gpt-oss-120b')) {
+        bloccato = true;
+        return new Response('{}', { status: 429 });
+      }
+      return originale(url, init);
+    });
+    const risultato = await vai('Raccontami qualcosa', { modello: 'groq-120b' });
+    expect(bloccato).toBe(true);
+    expect(motori()).not.toContain('groq-web');
+    expect(motori().length).toBeGreaterThan(0);
+    expect(risultato.testo).toContain('due spettacoli');
+  });
   it('se falliscono tutti e due risponde comunque e lo dice', async () => {
     groqWeb = () => new Response('{}', { status: 500 }); tavily = () => new Response('{}', { status: 432 });
     const r = await vai();

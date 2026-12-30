@@ -69,11 +69,13 @@ export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: s
   const capienza = (n: string) => modelli.filter((m) => m.etichetta === n).reduce((t, m) => t + m.giorno, 0);
   const migliore = Math.max(...[...ia.values()].map((v) => v.s.media));
   for (const [n, v] of ia) {
+    const modello = modelli.find(m => m.etichetta === n)!;
+    const ritardo = modello.avvioLento && !x.delicato && !v.s.peso ? 0.15 : 0;
     const inGara = v.s.media >= migliore - DISTANZA;
     v.valore = (inGara ? 1 : 0) + (inGara && !x.delicato ? pesca(v.s, caso) : v.s.media)
       // A parità si consuma chi ha più richieste al giorno, e a voce conta la rapidità.
-      + Math.min(0.02, capienza(n) / 10_000) + (o.vocale && modelli.find((m) => m.etichetta === n)!.attitudini.includes('veloce') ? 0.15 : 0)
-      - (modelli.find((m) => m.etichetta === n)!.lento ? 0.3 : 0);
+      + Math.min(0.02, capienza(n) / 10_000) + (o.vocale && modello.attitudini.includes('veloce') ? 0.15 : 0)
+      - (modello.lento ? 0.3 : ritardo);
   }
   const peso = (m: Modello) => (m.id === o.scelto ? 20 : m.etichetta === nome ? 10 : ia.get(m.etichetta)!.valore);
   return modelli.map((m, i) => ({ m, i })).sort((a, b) => peso(b.m) - peso(a.m) || a.i - b.i).map((y) => y.m);

@@ -77,3 +77,14 @@ describe('controlli', () => {
     expect(await verifica('k', 'a.b.c', '00000000-0000-4000-8000-0000000000aa', 'è?', 'sì')).toBeNull(); expect(await verifica('k', '', '00000000-0000-4000-8000-0000000000aa', '', '')).toBeNull();
   });
 });
+
+it('[Codex] priorità iniziale più rapida senza scartare riserve, scelta o cautele', () => {
+  const lento = { ...MODELLI[0], avvioLento: true };
+  const altro = { ...lento, etichetta: 'Alternativa', id: 'alternativa', avvioLento: false };
+  const ordina = (delicato: boolean, scelto?: string, classifica: Classifica = []) =>
+    ordinaImparando([lento, altro], { argomento: 'tecnica', delicato, classifica }, { scelto, caso: () => 0.4 }).map(x => x.id);
+  expect(ordina(false)).toEqual([altro.id, lento.id]);
+  expect(ordina(true)[0]).toBe(lento.id);
+  expect(ordina(false, lento.id)[0]).toBe(lento.id);
+  expect(ordina(false, undefined, [{ argomento: 'tecnica', ia: lento.etichetta, peso: 10, somma: 10 }])[0]).toBe(lento.id);
+});

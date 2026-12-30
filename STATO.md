@@ -29,6 +29,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 5. Risposte in tempo reale (streaming).
 
 ## Tempi di risposta
+[Codex] Evita di ritentare lo stesso modello con un altro identificatore dopo un 429 nel turno. Priorità ridotta per partenze lente senza voti specifici solo su temi non delicati. Invito alla sintesi per domande semplici.
 [Codex] Richiede una sola identità e un riferimento alla carica attuale nella stessa frase ufficiale e intercetta le semplici richieste di conferma sul meteo. Senza riscontro invita alla verifica presso la Santa Sede. La presenza del nome da sola non certifica la data.
 [Codex] 2026-12-29 — Solo per richieste esatte di auguri o capacità della chat senza storico si evita una seconda AI. Attesa facoltativa ridotta per conti semplici. Restano le revisioni per temi delicati, dubbi e rigenerazioni.
 
