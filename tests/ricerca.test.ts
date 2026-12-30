@@ -119,6 +119,7 @@ describe('percorso', () => {
     expect(JSON.stringify(chiamate[2].corpo)).toContain('Elf Me alle 21:30'); expect(JSON.stringify(chiamate[2].corpo)).toContain('via Segreta'); expect(JSON.stringify(chiamate[1])).not.toContain('via Segreta');
     expect(rpc.filter((x) => x.nome === 'prenota_ricerca').map((x) => x.a.p_prima)).toEqual([true, false]);
     expect(pause.has('web-groq')).toBe(true);
+    expect(rpc.some(x => x.a.p_pause?.['groq-120b'] === 600 && x.a.p_pause?.['web-groq'] === 600)).toBe(true);
   });
   it('[Codex] evita un secondo tentativo sul modello saturo anche tramite il web', async () => {
     let n = 0;
@@ -134,6 +135,7 @@ describe('percorso', () => {
     });
     const risultato = await vai('Raccontami qualcosa', { modello: 'groq-120b' });
     expect(bloccato).toBe(true);
+    expect(rpc.some(x => x.a.p_pause?.['web-groq'] === 60 && x.a.p_pause?.['groq-120b'] === 60)).toBe(true);
     expect(motori()).not.toContain('groq-web');
     expect(motori().length).toBeGreaterThan(0);
     expect(risultato.testo).toContain('due spettacoli');

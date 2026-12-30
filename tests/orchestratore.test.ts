@@ -259,3 +259,12 @@ it('[Codex] con spazio per Tavily il 120B saturo non viene riprenotato dopo la r
   expect(b.chiamate.map(c => c.modello)).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-120b', undefined, expect.not.stringContaining('120b')]);
   expect(r.testo).toContain('tv.it');
 });
+
+it('[Codex] dopo 429 usa l’ultima occasione su un altro fornitore disponibile senza bloccare gli altri modelli', async () => {
+  const b = banco(m => m.includes('gemini') ? ok('Risposta alternativa') : new Response('{}', { status: 429 }));
+  const r = await b.vai({ esterne: 4, proprietario: true, riservata: false });
+  expect(b.chiamate).toHaveLength(2);
+  expect(r.fornitore).toBe('Gemini');
+  expect(b.pause.has('fornitore:groq')).toBe(false);
+  expect(b.pause.has('web-groq')).toBe(false);
+});
