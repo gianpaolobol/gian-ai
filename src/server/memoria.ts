@@ -91,11 +91,22 @@ export function ricordoDiretto(domanda: string, tutti: Ricordo[]) {
   if (tutti.length >= 500) return neutra;
   if (!tutti.some(r => r.tipo === 'fatto' && r.id > 0)) return null;
   if (tutti.some(r => r.tipo === 'regola' && !soloStile.test(r.testo.trim()))) return neutra;
-  const fatti = tutti.filter(r => r.id > 0 && r.tipo === 'fatto' && soggetto.test(r.testo));
-  if (fatti.length !== 1) return null;
-  const riferimento = new RegExp('\\b' + relazione + '\\b', 'i');
-  if (tutti.some(r => r !== fatti[0] && r.tipo === 'fatto' && riferimento.test(r.testo))) return null;
-  const t = fatti[0].testo.trim();
+  // Un solo soggetto esplicito. Non tentare di dedurre identità da testo libero.
+  const plurali: Record<string, string> = {
+    sorella: 'sorelle', fratello: 'fratelli', padre: 'padri', madre: 'madri',
+    figlio: 'figli', figlia: 'figlie', moglie: 'mogli', marito: 'mariti', nonno: 'nonni', nonna: 'nonne',
+  };
+  const riferimento = new RegExp('\\b(?:' + relazione + '|' + plurali[relazione.toLowerCase()] + ')\\b', 'gi');
+  const pertinenti = tutti.filter(r => r.tipo === 'fatto' && r.testo.match(riferimento));
+  if (!pertinenti.some(r => r.id > 0)) return null;
+  const chiarisci = 'A quale persona ti riferisci? Puoi precisare la domanda?';
+  if (pertinenti.length !== 1) return chiarisci;
+  const t = pertinenti[0].testo.trim();
   if (t.length > RICORDO_MAX || !/^[\p{L} ,’'-]+\.?$/u.test(t) || contieneSegreti(t)) return null;
+  if (!soggetto.test(t) || t.match(riferimento)?.length !== 1) return chiarisci;
+  // Ammettiamo solo una proposizione semplice, senza elenchi o coordinazioni.
+  const predicato = t.replace(soggetto, '');
+  if (!/^(?:\p{Lu}\p{Ll}+ )?(?:vive|abita|insegna|lavora|studia|si chiama|è) [\p{L} ’'-]+\.?$/u.test(predicato) ||
+      /\b(?:e|ed|o|oppure|anche|altre?|altri|altro|due|tre|quattro|insieme|entramb[ie])\b/i.test(predicato)) return chiarisci;
   return 'Nei tuoi ricordi leggo «' + t + '»';
 }
