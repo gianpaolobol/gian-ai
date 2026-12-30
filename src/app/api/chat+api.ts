@@ -117,6 +117,8 @@ const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
     const r = await rispondi(messaggi, quoteConConsenso(utente.id, consenso), {
       proprietario: utente.proprietario,
       consenso, avanza, stop,
+      // [Codex] L'orchestratore ha concluso con almeno un invio libero oltre alla chiusura.
+      spazioMisure: () => { if (turno.misure.length) { turno.richieste = 8; turno.spazioMisure = true; } },
       misure: process.env.MONITOR_0018 === 'applicata' ? turno.misure : undefined,
       scelto: typeof corpo.modello === 'string' ? corpo.modello : undefined,
       fonti,

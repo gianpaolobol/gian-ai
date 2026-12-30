@@ -48,11 +48,11 @@ export function UsoOggi() {
       {uso.modelli.map(m => <Testo key={m.id} tipo="nota">{m.nome} · {m.usate} su {m.totale}{m.pausa ? ' · in pausa' : ''}</Testo>)}
       {uso.web?.map(m => <Testo key={m.nome} tipo="nota">{m.nome} · {m.usate} su {m.totale}{m.pausa ? ' · in pausa' : ''}</Testo>)}
       {uso.tavily === null && <Avviso>Saldo Tavily non verificabile.</Avviso>}
-      {uso.tavily && <Testo>Tavily · {uso.tavily.usati} crediti usati su {uso.tavily.totale} nel piano · {uso.tavily.residui} disponibili per la chiave</Testo>}
+      {uso.tavily && <Testo>Tavily · {uso.tavily.usati} crediti usati su {uso.tavily.totale} nel piano · {uso.tavily.residui} di margine teorico piano/chiave. Limiti dello spazio di lavoro non verificati. Extra a consumo · uso {uso.tavily.paygoUso ?? 'non verificato'} · limite {uso.tavily.paygoLimite ?? 'non verificato'}</Testo>}
       {uso.tavily && uso.tavily.residui <= uso.tavily.totale * 0.2 && <Avviso>Crediti Tavily al 20% o meno.</Avviso>}
       {uso.attivo && <>
         <Testo>Chat e ricerca · oggi UTC</Testo>
-        <Testo tipo="nota">Solo chiamate osservate da Gian AI. I totali includono i tentativi falliti. Token e crediti sono quelli dichiarati nelle risposte disponibili.</Testo>
+        <Testo tipo="nota">Campione parziale degli invii con spazio per registrare le misure. I totali includono i tentativi falliti. Token e crediti sono quelli dichiarati nelle risposte disponibili.</Testo>
         {!uso.misure ? <Avviso>Misure non disponibili.</Avviso> : !uso.misure.length ? <Testo tipo="nota">Nessun invio registrato.</Testo> :
           uso.misure.map(m => <View key={m.modello}>
             <Testo>{m.modello} · {m.invii} invii · {m.errori} errori · {Math.round(m.durata / m.invii)} ms in media</Testo>
@@ -60,7 +60,7 @@ export function UsoOggi() {
             {!!m.errori && <Avviso>{m.limiti} limiti HTTP 429 · {m.indisponibili} indisponibilità 503 · {m.errori - m.limiti - m.indisponibili} altri errori</Avviso>}
             {!!m.otp && <Testo tipo="nota">Limite di uscita al minuto superato {m.otp} volte.</Testo>}
             {!!m.tpd && <Testo tipo="nota">Limite giornaliero di token superato {m.tpd} volte.</Testo>}
-            {(m.richieste != null || m.minuto != null) && <Testo tipo="nota">Ultimo residuo Groq osservato alle {new Date(m.visto).toLocaleTimeString('it-IT')} · richieste giornaliere {m.richieste ?? 'n.d.'} · token al minuto {m.minuto ?? 'n.d.'}</Testo>}
+            {(m.richieste != null || m.minuto != null) && <Testo tipo="nota">Residuo storico Groq osservato alle {new Date(m.visto).toLocaleTimeString('it-IT')} · richieste giornaliere {m.richieste ?? 'n.d.'} · token al minuto {m.minuto ?? 'n.d.'}</Testo>}
           </View>)}
       </>}
       {(Object.keys(NOMI) as (keyof typeof NOMI)[]).filter((k) => uso[k].totale > 0).map((k) => (

@@ -37,6 +37,7 @@ export type Quote = {
 };
 export type Opzioni = {
   misure?: Misura[];
+  spazioMisure?: () => void;
   avanza?: Avanza;
   stop?: AbortSignal;
   proprietario: boolean;
@@ -286,6 +287,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const chiudi = async (r: Risposta): Promise<Risposta> => {
     o.ultime?.(pause);
     if (imp && scartate.length && esterne > 0) { esterne--; await imp.registra(scartate).catch(() => {}); }
+    if (esterne > 0) o.spazioMisure?.();
     r = precisa(r);
     return letti.length ? { ...r, esiti: letti } : r;
   };
@@ -736,5 +738,6 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (!o.ultime && Object.keys(pause).some((k) => k.startsWith('fornitore:'))) await quote.pausa(pause).catch(() => {});
     return chiudi({ testo: conFonti('Ho trovato queste pagine, ma in questo momento nessuna AI libera riesce a leggerle. Aprile, oppure rifammi la domanda tra un minuto.', trovati.map((x) => x.url)), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: true, ricordi: [] });
   }
+  if (esterne > 0) o.spazioMisure?.();
   throw new Esaurito(pause);
 }

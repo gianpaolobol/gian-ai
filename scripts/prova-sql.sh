@@ -390,13 +390,14 @@ LAV=00000000-0000-0000-0000-0000000000f1; PR=$(sec); uguale "un lavoro aperto no
 "${P[@]}" -f server/supabase/migrations/0018_monitor.sql
 rifiutato "misure solo del server" $A "select * from misure_oggi()"
 rifiutato "nessuna lettura diretta delle misure" $A "select * from misure_ai"
-rifiutato "nessuna scrittura dal client" $A "select fine_con_misure(gen_random_uuid(),0,'{}','[]')"
+rifiutato "nessuna scrittura dal client" $A "select registra_misure(gen_random_uuid(),'[]')"
 TM=$(cat /proc/sys/kernel/random/uuid)
 uguale "apertura per monitor" "$(srv "select apri_lavoro('$A','$TM')")" ok
+srv "select fine_turno('$TM')" >/dev/null
 for i in 1 2; do
-  srv "select fine_con_misure('$TM',0,'{}','[{\"modello\":\"groq-qwen\",\"stato\":429,\"ms\":100,\"motivo\":1},{\"modello\":\"groq-qwen\",\"stato\":200,\"ms\":200,\"motivo\":0,\"uscita\":75}]')" >/dev/null
+  srv "select registra_misure('$TM','[{\"modello\":\"groq-qwen\",\"osservato\":\"2026-12-30T12:00:00Z\",\"richieste\":30,\"stato\":429,\"ms\":100,\"motivo\":1},{\"modello\":\"groq-qwen\",\"osservato\":\"2026-12-30T11:00:00Z\",\"richieste\":31,\"stato\":200,\"ms\":200,\"motivo\":0,\"uscita\":75}]')" >/dev/null
 done
-uguale "due invii, niente doppioni" "$(srv 'select invii,errori,limiti,otp,durata,uscita from misure_oggi()')" '2|1|1|1|300|75'
+uguale "due invii, niente doppioni" "$(srv 'select invii,errori,limiti,otp,durata,uscita,richieste from misure_oggi()')" '2|1|1|1|300|75|30'
 "${P[@]}" -f server/supabase/ritorno/0018.sql
 uguale "lo stesso lavoro non si apre due volte; uno rinunciato mai" "$( (srv "select apri_lavoro('$A','$LAV')" 2>&1 || true) | grep -c 'duplicate key') $(srv "select apri_lavoro('$A','$NESSUN')") $(srv "select apri_lavoro('$NESSUN',gen_random_uuid())")" "1 rinunciato non_invitato"
 uguale "un permesso cambiato dopo l'eliminazione non si scrive: la persona non c'è più" "$( (srv "select cambia_consenso('$NESSUN',array['web'],array[]::text[],1)" 2>&1 || true) | grep -c 'foreign key') $("${P[@]}" -c "select count(*) from consensi where utente='$NESSUN'")" "1 0"

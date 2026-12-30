@@ -14,7 +14,7 @@ export function misura(id: string, inizio: number, risposta?: Response, dati?: {
   const msg = dati?.error?.message;
   const motivo = risposta?.status !== 429 || typeof msg !== 'string' ? 0
     : /output tokens per minute/i.test(msg) ? 1 : /tokens per day/i.test(msg) ? 2 : 0;
-  return { modello: id, stato: risposta?.status ?? 0, ms: numero(Math.round(performance.now() - inizio)) ?? 0,
+  return { modello: id, osservato: new Date().toISOString(), stato: risposta?.status ?? 0, ms: numero(Math.round(performance.now() - inizio)) ?? 0,
     ingresso: numero(dati?.usage?.prompt_tokens), uscita: numero(dati?.usage?.completion_tokens),
     crediti: id === 'web-tavily' ? numero(dati?.usage?.credits) : null,
     richieste: header('requests'), minuto: header('tokens'), motivo };
@@ -24,7 +24,7 @@ export type Statistica = { modello: string; invii: number; errori: number; limit
   ingresso: number; uscita: number; crediti: number; richieste: number | null; minuto: number | null; visto: string; otp: number; tpd: number };
 
 // [Codex] GET di soli metadati. Il limite della singola chiave può essere più stretto.
-export async function leggiTavily(chiave: string, chiedi = fetch) {
+async function consultaTavily(chiave: string, chiedi = fetch) {
   try {
     const signal = AbortSignal.timeout(2500);
     const r = await chiedi('https://api.tavily.com/usage', {
@@ -38,6 +38,16 @@ export async function leggiTavily(chiave: string, chiedi = fetch) {
     const limite = numero(key?.limit), uso = numero(key?.usage);
     if (!key || !Object.prototype.hasOwnProperty.call(key, "limit")) return null;
     if (key.limit != null && (limite == null || uso == null)) return null;
-    return { totale, usati, residui: Math.max(0, Math.min(totale - usati, limite == null ? totale : limite - uso!)) };
+    return { totale, usati, paygoUso: numero(account.paygo_usage), paygoLimite: numero(account.paygo_limit),
+      residui: Math.max(0, Math.min(totale - usati, limite == null ? totale : limite - uso!)) };
   } catch { return null; }
+}
+
+// [Codex] Una consultazione al minuto per processo anche con più schede aperte.
+let lettura: { chiave: string; fino: number; dato: ReturnType<typeof consultaTavily> } | undefined;
+export function leggiTavily(chiave: string, chiedi = fetch) {
+  if (chiedi !== fetch) return consultaTavily(chiave, chiedi);
+  if (!lettura || lettura.chiave !== chiave || lettura.fino <= Date.now())
+    lettura = { chiave, fino: Date.now() + 60_000, dato: consultaTavily(chiave, chiedi) };
+  return lettura.dato;
 }
