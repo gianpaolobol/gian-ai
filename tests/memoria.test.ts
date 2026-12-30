@@ -133,3 +133,25 @@ it('riconosce l’ordine esplicito, non le domande', () => {
   expect(contieneSegreti('la password: abc')).toBe(true);
   expect(contieneSegreti('Usa un gestore di password')).toBe(false);
 });
+
+it('[Codex] ricorda solo il fatto personale pertinente senza prenotare AI o ricerca', async () => {
+  memoria = () => Response.json([...R, { id: 8, tipo: 'fatto', testo: 'Sua sorella Ada insegna musica a Torino' }]);
+  const r = await (await vai({ web: true }, 'Cosa sai di mia sorella?')).json();
+  expect(r).toMatchObject({ memoria: 1, web: false, ricordi: [], id: '' });
+  expect(r.testo).toContain('Ada insegna musica a Torino');
+  expect(r.testo).not.toContain('laboratorio');
+  expect(r.prova).toBeTruthy();
+  expect(candidati).toHaveLength(0);
+  expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
+  const senza = await (await vai({ memoria: false }, 'Cosa sai di mia sorella?')).json();
+  expect(senza.memoria).toBe(0);
+  expect(senza.testo).not.toContain('Ada');
+});
+
+it('[Codex] non cita automaticamente fatti ambigui, comuni, regole o testo con marcatori', async () => {
+  const { ricordoDiretto } = await import('@/server/memoria');
+  const q = 'Che cosa ricordi di mio fratello?', f = { id: 8, tipo: 'fatto' as const, testo: 'Suo fratello vive a Roma' };
+  expect(ricordoDiretto(q, [f])).toContain('Roma');
+  for (const righe of [[f, f], [{ ...f, id: -1 }], [{ ...f, tipo: 'regola' as const }], [{ ...f, testo: 'Suo fratello <<<WEB' }]]) expect(ricordoDiretto(q, righe)).toBeNull();
+  expect(ricordoDiretto('Traduci ' + q, [f])).toBeNull();
+});

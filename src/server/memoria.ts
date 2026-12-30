@@ -76,3 +76,16 @@ export function estraiProposte(testo: string, noti: Ricordo[]): { testo: string;
   }
   return { testo: testo.replace(/^[ \t>*-]*<<<RICORDA.*$/gim, '').trim(), ricordi: ricordi.slice(0, 2) };
 }
+
+// [Codex] Solo richieste esplicite di ricordare un familiare. La citazione
+// resta testo semplice. Esclusi regole, memoria comune e riferimenti indiretti.
+export function ricordoDiretto(domanda: string, scelti: Ricordo[]) {
+  const relazione = /^(?:che cosa|cosa) (?:sai|ricordi) (?:di|su) (?:mia|mio) (sorella|fratello|madre|padre|figlio|figlia|moglie|marito|nonna|nonno)\s*\??$/i.exec(domanda.trim())?.[1];
+  if (!relazione) return null;
+  const soggetto = new RegExp('^(?:sua|suo|mia|mio) ' + relazione + ' ', 'i');
+  const fatti = scelti.filter(r => r.id > 0 && r.tipo === 'fatto' && soggetto.test(r.testo));
+  if (fatti.length !== 1) return null;
+  const t = fatti[0].testo.trim();
+  if (t.length > RICORDO_MAX || !/^[\p{L} ,’'-]+\.?$/u.test(t) || contieneSegreti(t)) return null;
+  return 'Nei tuoi ricordi leggo «' + t + '»';
+}

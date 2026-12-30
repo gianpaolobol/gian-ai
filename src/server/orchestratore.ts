@@ -16,7 +16,7 @@ import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuast
 import { ELENCO_REPO } from './connettore';
 import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
-import { ISTRUZIONI_RICORDO, estraiProposte, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
+import { ISTRUZIONI_RICORDO, estraiProposte, ricordoDiretto, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
 import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, soloAmmesse, fontiGroq, improntaDi, linkDiAccesso, linkRiconosciuto, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
@@ -236,6 +236,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const app = o.fonti || o.soltanto ? '' : testoAbilita(o.abilita ?? []);
   const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
   const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(Math.min(LUNGO, messaggi.at(-1)?.testo.length ?? 0), fonti, CARATTERI_CONTESTO));
+  // [Codex] Una richiesta di sola lettura non richiede un modello né il web.
+  if (messaggi.length === 1 && !allegato && !app && !o.esterna && !o.scelto && !o.soltanto && !o.fonti && !o.vocale && !o.immagine && !o.impara?.rifatta) {
+    const testo = ricordoDiretto(domande, scelti);
+    if (testo) return { testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 1, web: false, ricordi: [] };
+  }
   const memoria = scelti.length ? testoMemoria(scelti) : '';
   /** Senza la memoria comune, che può nominare altre persone: per i motori di ricerca e per chi addestra (rilievo di Dot sulla PR 47). */
   const suoi = scelti.filter((r) => r.id > 0), memoriaSua = suoi.length ? testoMemoria(suoi) : '', quanti = (f: { usaDati?: boolean }) => (f.usaDati ? suoi : scelti).length;
