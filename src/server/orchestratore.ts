@@ -295,6 +295,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // [Codex] Nello stesso turno chat e ricerca possono richiedere
   // lo stesso modello con identificatori di prenotazione diversi.
   const saturi = new Set<string>();
+  // [Codex] Un guasto transitorio vale solo per questo turno. Non è un voto di qualità.
+  const instabili = new Set<Modello['fornitore']>();
   const limita = (id: string, r: Response) => {
     // [Codex] La pausa deve valere anche al turno successivo per entrambi
     // i nomi del modello. I contatori di prenotazione rimangono distinti.
@@ -572,9 +574,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // l'ultimo tentativo su un altro fornitore già ammesso.
     restanti = restanti.filter(c => !saturi.has(c.id) &&
       (c.fornitore !== 'openrouter' || contoRecente(env) || (!o.esterna && esterne >= 2)));
-    if (esterne <= 2 && saturi.size && !o.scelto && !o.esterna && !lungo && !vedenti && suoi.length === scelti.length) {
-      const limitati = new Set(MODELLI.filter(m => saturi.has(m.id)).map(m => m.fornitore));
-      restanti.sort((a, b) => Number(limitati.has(a.fornitore)) - Number(limitati.has(b.fornitore)));
+    if (!o.scelto && !o.esterna && !lungo && !vedenti && suoi.length === scelti.length) {
+      // Prima un altro servizio già ammesso, lasciando intatte le riserve.
+      const evita = new Set(instabili);
+      if (esterne <= 2) for (const m of MODELLI) if (saturi.has(m.id)) evita.add(m.fornitore);
+      if (evita.size) {
+        const costo = (m: Modello) => Number(evita.has(m.fornitore)) +
+          (tempo < 10_000 && (m.lento || m.avvioLento) ? 2 : 0);
+        restanti.sort((a, b) => costo(a) - costo(b));
+      }
     }
     if (!restanti.length) break;
     const id = await quote.prenota(restanti, pause);
@@ -638,6 +646,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       osserva(m.id, partenzaMisura);
       stop?.throwIfAborted();
       segnala('nessuna risposta');
+      if (!(e instanceof TurnoScaduto)) instabili.add(m.fornitore);
       if (!(e instanceof TurnoScaduto)) pause[m.id] = 30;
       continue;
     }
@@ -652,7 +661,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       else if (r.status === 429) limita(m.id, r);
       else if (r.status === 401 || r.status === 403) { pause[circuito(m.fornitore)] = 3_600; escludi(); }
       else if (r.status === 404 || r.status === 410) pause[m.id] = GIORNO;
-      else if (r.status >= 500) pause[m.id] = 30;
+      else if (r.status >= 500) {
+        pause[m.id] = 30;
+        if ([502, 503, 504].includes(r.status)) instabili.add(m.fornitore);
+      }
       continue;
     }
 
