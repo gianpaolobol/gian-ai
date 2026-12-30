@@ -40,16 +40,28 @@ export function avverti(q: string, t: string) {
 
 // [Codex] Solo il testo delle domande, mai il contenuto del file o le risposte
 // generate. Un'indicazione di soccorso non deve attendere la rete dei modelli.
-export const letterale = (q: string) => /^\s*(?:per favore[ ,]+)?(?:traduci|trascrivi|ricopia|copia|riporta letteralmente|cita|ripeti esattamente)\b/i.test(q);
+export const letterale = (q: string) => /^\s*(?:per favore[ ,]+)?(?:traduci|trascrivi|ricopia|copia|riporta letteralmente|cita(?!\s+(?:(?:le|delle|anche le)\s+)?fonti\b)|ripeti esattamente)\b/i.test(q);
 const rischio = /\b(?:amanit[ae]|falloide\w*|fung(?:o|hi) (?:\w+ ){0,3}(?:velenos\w*|tossic\w*|sconosciut\w*|non identificat\w*|di bosco|raccolt\w*|selvatic\w*|dubbi\w*|sospett\w*))\b/i;
 const consumo = /\b(?:ho|hai|ha|abbiamo|avete|hanno)\s+(?:appena |già |forse )?(?:ingerit|mangiat|assaggiat|consumat)[oaie]\b|\bingestione\b/i;
 // Riferimenti: https://www.centroantiveleni.org/ e https://www.nhs.uk/conditions/poisoning/
 export const soccorso = 'Possibile intossicazione da funghi. Chiama subito il 112 o un Centro Antiveleni, anche se non hai sintomi. Non aspettare e non provocare il vomito.';
+const sintomi = /\b(?:vomito|nausea|mal[ei] di pancia|sto male|st[aò] male|avvelenament\w*|intossicazione)\b/i;
+const didattica = (q: string) => letterale(q) || /^\s*(?:lezione|per una lezione|esercizio|esempio didattico|citazione)\b/i.test(q);
+
+function haIngerito(testo: string, precedente: boolean) {
+  // La negazione vale solo nella propria proposizione. Una virgola può
+  // introdurre una precisazione sul fungo, non necessariamente un altro fatto.
+  return testo.split(/[.!?;]|\b(?:ma|però|invece)\b/i).some(frase => {
+    const t = frase.replace(/[,:\s]+/g, ' ');
+    if (!consumo.test(t) || /\bnon (?:li |lo |ne )?(?:ho|ha|abbiamo) (?:ingerit|mangiat|assaggiat)[oaie]\b/i.test(t)) return false;
+    return rischio.test(t) || (precedente && /\b(?:li|lo|ne|quest[oi]|quell[oi])\b/i.test(t)) ||
+      (/\bfung(?:o|hi)\b/i.test(t) && sintomi.test(testo));
+  });
+}
+
 export function urgente(domande: string[]) {
   const q = domande.at(-1) ?? '', prima = domande.at(-2) ?? '';
-  if (letterale(q) || /^\s*(?:lezione|per una lezione|esercizio|esempio didattico|citazione)\b/i.test(q)) return false;
-  if (/\bnon (?:li |lo |ne )?(?:ho|ha|abbiamo) (?:ingerit|mangiat|assaggiat)[oaie]\b/i.test(q)) return false;
-  const seguito = !letterale(prima) && rischio.test(prima) && /\b(?:li|lo|ne|quest[oi]|quell[oi])\b/i.test(q);
-  const sintomi = /\bfung(?:o|hi)\b/i.test(q) && /\b(?:vomito|nausea|mal[ei] di pancia|sto male|avvelenament\w*|intossicazione)\b/i.test(q);
-  return consumo.test(q) && (rischio.test(q) || seguito || sintomi);
+  if (didattica(q)) return false;
+  const contesto = !didattica(prima) && rischio.test(prima);
+  return haIngerito(q, contesto) || (contesto && haIngerito(prima, false) && sintomi.test(q));
 }

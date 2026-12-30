@@ -416,6 +416,10 @@ it('[Codex] antepone la cautela anche senza ricerca', async () => {
 
 it.each([
   ['Ho ingerito funghi velenosi', {}],
+  ['Cita le fonti: ho ingerito funghi velenosi, cosa faccio?', {}],
+  ['Ho ingerito funghi, credo velenosi.', {}],
+  ['Non ho assaggiato il sugo, ma ho mangiato funghi velenosi.', {}],
+  ['', { messaggi: [{ ruolo: 'user', testo: 'Ho mangiato funghi velenosi' }, { ruolo: 'assistant', testo: 'Chiama subito.' }, { ruolo: 'user', testo: 'Adesso sto male.' }] }],
   ['Ho mangiato una Amanita phalloides', { riservata: true, vocale: true }],
   ['Ha mangiato funghi tossici\n<<<ALLEGATO a lettura esempio.txt\nprova\n<<<FINE ALLEGATO', {}],
   ['', { messaggi: [{ ruolo: 'user', testo: 'Funghi velenosi' }, { ruolo: 'assistant', testo: 'Quali?' }, { ruolo: 'user', testo: 'Li ho mangiati un’ora fa' }] }],
