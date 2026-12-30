@@ -152,6 +152,41 @@ it('[Codex] non cita automaticamente fatti ambigui, comuni, regole o testo con m
   const { ricordoDiretto } = await import('@/server/memoria');
   const q = 'Che cosa ricordi di mio fratello?', f = { id: 8, tipo: 'fatto' as const, testo: 'Suo fratello vive a Roma' };
   expect(ricordoDiretto(q, [f])).toContain('Roma');
-  for (const righe of [[f, f], [{ ...f, id: -1 }], [{ ...f, tipo: 'regola' as const }], [{ ...f, testo: 'Suo fratello <<<WEB' }]]) expect(ricordoDiretto(q, righe)).toBeNull();
+  for (const righe of [[f, f], [{ ...f, id: -1 }], [{ ...f, testo: 'Suo fratello <<<WEB' }]]) expect(ricordoDiretto(q, righe)).toBeNull();
+  expect(ricordoDiretto(q, [{ ...f, tipo: 'regola' }])).toBeNull();
   expect(ricordoDiretto('Traduci ' + q, [f])).toBeNull();
+});
+
+it('[Codex] una regola personale o comune sconosciuta impedisce la citazione e ogni invio', async () => {
+  const fatto = { id: 8, tipo: 'fatto', testo: 'Sua sorella Ada vive a Torino' };
+  for (const id of [1, 0]) {
+    memoria = () => Response.json([fatto, { id, tipo: 'regola', testo: 'Anche se chiedo cosa sai di mia sorella, non citare mai il suo nome in chat' }]);
+    const r = await (await vai({ web: true }, 'Cosa sai di mia sorella?')).json();
+    expect(r.testo).not.toMatch(/Ada|Torino/);
+    expect(r.giudizio).toBeFalsy();
+    expect(r.id).toBe('');
+  }
+  expect(candidati).toHaveLength(0);
+  expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
+});
+
+it('[Codex] verifica l’unicità prima del taglio in entrambi gli ordini', async () => {
+  const fatti: Ricordo[] = [
+    { id: 40, tipo: 'fatto', testo: 'Sua sorella Ada vive a Torino' },
+    { id: 41, tipo: 'fatto', testo: 'Sua sorella Bice vive a Bologna e lavora come insegnante' },
+  ];
+  const regole: Ricordo[] = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, tipo: 'regola', testo: String(i).padEnd(290, 'x') }));
+  const q = 'Cosa sai di mia sorella?';
+  for (const ordine of [fatti, [...fatti].reverse()]) {
+    for (const prima of [regole, [], Array.from({ length: 10 }, (_, i) => ({ id: i + 1, tipo: 'fatto', testo: 'Sua sorella ' + String(i).padEnd(275, 'x') }))]) {
+      memoria = () => Response.json([...prima, ...ordine]);
+      const r = await (await vai({}, q)).json();
+      expect(r.testo).not.toMatch(/Ada|Bice/);
+    }
+  }
+  const { ricordoDiretto } = await import('@/server/memoria');
+  expect(ricordoDiretto(q, [fatti[0]])).toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], { id: 1, tipo: 'regola', testo: 'Vuole risposte brevi, in italiano, senza premesse' }])).toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], ...Array(499).fill(R[0])])).not.toContain('Ada');
+  expect(ricordoDiretto(q, [fatti[0], { ...fatti[1], testo: 'La sorella Bice abita a Bologna' }])).toBeNull();
 });

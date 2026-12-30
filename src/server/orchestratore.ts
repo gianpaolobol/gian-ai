@@ -235,12 +235,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const fonti = o.fonti?.length ?? 0;
   const app = o.fonti || o.soltanto ? '' : testoAbilita(o.abilita ?? []);
   const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
-  const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(Math.min(LUNGO, messaggi.at(-1)?.testo.length ?? 0), fonti, CARATTERI_CONTESTO));
   // [Codex] Una richiesta di sola lettura non richiede un modello né il web.
   if (messaggi.length === 1 && !allegato && !app && !o.esterna && !o.scelto && !o.soltanto && !o.fonti && !o.vocale && !o.immagine && !o.impara?.rifatta) {
-    const testo = ricordoDiretto(domande, scelti);
+    const testo = ricordoDiretto(domande, o.ricordi ?? []);
     if (testo) return { testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 1, web: false, ricordi: [] };
   }
+  const scelti = scegliRicordi(o.ricordi ?? [], domande, spazioMemoria(Math.min(LUNGO, messaggi.at(-1)?.testo.length ?? 0), fonti, CARATTERI_CONTESTO));
   const memoria = scelti.length ? testoMemoria(scelti) : '';
   /** Senza la memoria comune, che può nominare altre persone: per i motori di ricerca e per chi addestra (rilievo di Dot sulla PR 47). */
   const suoi = scelti.filter((r) => r.id > 0), memoriaSua = suoi.length ? testoMemoria(suoi) : '', quanti = (f: { usaDati?: boolean }) => (f.usaDati ? suoi : scelti).length;

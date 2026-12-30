@@ -79,12 +79,22 @@ export function estraiProposte(testo: string, noti: Ricordo[]): { testo: string;
 
 // [Codex] Solo richieste esplicite di ricordare un familiare. La citazione
 // resta testo semplice. Esclusi regole, memoria comune e riferimenti indiretti.
-export function ricordoDiretto(domanda: string, scelti: Ricordo[]) {
+export function ricordoDiretto(domanda: string, tutti: Ricordo[]) {
   const relazione = /^(?:che cosa|cosa) (?:sai|ricordi) (?:di|su) (?:mia|mio) (sorella|fratello|madre|padre|figlio|figlia|moglie|marito|nonna|nonno)\s*\??$/i.exec(domanda.trim())?.[1];
   if (!relazione) return null;
   const soggetto = new RegExp('^(?:sua|suo|mia|mio) ' + relazione + ' ', 'i');
-  const fatti = scelti.filter(r => r.id > 0 && r.tipo === 'fatto' && soggetto.test(r.testo));
+  // [Codex] Prima del taglio del contesto. A 500 righe la lettura potrebbe
+  // essere parziale. Solo preferenze di sintesi interamente riconosciute
+  // sono compatibili con una citazione breve. Ogni altra regola la esclude.
+  const neutra = 'Per rispettare le tue preferenze, puoi consultare i ricordi nelle impostazioni.';
+  const soloStile = /^(?:rispond(?:i|ere) in breve|(?:vuole |preferisce )?risposte brevi(?:, in italiano)?(?:, senza premesse)?)\.?$/i;
+  if (tutti.length >= 500) return neutra;
+  if (!tutti.some(r => r.tipo === 'fatto' && r.id > 0)) return null;
+  if (tutti.some(r => r.tipo === 'regola' && !soloStile.test(r.testo.trim()))) return neutra;
+  const fatti = tutti.filter(r => r.id > 0 && r.tipo === 'fatto' && soggetto.test(r.testo));
   if (fatti.length !== 1) return null;
+  const riferimento = new RegExp('\\b' + relazione + '\\b', 'i');
+  if (tutti.some(r => r !== fatti[0] && r.tipo === 'fatto' && riferimento.test(r.testo))) return null;
   const t = fatti[0].testo.trim();
   if (t.length > RICORDO_MAX || !/^[\p{L} ,’'-]+\.?$/u.test(t) || contieneSegreti(t)) return null;
   return 'Nei tuoi ricordi leggo «' + t + '»';
