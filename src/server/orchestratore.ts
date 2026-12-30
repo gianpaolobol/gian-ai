@@ -1,3 +1,4 @@
+import { prestazioni } from './prestazioni';
 import { misura, type Misura } from './monitor';
 import type { Avanza } from '@/lib/flusso';
 import { avverti, letterale, soccorso, urgente, verificaSignificato } from './semantica';
@@ -265,7 +266,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const intero = lungo ? taglia(messaggi, spazioDi(CARATTERI_CONTESTO_LUNGO)) : contesto;
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
-  let restanti = metti(imp);
+  // [Codex] Nessuna esplorazione per attività delicate o richieste vincolate.
+  const adatta = env.ORDINE_PRESTAZIONI === 'attivo' && imp && !imp.delicato &&
+    !DELICATI.has(imp.argomento) && !o.scelto && !o.soltanto && !o.esterna && !opera &&
+    !lungo && !vedenti && !app && !allegato && !o.fonti && !o.vocale;
+  let restanti = adatta ? prestazioni.ordina(metti(imp)) : metti(imp);
   // La memoria comune non va a chi addestra: se serve alla domanda, chi non può leggerla risponde solo per ultimo.
   if (!o.scelto && suoi.length < scelti.length) restanti = [...restanti.filter((m) => !FORNITORI[m.fornitore].usaDati), ...restanti.filter((m) => FORNITORI[m.fornitore].usaDati)];
   // Con un'immagine rispondono prima le AI che la vedono; le altre solo se c'è comunque da creare qualcosa.
@@ -661,6 +666,8 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       escludi();
       continue; // la risposta si scarta
     }
+    if (adatta && !cercato && (!r.ok || corpo?.choices?.[0]?.message?.content))
+      prestazioni.osserva(m.id, r.status, performance.now() - partenzaMisura);
     if (!r.ok) {
       segnala(`HTTP ${r.status}`);
       if (m.fornitore === 'cloudflare' && quotaFinita(r, corpo)) { pause[circuito(m.fornitore)] = finoAMezzanotteUtc(); escludi(); }
