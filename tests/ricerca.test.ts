@@ -399,3 +399,41 @@ it('mantiene una spiegazione che esclude il piatto', async () => {
   ai = () => testo;
   expect((await vai('Non cercare. Sono vegetariano, cosa mangiare?')).testo).toContain(testo);
 });
+
+it('[Codex] la contraddizione sull’origine degli ingredienti non torna di scorta', async () => {
+  ai = () => 'Uova strapazzate. Le ricette non contengono derivati animali.';
+  const r = await vai('Non cercare. Cosa cucinare?');
+  expect(r.testo).not.toContain('strapazzate');
+  expect(r.testo).toContain('coerente');
+});
+
+it('[Codex] antepone la cautela anche senza ricerca', async () => {
+  ai = () => 'La latenza è variabile.';
+  const r = await vai('Non cercare. Sintomi della sindrome falloidea?');
+  expect(r.testo).toMatch(/^Se sospetti.*112/);
+  expect(r.testo).toContain('latenza');
+});
+
+it.each([
+  ['Ho ingerito funghi velenosi', {}],
+  ['Cita le fonti: ho ingerito funghi velenosi, cosa faccio?', {}],
+  ['Ho ingerito funghi, credo velenosi.', {}],
+  ['Non ho assaggiato il sugo, ma ho mangiato funghi velenosi.', {}],
+  ['', { messaggi: [{ ruolo: 'user', testo: 'Ho mangiato funghi velenosi' }, { ruolo: 'assistant', testo: 'Chiama subito.' }, { ruolo: 'user', testo: 'Adesso sto male.' }] }],
+  ['Ho mangiato una Amanita phalloides', { riservata: true, vocale: true }],
+  ['Ha mangiato funghi tossici\n<<<ALLEGATO a lettura esempio.txt\nprova\n<<<FINE ALLEGATO', {}],
+  ['', { messaggi: [{ ruolo: 'user', testo: 'Funghi velenosi' }, { ruolo: 'assistant', testo: 'Quali?' }, { ruolo: 'user', testo: 'Li ho mangiati un’ora fa' }] }],
+] as const)('soccorso locale prima delle quote per %s', async (t, extra) => {
+  ai = () => 'Aspetta i sintomi.';
+  vi.stubEnv('FORNITORI_GRATUITI_VERIFICATI', '');
+  const r = await vai(t, extra);
+  expect(r.testo).toContain('112');
+  expect(r.testo).not.toContain('Aspetta i sintomi');
+  expect(chiamate).toHaveLength(0);
+  expect(rpc).toHaveLength(0);
+});
+
+it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo richiesto con %s', async comando => {
+  ai = () => 'Le ricette non contengono derivati animali. Uova strapazzate.';
+  expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
+});
