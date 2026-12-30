@@ -68,6 +68,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
 ## Coerenza delle risposte
+[Codex] 2026-12-30 — Filtro mirato per negazioni del minimo fra costruzioni e palinsesto odierno trattato come futuro. Solo in prova locale. Verificati anche gli incisi con abbreviazioni su risposte sintetiche registrate.
 [Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali.
 [Codex] Scarta proposte incompatibili anche in elenchi e condimenti. Mantiene consultive le menzioni ambigue e conserva le sostituzioni. Controllata anche la negazione dopo il piatto e il cambio di azione.
 [Codex] 2026-12-29 — Controlli su date italiane, preferenze vegetariane, fonti prive di testo, documenti di viaggio e pontefice in carica. Date e ingredienti segnalati senza eliminare risposte ambigue. Da riconfrontare prima della pubblicazione.

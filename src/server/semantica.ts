@@ -6,6 +6,20 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   if (letterale(q)) return null;
   const prosa = risposta.split(/(?:^|\n)\s*(?:#{1,6}\s*)?\**fonti\**\s*:/i)[0]
     .replace(/https?:\/\/\S+|[*_]/g, '').replace(/\s+/g, ' ').trim();
+  // [Codex] Art. 873 c.c. italiano, solo regola generale tra costruzioni.
+  // Non estendere il minimo alle distanze dai confini o alle singole finestre.
+  const costruzioni = /\b(?:costruzioni|fabbricati|edifici)\b/i.test(q) &&
+    /\b(?:codice civile|art(?:icolo|\.)?\s*873)\b/i.test(q) &&
+    !/\b(?:francese|svizzero|tedesco|spagnolo|austriaco|estero|confini|confine|finestre|vedute)\b/i.test(q);
+  if (costruzioni && /\b(?:il codice(?: civile)?|l['’]art(?:icolo|\.)?\s*873(?: c\.c\.)?|la norma)\s+non (?:stabilisce|prevede|indica|fissa|impone) (?:alcun[ae] |una |nessuna )?(?:misura|distanz[ae]|minimo|limite)\b(?! (?:massim\w*|dal confine|dai confini|per le finestre))/i.test(prosa) &&
+      !/\b(?:non è vero che|è falso che|è sbagliato dire che)\b/i.test(prosa))
+    return 'L’art. 873 c.c. prevede almeno tre metri fra costruzioni su fondi finitimi non unite o aderenti. I regolamenti locali possono imporre una distanza maggiore.';
+  // Non confondere un palinsesto per oggi con una data futura.
+  if (/\b(?:tv|televisione|palinsest[oi])\b/i.test(q) &&
+      (/\b(?:oggi|stasera)\b/i.test(q) || new RegExp('\\b' + giornoRoma(ora, 0) + '\\b', 'i').test(q)) &&
+      !/\b(?:domani|dopodomani|prossim[ao])\b/i.test(q) &&
+      /\b(?:(?:consulta\w*|controlla\w*|riprova)\b[^!?]{0,160}a ridosso (?:dell['’]evento|della data)|(?:data|giornata) (?:è )?(?:ancora )?(?:futura|lontana)|(?:palinsesti|programmi) (?:ufficiali )?(?:saranno pubblicati (?:solo )?(?:pochi |alcuni )?giorni prima))\b/i.test(prosa))
+    return 'La data richiesta è oggi a Roma. Usa le fonti della giornata oppure indica cosa manca, senza presentarla come futura.';
   const frasi = prosa.split(/[.!?;]+/);
   if (/\b(?:ricett\w*|cucin\w*|menu|menù|cena|pranzo|piatt\w*)/i.test(q) &&
       /\b(?:tutt[ei] (?:le ricette|i piatti|le proposte) |le ricette |i piatti )non (?:contengono|prevedono) (?:[^.!?]{0,60}\b)?derivati animali\b/i.test(prosa) &&
