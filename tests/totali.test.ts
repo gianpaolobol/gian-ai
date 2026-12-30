@@ -21,3 +21,14 @@ it('mantiene formule estranee e riparte a ogni foglio', () => {
   expect(sistemaTotali(t)).toContain('SUM($D$2:$D$4)');
   expect(sistemaTotali(sistemaTotali(t))).toBe(sistemaTotali(t));
 });
+it.each([
+  [dati.replace('# Casa', '# Casa\n\x60\x60\x60markdown') + '\n\x60\x60\x60', 5, 'D2:D4'],
+  [dati.replace('=SOMMA(D2:D1000)', '\x60=SOMMA(D2:D5)\x60'), 5, 'D2:D4'],
+  [dati.replace('# Casa', '# Casa\nRiepilogo').replace('D2:D1000', 'D4:D7'), 7, 'D4:D6'],
+] as const)('allinea le coordinate anche con righe e formattazione %s', (input, riga, intervallo) => {
+  const t = sistemaTotali(input);
+  expect(t).toContain(intervallo);
+  expect(sistemaTotali(t)).toEqual(t);
+  expect(leggiFogli(input)[0].righe[riga - 1][3]?.f).toBe('SUM(' + intervallo + ')');
+  expect(strFromU8(unzipSync(excel(input, 'Casa'))['xl/worksheets/sheet1.xml'])).toContain('<f>SUM(' + intervallo + ')</f>');
+});

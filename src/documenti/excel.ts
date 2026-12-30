@@ -1,6 +1,6 @@
-import { sistemaTotali } from './totali';
+import { analizzaFogli } from './totali';
 import { strToU8, zipSync } from 'fflate';
-import { TESTA, celle, inizioTabella, nudo, tratti, xml } from './testo';
+import { TESTA, nudo, tratti, xml } from './testo';
 
 export type Cella = { v?: number | string; f?: string; s: 'testo' | 'numero' | 'intero' | 'euro' | 'percento' | 'data'; b?: boolean; testa?: boolean };
 export type Foglio = { nome: string; righe: (Cella | null)[][] };
@@ -29,22 +29,12 @@ export function cella(grezza: string): Cella | null {
 }
 
 export function leggiFogli(testo: string): Foglio[] {
-  const righe = sistemaTotali(testo).replace(/\r\n/g, '\n').split('\n'), fogli: Foglio[] = [];
-  let f: Foglio | null = null;
-  const su = (nome = 'Foglio 1') => { f = { nome, righe: [] }; fogli.push(f); return f; };
-  for (let i = 0; i < righe.length; i++) {
-    const r = righe[i], t = /^\s*#{1,6}\s+(.*)$/.exec(r);
-    if (!r.trim() || /^\s*```/.test(r)) continue;
-    if (t) { su(nudo(tratti(t[1]))); continue; }
-    const g = f ?? su();
-    if (g.righe.length && (inizioTabella(righe, i) || !r.includes('|'))) g.righe.push([]);
-    if (inizioTabella(righe, i)) {
-      const larga = celle(r).length;
-      // Le formule contano le righe del foglio: la prima tabella deve cominciare dalla riga 1.
-      g.righe.push(celle(r).map((c) => ({ v: nudo(tratti(c)), s: 'testo', b: true, testa: true }))); i++;
-      while (righe[i + 1]?.includes('|')) g.righe.push(celle(righe[++i]).slice(0, larga).map(cella));
-    } else g.righe.push(r.includes('|') ? celle(r).map(cella) : [cella(r.replace(/^\s*[-*•]\s+/, ''))]);
-  }
+  const fogli: Foglio[] = analizzaFogli(testo).fogli.map(f => ({
+    nome: f.nome,
+    righe: f.righe.map(r => r.testa
+      ? r.valori.map(c => ({ v: nudo(tratti(c)), s: 'testo' as const, b: true, testa: true }))
+      : r.valori.map(cella)),
+  }));
   const usati = new Set<string>();
   return (fogli.filter((x) => x.righe.length).length ? fogli.filter((x) => x.righe.length) : [{ nome: 'Foglio 1', righe: [] }]).map((x) => {
     const base = x.nome.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'|'$/g, '').slice(0, 28) || 'Foglio'; let nome = base;
