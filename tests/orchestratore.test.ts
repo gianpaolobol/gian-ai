@@ -294,3 +294,24 @@ it('separa il 429 di Qwen dal ripiego riuscito e non conserva testi', async () =
   expect(misure).toMatchObject([{ stato: 429, motivo: 1 }, { stato: 200, ingresso: 40, uscita: 6, richieste: 31, minuto: 4500 }]);
   expect(JSON.stringify(misure)).not.toMatch(/privato|Ciao|Bearer/);
 });
+
+it.each([502, 503, 504, 0])('[Codex] evita due tentativi consecutivi sul servizio in errore %i', async stato => {
+  const b = banco(m => {
+    if (m.includes('gemini')) return ok('Secondo servizio');
+    if (!stato) throw Error('rete');
+    return new Response('{}', { status: stato });
+  });
+  const r = await rispondi([{ ruolo: 'user', testo: 'Perché?' }], b.quote, {
+    esterne: 6, proprietario: true, riservata: false, consenso: TUTTI, env: { ...env, OPENROUTER_APIKEY: '' }, fetch: b.finta,
+  });
+  expect(b.chiamate).toHaveLength(2);
+  expect(r.fornitore).toBe('Gemini');
+  expect(b.pause.has('fornitore:groq')).toBe(false);
+});
+it('[Codex] se manca un altro servizio resta la seconda AI del primo', async () => {
+  let n = 0;
+  const b = banco(() => n++ ? ok('recuperata') : new Response('{}', { status: 503 }));
+  const r = await b.vai({ env: { ...env, OPENROUTER_APIKEY: '' } });
+  expect(r.testo).toBe('recuperata');
+  expect(r.fornitore).toBe('Groq');
+});
