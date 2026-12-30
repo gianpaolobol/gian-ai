@@ -1,3 +1,4 @@
+import { sistemaTotali } from './totali';
 import { strToU8, zipSync } from 'fflate';
 import { TESTA, celle, inizioTabella, nudo, tratti, xml } from './testo';
 
@@ -28,7 +29,7 @@ export function cella(grezza: string): Cella | null {
 }
 
 export function leggiFogli(testo: string): Foglio[] {
-  const righe = testo.replace(/\r\n/g, '\n').split('\n'), fogli: Foglio[] = [];
+  const righe = sistemaTotali(testo).replace(/\r\n/g, '\n').split('\n'), fogli: Foglio[] = [];
   let f: Foglio | null = null;
   const su = (nome = 'Foglio 1') => { f = { nome, righe: [] }; fogli.push(f); return f; };
   for (let i = 0; i < righe.length; i++) {
