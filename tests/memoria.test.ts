@@ -207,3 +207,29 @@ it.each([
   expect(candidati).toHaveLength(0);
   expect(richieste.every(x => x.url.startsWith('http://db/'))).toBe(true);
 });
+
+it('[Codex] solo i fatti con ambito esplicito sono filtrati, mai i vincoli personali', async () => {
+  const dati: Ricordo[] = [
+    { id: 10, tipo: 'fatto', testo: 'Ama il dolce al cioccolato' },
+    { id: 11, tipo: 'fatto', testo: 'Ha avuto shock anafilattico dopo aver ingerito nocciole' },
+    { id: 12, tipo: 'regola', testo: 'Rispondere in breve' },
+    { id: 13, tipo: 'fatto', testo: 'Spesa massima 30 euro entro venerdì' },
+    { id: 14, tipo: 'fatto', testo: 'Ha un impegno alle 16' },
+    { id: 15, tipo: 'fatto', testo: '[solo progetto: alfa] Libro sui funghi' },
+    { id: 16, tipo: 'fatto', testo: '[solo progetto: beta] Laboratorio di stampa' },
+  ];
+  for (const righe of [dati, [...dati].reverse()]) {
+    memoria = () => Response.json(righe);
+    await vai({ modello: 'groq-120b' }, 'Che dolce mi consigli?');
+    for (const r of dati) expect(sistema()).toContain(r.testo);
+    await vai({ modello: 'groq-120b' }, '[progetto: alfa] Che dolce mi consigli?');
+    for (const r of dati.slice(0,6)) expect(sistema()).toContain(r.testo);
+    expect(sistema()).not.toContain('Laboratorio di stampa');
+    await vai({ modello: 'groq-120b', memoria: false }, '[progetto: alfa] Che dolce mi consigli?');
+    for (const r of dati) expect(sistema()).not.toContain(r.testo);
+  }
+  expect(scegliRicordi(dati, '[progetto: alfa] domanda\nDomanda nuova', 2500, 'Domanda nuova')).toHaveLength(dati.length);
+  for (const q of ['[progetto: gamma] Come va?', '[progetto: alfa] [progetto: beta] Confrontali', 'Parlami di alfa']) {
+    expect(scegliRicordi(dati, q, 2500)).toHaveLength(dati.length);
+  }
+});

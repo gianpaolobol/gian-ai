@@ -16,13 +16,22 @@ export const spazioMemoria = (domanda: number, fonti: number, totale: number) =>
 const radici = (t: string) => new Set(parole(t).map((p) => p.slice(0, 5)));
 
 /** Prima le regole, poi i fatti più vicini alla domanda, poi i più recenti (l'ordine di arrivo). */
-export function scegliRicordi(tutti: Ricordo[], domanda: string, spazio: number): Ricordo[] {
+export function scegliRicordi(tutti: Ricordo[], domanda: string, spazio: number, selezione = domanda): Ricordo[] {
   const cercate = radici(domanda);
   const voto = (r: Ricordo) => (r.tipo === 'regola' ? 1_000 : 0) + [...radici(r.testo)].filter((x) => cercate.has(x)).length;
   let resto = spazio;
-  return tutti.map((r, i) => ({ r, i, v: voto(r) })).sort((a, b) => b.v - a.v || a.i - b.i)
+  const scelti = tutti.map((r, i) => ({ r, i, v: voto(r) })).sort((a, b) => b.v - a.v || a.i - b.i)
     .filter(({ r }) => { const n = r.testo.length + 12; if (n > resto) return false; resto -= n; return true; })
     .map((x) => x.r);
+  // [Codex] Restringere solo il sottoinsieme già ammesso dal budget e soltanto
+  // su selezione esplicita. Mai interpretare la scarsa somiglianza come un permesso.
+  const ambito = (r: Ricordo) => r.tipo === 'fatto' && r.id > 0
+    ? /^\[solo progetto: ([a-z0-9][a-z0-9_-]{0,39})\]\s+\S/i.exec(r.testo)?.[1].toLowerCase() : undefined;
+  const ultima = selezione.trim();
+  const progetto = /^\[progetto: ([a-z0-9][a-z0-9_-]{0,39})\]\s+\S/i.exec(ultima)?.[1].toLowerCase();
+  if (!progetto || (ultima.match(/\[progetto:/gi) ?? []).length !== 1 ||
+      !scelti.some(r => ambito(r) === progetto)) return scelti;
+  return scelti.filter(r => !ambito(r) || ambito(r) === progetto);
 }
 
 /** I ricordi della memoria comune non hanno un numero: si correggono nella repo del registro, non da qui. */
