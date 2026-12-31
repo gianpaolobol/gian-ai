@@ -7,7 +7,7 @@ function millis(t: string) {
 const due = (n: number) => String(n).padStart(2, '0');
 function minuto(ms: number) {
   const s = Math.floor(ms / 1000);
-  return '[' + (s >= 3600 ? Math.floor(s / 3600) + ':' + due(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + due(s % 60) + ']';
+  return '[' + (s >= 3600 ? Math.floor(s / 3600) + ':' + due(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + due(s % 60) + (ms % 1000 ? '.' + String(ms % 1000).padStart(3, '0') : '') + ']';
 }
 
 export function sottotitoli(testo: string) {

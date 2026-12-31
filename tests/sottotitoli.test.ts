@@ -4,7 +4,7 @@ import { sottotitoli } from '@/documenti/sottotitoli';
 import { conAllegato, leggiAllegato } from '@/lib/opere';
 
 it('legge SRT con ore e CRLF', () => {
-  expect(sottotitoli('\uFEFF1\r\n01:02:03,005 --> 01:02:07,100\r\nCiao\r\nmondo')).toContain('[1:02:03] Ciao mondo');
+  expect(sottotitoli('\uFEFF1\r\n01:02:03,005 --> 01:02:07,100\r\nCiao\r\nmondo')).toContain('[1:02:03.005] Ciao mondo');
 });
 it('scarta note e formattazione VTT e non ripete la riga scorrevole', () => {
   const s = sottotitoli('WEBVTT\n\nNOTE privata\n\nA\n00:00.000 --> 00:01.000 align:start\n<c>Uno</c>\n\n00:01.000 --> 00:03.000\nUno\nDue &amp; tre');

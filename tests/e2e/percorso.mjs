@@ -291,6 +291,20 @@ try {
     assert.equal(stato.richiesteAi.length, prima);
     await premi('Togli il file');
   }
+  for (const togli of [true, false]) {
+    const prima = stato.richiesteAi.length;
+    await allega('dist/prove/Video.vtt');
+    await campo('Estratto da condividere').fill('Solo versione rivista B');
+    if (togli) await premi('Togli il file');
+    assert.equal(stato.richiesteAi.length, prima);
+    await crea('Come si scrive un sollecito?');
+    await p.getByText('Tre passi').first().waitFor();
+    const inviato = JSON.stringify(stato.richiesteAi.slice(prima));
+    assert(stato.richiesteAi.length > prima);
+    assert.doesNotMatch(inviato, /Esempio locale/);
+    assert.equal(inviato.includes('Solo versione rivista B'), !togli);
+    await premi('Nuova chat');
+  }
   passo('riapertura locale sottotitoli, Word, PDF ed Excel con riferimenti prima di inviare');
   await p.getByLabel('Apri cronologia').click();
   await premi('Progetti');
