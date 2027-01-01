@@ -22,6 +22,8 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 [Codex] Prova di risposte locali per operazioni esatte e nomi di animali espliciti. Evitata la ricerca automatica per idee di cucina senza dati attuali. Nessun rilascio.
 
+[Codex] R1 #97. Un altro fatto con il nome, la stessa specie o un diminutivo comune richiede chiarimenti. Le forme brevi 12/06 e 12-06 dopo un comando di calcolo sono operazioni.
+
 ## Concorrenza SQL
 
 [Codex] 2026-12-29 — Aggiunte 12 revoche fra apertura e prenotazione prima delle 120 domande casuali, con gli stessi controlli su quote e consegna.

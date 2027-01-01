@@ -248,7 +248,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   // [Codex] Una richiesta di sola lettura non richiede un modello né il web.
   if (messaggi.length === 1 && !allegato && !app && !o.esterna && !o.scelto && !o.soltanto && !o.fonti && !o.vocale && !o.immagine && !o.impara?.rifatta) {
     // [Codex] Espressioni isolate con operandi interi e risultato esatto.
-    // Escludi date, decimali ambigui e regole personali che cambiano il formato.
+    // Dopo un comando di calcolo 12/06 e 12-06 sono operazioni. Date complete e decimali restano esclusi.
     if (!o.ricordi?.some(r => r.tipo === 'regola') &&
         /^(?:quanto (?:fa|è)|calcola)\s+\d{1,6}\s*(?:[-+×x*÷/]|per|diviso|meno|più)\s*\d{1,6}\s*[?=]?$/i.test(domande.trim())) {
       const risultato = contoChiesto(domande);

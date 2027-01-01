@@ -103,12 +103,17 @@ export function ricordoDiretto(domanda: string, tutti: Ricordo[]) {
   // [Codex] Nessuna deduzione da ricordi comuni, elenchi o altri possessori.
   if (animale) {
     const specie = (animale[1] ?? animale[2]).toLowerCase();
-    const gruppo = specie.startsWith('ga') ? /\bgatt[oaie]\b/i : /\b(?:can[ei]|cagn[ae])\b/i;
+    // Per scartare conflitti consideriamo anche diminutivi e sinonimi.
+    // Per citare resta valida soltanto la forma esplicita qui sotto.
+    const gruppo = specie.startsWith('ga') ? /\b(?:gatt\p{L}*|mici[oaie]|felin[oaie])\b/iu :
+      /\b(?:can[ei]|cagn\p{L}*|canin[oaie])\b/iu;
     const fatti = tutti.filter(r => r.tipo === 'fatto' && gruppo.test(r.testo));
     if (!fatti.some(r => r.id > 0)) return null;
     const t = fatti[0].testo.trim();
     const nome = /^(?:Ha|Ho) (?:un (cane|gatto)|una (cagna|gatta)) di nome (\p{Lu}\p{Ll}{1,29})\.?$/u.exec(t);
-    if (fatti.length !== 1 || !nome || (nome[1] ?? nome[2]) !== specie || contieneSegreti(t))
+    const altraMenzione = nome && tutti.some(r => r !== fatti[0] && r.tipo === 'fatto' &&
+      r.testo.normalize('NFC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).includes(nome[3].toLowerCase()));
+    if (fatti.length !== 1 || !nome || altraMenzione || (nome[1] ?? nome[2]) !== specie || contieneSegreti(t))
       return 'Non posso ricavare un nome univoco dai ricordi. Puoi precisare a quale animale ti riferisci?';
     return 'Nei tuoi ricordi leggo «' + t + '»';
   }
