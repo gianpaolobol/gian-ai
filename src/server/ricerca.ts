@@ -228,8 +228,25 @@ export function fontiGroq(strumenti: unknown): string[] {
 
 /** Dieci pagine costano un credito come cinque (controllato il 29/12/2026). Cosa se ne legge lo decide `scegli` in profondita.ts. */
 export const RISULTATI = 10;
-export function risultatiTavily(corpo: any): Trovata[] {
-  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
+// [Codex] https://docs.tavily.com/documentation/api-reference/endpoint/search
+// "Oggi" a Roma non coincide con le ultime 24 ore. Solo rassegne generiche.
+// Per previsioni, offerte, eventi e fonti specifiche la pubblicazione può essere molto precedente.
+export function rassegnaOggi(testo: string) {
+  return /^(?:(?:quali sono|mostrami|cerca|dammi|riassumi|leggi|trova) )?(?:le )?(?:(?:principali|ultime) )?(?:notizie|news)(?: principali)?(?: in italia| italiane| dal mondo)? (?:di )?oggi(?: in italia| dal mondo)?[?! .]*$/i.test(testo.trim().replace(/\s+/g,' '));
+}
+
+function delloStessoGiorno(data: unknown, ora: Date) {
+  if (typeof data !== 'string' || data.length > 80) return false;
+  const soloData = /^\d{4}-\d\d-\d\d$/.test(data);
+  if (!soloData && !/(?:Z|GMT|UTC|[+-]\d\d:?\d\d)$/i.test(data)) return false;
+  const d = new Date(data);
+  if (!Number.isFinite(d.getTime())) return false;
+  if (soloData && d.toISOString().slice(0,10) !== data) return false;
+  return giornoRoma(d, 0) === giornoRoma(ora, 0) && (soloData || d <= ora);
+}
+
+export function risultatiTavily(corpo: any, oggi?: Date): Trovata[] {
+  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => (!oggi || delloStessoGiorno(r?.published_date, oggi)) && valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
     .map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, 1_200), intera: typeof r.raw_content === 'string' ? r.raw_content : '', punti: Number(r.score) || 0 }));
 }
 

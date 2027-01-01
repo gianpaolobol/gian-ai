@@ -19,7 +19,7 @@ import { ELENCO_REPO } from './connettore';
 import { guidaApp, parlaDiSe } from './guida';
 import { sculturaAttiva } from './scultura';
 import { ISTRUZIONI_RICORDO, estraiProposte, ricordoDiretto, scegliRicordi, spazioMemoria, testoMemoria } from './memoria';
-import { MOTORI, RISULTATI, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, soloAmmesse, fontiGroq, improntaDi, linkDiAccesso, linkRiconosciuto, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
+import { MOTORI, RISULTATI, rassegnaOggi, conDate, senzaNomeFile, daLeggere as linkDaLeggere, recapitiDiLavoro, nonSa, senzaWeb, vitaPrivata, conSeguito, ISTRUZIONI_CERCA, ISTRUZIONI_CERCA_RICORDI, ISTRUZIONI_GROQ, ISTRUZIONI_GROQ_RICORDI, soloFonti, cercaChiesta, chiedeRicerca, conFonti, soloAmmesse, fontiGroq, improntaDi, linkDiAccesso, linkRiconosciuto, linkIn, linkPrivato, motoriAttivi, paginaTavily, paroleDa, risultatiTavily, socialIn, testoRisultati, vaCercato, type Fonte, type Motore, type Ricerca, Revocata } from './ricerca';
 import type { Consenso } from '@/lib/consenso';
 import { puoCercare, puoRileggere, puoRispondere, type Perimetro } from './destinatari';
 import { VUOLE_FONDO, debole, riformula, scegli, type Trovata } from './profondita';
@@ -456,6 +456,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     let primaPassata: Trovata[] = [], diverse = '', riprovata = false;
     /** Le parole che vanno al motore, già ripulite: anche quelle della seconda ricerca nascono da qui, mai dalla domanda grezza. */
     const base = recapitiDiLavoro(conDate(pontefice ? 'Papa in carica oggi Santa Sede biografia del pontefice' : parole, ora));
+    const notizie = !o.esterna && !link && !social && !tema?.domini && !pontefice && rassegnaOggi(ultima) && rassegnaOggi(base);
     /** La seconda ricerca non è riuscita: si risponde con ciò che aveva trovato la prima. */
     const conLePrime = () => { trovati = scegli(primaPassata, base); avviso = ''; return null; };
     const sola = messaggi.length === 1 && !o.vocale && !mirata;
@@ -494,7 +495,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
             // Mai le risposte di prima: possono contenere dati privati (rilievo di Dot sulla PR 54). Solo domande dell'utente; agli invitati niente ricordi.
             messages: [{ role: 'system', content: [istruzioni(Boolean(o.vocale), !ristretta && memoriaSua ? ISTRUZIONI_GROQ_RICORDI : ISTRUZIONI_GROQ), !ristretta && memoriaSua].filter(Boolean).join('\n\n') }, ...taglia([{ ruolo: 'user' as const, testo: recapitiDiLavoro(daCercare) }], 3_000).map((x) => ({ role: x.ruolo, content: x.testo }))],
           } : link ? { urls: [link], extract_depth: 'basic', format: 'text' }
-            : { query: diverse || base, search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, include_raw_content: 'markdown', include_usage: true, topic: 'general', ...(pontefice ? { include_domains: ['vatican.va', 'vaticannews.va'] } : social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }),
+            : { query: diverse || base, search_depth: 'basic', auto_parameters: false, max_results: RISULTATI, include_raw_content: 'markdown', include_usage: true, ...(notizie ? { topic: 'news', time_range: 'day', filter_by_published_date: true } : { topic: 'general', ...(pontefice ? { include_domains: ['vatican.va', 'vaticannews.va'] } : social ? { include_domains: social.domini } : tema?.domini ? { include_domains: tema.domini, include_domains_mode: 'prefer' } : { country: 'italy' }) }) }),
           signal: attesa,
         });
         // Con le pagine intere la risposta può essere enorme: si legge fino a un massimo, poi si annulla.
@@ -529,11 +530,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         if (crediti > 1) { console.warn(`[ricerca] ${m.id}: ${crediti} crediti invece di 1`); pause[m.id] = GIORNO; }
         if (link) trovati = paginaTavily(corpo);
         else {
-          const pagine: Trovata[] = [...primaPassata, ...risultatiTavily(corpo)], altre = diverse || o.esterna ? null : riformula(base);
+          const pagine: Trovata[] = [...primaPassata, ...risultatiTavily(corpo, notizie ? ora : undefined)], altre = diverse || o.esterna ? null : riformula(base);
           // Mai per un programma: lì parte soltanto la domanda così com'è. Seconda ricerca solo se la prima non risponde e restano due richieste per cercare e due per scrivere. Costa un credito.
           if (altre && crediti <= 1 && !vitaPrivata(altre) && esterne >= 4 && fine - Date.now() > 25_000 && debole(pagine, base)) { primaPassata = pagine; diverse = altre; motori = [m, ...motori]; continue; }
           trovati = scegli(pagine, base);
         }
+        if (!trovati.length && notizie) return nulla('Non ho trovato articoli con una data di oggi verificabile. Puoi indicarmi un argomento o una testata?');
         if (!trovati.length && link) return nulla('Non riesco a leggere quella pagina: può richiedere un accesso o bloccare la lettura automatica. Se incolli qui il testo, lavoro su quello.');
         if (!trovati.length && social) return nulla(`Non ho trovato contenuti pubblici su ${social.nomi} per questa domanda. Prova con parole più precise, per esempio il nome esatto della pagina.`);
         if (!trovati.length) continue;
