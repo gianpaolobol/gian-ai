@@ -525,3 +525,17 @@ it('[Codex] riprova la cena con ingredienti incompatibili senza consultare il we
   expect(r.testo).not.toContain('tonno');
   expect(motori()).not.toContain('tavily');
 });
+
+it.each([
+  ['Ingredienti: tonno, olive, capperi.',2],
+  ['Ingredienti: riso, 100 g di pollo, olive.',2],
+  ['Ingredienti:\n- ceci\n- tonno\n- olio',2],
+  ['Usa funghi anziché scaloppine di pollo.',1],
+  ['Per una cena con amici, pollo e pesce vanno esclusi.',1],
+] as const)('[Codex] R2 numero di risposte per %s', async (prima, attese) => {
+  let n = 0;
+  ai = () => ++n === 1 ? prima : 'Pasta con pomodorini e olive.';
+  const r = await vai('Sono vegetariano, cosa posso cucinare in venti minuti?', {web:false});
+  expect(n).toBe(attese);
+  expect(r.testo).toContain(attese === 1 ? prima : 'pomodorini');
+});

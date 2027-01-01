@@ -29,21 +29,32 @@ export function vegetariano(q: string, ricordi: { testo: string }[]) {
 // La sola menzione resta consultiva. Scarta un ingrediente consigliato,
 // anche nel secondo piatto di un elenco, ma non una sostituzione.
 function propostaAnimale(prosa: string) {
-  for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|oppure|però)\b|\be\s+(?=aggiungi|usa|unisci|prepara|servi|prova)/i)) {
+  // [Codex] Un elenco verticale eredita solo un'intestazione esplicita.
+  // Non estendere il contesto oltre la lista o un nuovo paragrafo.
+  let lista = false;
+  const righe = prosa.split('\n').map(riga => {
+    const t = riga.trim();
+    if (lista && /^(?:[-•]|\d+\))\s+/.test(t)) return 'Ingredienti: ' + t.replace(/^(?:[-•]|\d+\))\s+/, '');
+    // Gli asterischi Markdown sono già rimossi prima del controllo.
+    if (lista && /^\s+/.test(riga) && t && !t.includes(':')) return 'Ingredienti: ' + t;
+    lista = /^ingredienti(?: per \d+ persone)?\s*:$/i.test(t);
+    return riga;
+  });
+  const esclusione = /\b(?:evita\w*|senza|sostitui\w*|invece di|al posto|non|niente|escludi\w*|eccetto|tranne|ometti)\b|\banzich[ée]/i;
+  for (const frase of righe.join('\n').split(/[.!?;\n]|\b(?:ma|oppure|però)\b|\be\s+(?=aggiungi|usa|unisci|prepara|servi|prova)|,\s*(?=con\b|aggiungi\b|usa\b|unisci\b)/i)) {
     for (const m of frase.matchAll(animale)) {
       const prima = frase.slice(0, m.index).trim();
       const dopo = frase.slice(m.index! + m[0].length).trim();
-      if (/^(?:non |è (?:da evitare|sconsigliat)|va (?:esclus|evitat|sostituit))/i.test(dopo) ||
+      const seguito = dopo.replace(/^(?:e|o|né) (?:il |la |i |le )?[\p{L}]+ /iu, '');
+      if (/^(?:non |(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito) ||
           /^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
-          /\b(?:evita\w*|senza|sostituisci|sostituire|invece di|al posto|non|niente|escludi)\b[^,:]*$/i.test(prima)) continue;
-      // [Codex] Un ingrediente dopo una virgola resta parte della lista.
-      // Evita di estendere l'invito oltre una negazione o una sostituzione.
-      const elenco = /\b(?:con\b|ingredienti\s*:|aggiungi\b|unisci\b|usa\b)([^:]{1,180},[^:,]*)$/i.exec(prima);
-      if (elenco && !/\b(?:senza|evita\w*|non|niente|escludi\w*|sostitui\w*|invece|tranne|eccetto|ometti|al posto)\b/i.test(prima)) {
+          esclusione.test(prima)) continue;
+      const elenco = /\b(?:con\b|ingredienti(?: per \d+ persone)?\s*:|aggiungi\b|unisci\b|usa\b)([^:]{0,240})$/i.exec(prima);
+      if (elenco) {
         const voci = elenco[1].split(',').map(x => x.trim());
         const ultima = voci.pop()!;
         if (voci.length <= 8 && voci.every(x => /^[\p{L}\d’' -]{1,50}$/u.test(x)) &&
-            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle)?$/iu.test(ultima)) return true;
+            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle|\d+\s*(?:g|kg|gr|grammi|etti|fette|pezzi)(?: di)?)?$/iu.test(ultima)) return true;
       }
       const azione = /\b(?:con|aggiungi|unisci|usa|prepara|servi|prova)\s+([^,:]*)$/i.exec(prima + ' ');
       const complemento = azione?.[1].trim().replace(/^(?:il|la|lo|i|gli|le|del|della|dei|delle)$/i, '');

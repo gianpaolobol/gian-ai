@@ -112,3 +112,28 @@ it.each([
 ])('[Codex] preserva esclusioni e alternative in %s', t => {
   expect(incongruenza('Cosa cucino?', t, true, ora)).toBeNull();
 });
+
+it.each([
+  'Ingredienti: tonno, olive, capperi.',
+  'Ingredienti: riso, 100 g di pollo, olive.',
+  'Ingredienti:\n- ceci\n- tonno\n- olio',
+  'Ingredienti:\n* 150g di salmone\n* patate',
+  'Pasta senza burro, con funghi, pancetta e prezzemolo.',
+  'Ingredienti: 2 fette di prosciutto, formaggio.',
+  'Pasta con pomodoro, 80 g di tonno e olive.',
+  'Usa 120 grammi di pollo.',
+])('[Codex] R2 riconosce le voci %s', t => expect(incongruenza('Cena vegetariana', t, true, ora)).toBeTruthy());
+it.each([
+  'Usa funghi anziché scaloppine di pollo.',
+  'Per una cena con amici, pollo e pesce vanno esclusi.',
+  'Ingredienti: ceci, riso. Da evitare: pesce e carne.',
+  'Ingredienti:\n- tonno vegetale\n- pomodoro',
+  'Ingredienti: pomodori, funghi al posto del pollo.',
+  'Ingredienti: pomodori e riso, senza tonno, pancetta o pesce.',
+  'Ingredienti esclusi:\n- tonno\n- prosciutto',
+  'Per una cena con amici, pollo e pesce non sono adatti.',
+  'Pasta con olive, tonno da evitare.',
+  'Usa tofu invece di straccetti di pollo.',
+  'Sostituisci 100 g di pollo con 100 g di tofu.',
+  'Per una cena con amici, pollo e pesce sono esclusi.',
+])('[Codex] R2 lascia le alternative %s', t => expect(incongruenza('Cena vegetariana', t, true, ora)).toBeNull());
