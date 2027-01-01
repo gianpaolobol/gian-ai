@@ -1,4 +1,4 @@
-import { ErrorVideo, leggiVideo, linkVideo } from '@/lib/video-chat';
+import { domandaVideo, ErrorVideo, leggiVideo, linkVideo } from '@/lib/video-chat';
 import { identita } from '@/lib/identita';
 import { Progetti } from '@/components/Progetti';
 import { FASI } from '@/lib/flusso';
@@ -184,9 +184,9 @@ export default function Chat() {
     try {
       const scheda = await leggiVideo(link.url, c.signal);
       if (c.signal.aborted || chi.signal.aborted || mio !== turno.current || bozza.current !== testo || richiestaVideo.current !== c) return;
-      const domanda = testo.replace(link.originale, '').trim();
+      const domanda = domandaVideo(testo, link.originale);
       setAllegato({ tipo: 'lettura', id: crypto.randomUUID().replace(/-/g, ''), nome: link.sito + '.vtt', scheda });
-      setBozza(domanda || 'Riassumi il video e cita i minuti dei passaggi principali.');
+      setBozza(domanda);
     } catch (e) {
       if (richiestaVideo.current === c && !chi.signal.aborted && mio === turno.current)
         setErrore(e instanceof ErrorVideo ? e.message : 'Non riesco a leggere il video. Avvia il ponte Studia video su questo computer o allega un file SRT o VTT.');
@@ -610,6 +610,7 @@ export default function Chat() {
               <Testo tipo="nota" role="status">{leggeVideo ? 'Cerco i sottotitoli…' : webVideo
                 ? 'Il ponte Studia video su questo computer contatta ' + propostaVideo.sito + ' solo per il video. Controlla il testo prima di inviarlo.'
                 : 'Per leggere i sottotitoli abilita la ricerca web in Impostazioni oppure allega un file SRT o VTT.'}</Testo>
+              {!leggeVideo && <Testo tipo="nota">Con “Solo testo”, quando premi Invia condividi il link originale con tutti i suoi parametri.</Testo>}
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {leggeVideo ? <Bottone testo="Annulla lettura" variante="linea" onPress={fermaVideo} /> : <>
                   {webVideo ? <Bottone testo="Leggi video" etichetta="Leggi video" onPress={preparaVideo} /> : null}

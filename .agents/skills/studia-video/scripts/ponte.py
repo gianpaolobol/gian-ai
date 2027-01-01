@@ -65,7 +65,11 @@ class Richiesta(BaseHTTPRequestHandler):
             return self.rispondi(429)
         try:
             dati = estrai(url, self.server.lingua)
-        except (ValueError, OSError, subprocess.SubprocessError):
+        except subprocess.TimeoutExpired:
+            return self.rispondi(504)
+        except (OSError, subprocess.SubprocessError):
+            return self.rispondi(502)
+        except ValueError:
             return self.rispondi(422)
         finally:
             self.server.libero.release()

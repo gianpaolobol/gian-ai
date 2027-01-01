@@ -1,6 +1,6 @@
 // [Codex] Simulazione del programma locale, nessuna rete.
 import { afterEach, expect, it, vi } from 'vitest';
-import { linkVideo, leggiVideo } from '@/lib/video-chat';
+import { domandaVideo, linkVideo, leggiVideo } from '@/lib/video-chat';
 const url = 'https://www.youtube.com/watch?v=abcdefghijk';
 afterEach(() => vi.unstubAllGlobals());
 
@@ -26,6 +26,16 @@ it('usa solo il ponte e non trasmette domanda, credenziali o parametri di condiv
   expect(f).toHaveBeenCalledWith('http://127.0.0.1:47832/sottotitoli', expect.objectContaining({ body:url, credentials:'omit', referrerPolicy:'no-referrer', redirect:'error' }));
   await expect(leggiVideo(url + '&si=abc', c.signal)).rejects.toThrow();
   expect(f).toHaveBeenCalledTimes(1);
+});
+it.each([url, url + '.', '(' + url + ')', '[' + url + ']', url + '?'])('propone un riepilogo per %s', t => {
+  expect(domandaVideo(t, linkVideo(t)!.originale)).toMatch(/^Riassumi il video/);
+});
+it('mantiene la domanda dopo il link', () => {
+  expect(domandaVideo(url + ' È vero?', url)).toBe('È vero?');
+});
+it.each([502,504])('distingue il recupero interrotto %i da una traccia mancante', async status => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status })));
+  await expect(leggiVideo(url, new AbortController().signal)).rejects.toThrow(/recupero/);
 });
 it.each([422,429,500,200])('nessun ripiego esterno per risposta invalida %i', async status => {
   const f = vi.fn(async () => new Response('errore', { status }));
