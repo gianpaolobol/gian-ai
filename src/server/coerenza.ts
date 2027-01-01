@@ -36,10 +36,19 @@ function propostaAnimale(prosa: string) {
       if (/^(?:non |è (?:da evitare|sconsigliat)|va (?:esclus|evitat|sostituit))/i.test(dopo) ||
           /^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
           /\b(?:evita\w*|senza|sostituisci|sostituire|invece di|al posto|non|niente|escludi)\b[^,:]*$/i.test(prima)) continue;
+      // [Codex] Un ingrediente dopo una virgola resta parte della lista.
+      // Evita di estendere l'invito oltre una negazione o una sostituzione.
+      const elenco = /\b(?:con\b|ingredienti\s*:|aggiungi\b|unisci\b|usa\b)([^:]{1,180},[^:,]*)$/i.exec(prima);
+      if (elenco && !/\b(?:senza|evita\w*|non|niente|escludi\w*|sostitui\w*|invece|tranne|eccetto|ometti|al posto)\b/i.test(prima)) {
+        const voci = elenco[1].split(',').map(x => x.trim());
+        const ultima = voci.pop()!;
+        if (voci.length <= 8 && voci.every(x => /^[\p{L}\d’' -]{1,50}$/u.test(x)) &&
+            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle)?$/iu.test(ultima)) return true;
+      }
       const azione = /\b(?:con|aggiungi|unisci|usa|prepara|servi|prova)\s+([^,:]*)$/i.exec(prima + ' ');
       const complemento = azione?.[1].trim().replace(/^(?:il|la|lo|i|gli|le|del|della|dei|delle)$/i, '');
       if (complemento === '' || (complemento && /^(?:[\p{L}]+ ){1,4}e(?: (?:la|il|le|i))?$/iu.test(complemento)) ||
-          /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto) (?:al|alla|alle|ai|di)$/i.test(prima) ||
+          /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto|scaloppine|straccetti|bocconcini|cosce|fettine) (?:al|alla|alle|ai|di)$/i.test(prima) ||
           /^(?:[-•]|\d+\))?$/.test(prima) && /^(?:al forno|alla griglia|in padella|arrosto|ai ferri)\b/i.test(dopo)) return true;
     }
   }

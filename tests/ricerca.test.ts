@@ -516,3 +516,12 @@ it.each([
   const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
 });
+
+it('[Codex] riprova la cena con ingredienti incompatibili senza consultare il web', async () => {
+  let n = 0;
+  ai = () => ++n === 1 ? 'Puoi preparare una pasta veloce con pomodorini, tonno e capperi.' : 'Pasta con pomodorini, olive e capperi.';
+  const r = await vai('Sono vegetariano, cosa posso cucinare in venti minuti?', {web:false});
+  expect(r.testo).toContain('olive');
+  expect(r.testo).not.toContain('tonno');
+  expect(motori()).not.toContain('tavily');
+});

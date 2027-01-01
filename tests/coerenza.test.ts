@@ -88,3 +88,27 @@ it('[Codex] limita la negazione alla sua azione e segue le coordinazioni', () =>
   expect(verifica('Evita il tonno e aggiungi la pancetta.')).toBeTruthy();
   expect(verifica('Pasta con funghi e pancetta.')).toBeTruthy();
 });
+
+it.each([
+  'Puoi preparare una pasta veloce con pomodorini, tonno e capperi.',
+  'Prova delle scaloppine di pollo al limone.',
+  'Spaghetti con pomodorini, capperi e tonno.',
+  'Prepara una pizza con funghi, mozzarella, prosciutto e olive.',
+  'Ingredienti: riso, ceci, tonno, olio.',
+  'Pasta senza burro, con funghi e pancetta.',
+])('[Codex] scarta suggerimenti e ingredienti espliciti in %s', t => {
+  expect(incongruenza('Cosa cucino?', t, true, ora)).toBeTruthy();
+  expect(incongruenza('Cosa cucino?', t, false, ora)).toBeNull();
+});
+it.each([
+  'Prepara una pasta senza pollo, tonno e pancetta.',
+  'Prepara pasta con verdure, senza tonno e salmone.',
+  'Ingredienti da evitare: prosciutto, tonno e carne.',
+  'Ingredienti: ceci, tonno vegetale, olio.',
+  'Con i legumi sostituisci carne, tonno e prosciutto.',
+  'Sostituisci le scaloppine di pollo con funghi.',
+  'Insalata con peperoni, tonno di soia e patate.',
+  'Scaloppine di pollo vegetale.',
+])('[Codex] preserva esclusioni e alternative in %s', t => {
+  expect(incongruenza('Cosa cucino?', t, true, ora)).toBeNull();
+});
