@@ -468,6 +468,36 @@ it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo ric
   expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
 });
 
+const seguitoTv = { messaggi: [
+  { ruolo:'user', testo:'Cosa c’è oggi in TV?' },
+  { ruolo:'assistant', testo:'Ecco i programmi.' },
+  { ruolo:'user', testo:'E stasera?' },
+]};
+it.each(['Cosa c’è oggi in TV?', 'Cosa c’è oggi pomeriggio in TV?', 'Cosa c’è in TV di mattina?', 'Fammi il palinsesto della giornata.']
+  .flatMap(prima => ['Rai 1 07:10 Notizie, Rai 2 08:15 Cartoni.', '21:30 Rai 2 - undefined'].map(content => ({ prima, content }))))
+('rifiuta anche nel seguito TV $prima $content', async ({ prima, content }) => {
+  groqWeb = () => Response.json({ choices: [{ message: { content, executed_tools: aperta } }] });
+  ai = () => 'Rai 1 alle 21:30, un film.';
+  const r = await vai('', {messaggi:[{ruolo:'user', testo:prima}, ...seguitoTv.messaggi.slice(1)]});
+  expect(motori()).toContain('tavily');
+  expect(r.testo).toContain('un film');
+  expect(r.testo).not.toContain(content);
+});
+it('controlla anche se il servizio restituisce una risposta salvata nel seguito TV', async () => {
+  prenotata = () => ({ risposta: { testo:'21:30 Rai 2 - undefined', modello:'GPT-OSS 120B', fornitore:'Groq', id:'groq-120b' } });
+  expect((await vai('', seguitoTv)).testo).toContain('coerente');
+  expect(chiamate).toHaveLength(0);
+});
+
+it('[Codex] per la sera passa al secondo motore se il primo offre solo la mattina', async () => {
+  groqWeb = () => Response.json({ choices: [{ message: { content:'Stasera su Rai 1 alle 08:00 e Rai 2 alle 07:05.', executed_tools: aperta } }] });
+  ai = () => 'Rai 1 alle 21:30, un film.';
+  const r = await vai('Controlla cosa c’è stasera in tv.');
+  expect(r.testo).toContain('21:30');
+  expect(r.testo).not.toContain('08:00');
+  expect(motori()).toContain('tavily');
+});
+
 it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa country con news', async () => {
   groqWeb = () => new Response('{}', {status:500});
   tavily = () => Response.json({results:[

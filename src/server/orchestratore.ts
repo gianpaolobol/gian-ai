@@ -173,7 +173,7 @@ function istruzioni(vocale: boolean, web = ''): string {
   return [
     'Sei Gian AI, un assistente chiaro e concreto. Rispondi nella lingua dell’utente, di norma in italiano.',
     `Oggi è ${giorno(0)}, domani è ${giorno(1)}, dopodomani è ${giorno(2)}. Non proporre eventi di altre date. Rispetta le preferenze alimentari esplicite anche quando leggi fonti esterne.`,
-    web ? 'Usa solo fatti documentati con luogo e giorno richiesti. Per il meteo conserva la località nei seguiti e dai la previsione o dichiara che manca. Per le notizie riporta fatti specifici. Per i prezzi verifica unità, negozio, valuta e mercato. Non duplicare la sezione Fonti.' : '',
+    web ? 'Usa solo fatti documentati con luogo e giorno richiesti. Per il meteo conserva la località nei seguiti e dai la previsione o dichiara che manca. Per i programmi TV rispetta la fascia oraria richiesta. Per le notizie riporta fatti specifici. Per i prezzi verifica unità, negozio, valuta e mercato. Non duplicare la sezione Fonti.' : '',
     web || 'Non hai accesso a internet: se un dato può essere cambiato o non lo sai, dillo e spiega che qui non puoi cercarlo.',
     vocale
       ? 'La risposta verrà letta ad alta voce: massimo tre frasi brevi, niente elenchi, simboli, codice o markdown.'
@@ -393,9 +393,15 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const controlla = !opera && !allegato && !o.fonti && !o.soltanto && !o.esterna && !app;
   const veg = controlla && !letterale(ultima) && vegetariano(ultima, suoi);
   const pontefice = controlla && papaAttuale(ultima);
+  const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
+  // [Codex] Riprendi il tema solo per un seguito temporale breve e consentito.
+  const domandaSemantica = !o.soloUltima && !app && /^(?:e|ed|invece|anche|allora|ma)\s+(?:stasera|questa sera|domani sera|in prima serata)[?!. ]*$/i.test(ultima.trim())
+    && /\b(?:tv|televisione|palinsest[oi])\b/i.test(conSeguito(chiesteDaLui))
+    && !letterale(chiesteDaLui.at(-2) ?? '')
+    ? 'TV ' + ultima : ultima;
   const verifica = (t: string) => {
     if (!controlla) return null;
-    return incongruenza(ultima, t, veg, ora) || verificaSignificato(ultima, t, ora) ||
+    return incongruenza(ultima, t, veg, ora) || verificaSignificato(domandaSemantica, t, ora) ||
       (pontefice && !confermaNome(t, trovati) ? 'Riporta soltanto il nome pontificale completo confermato dalle fonti vaticane attuali.' :
         soloConferma(domande, t) ? 'Dai la previsione per la località già indicata o spiega quali dati mancano.' : null);
   };
@@ -411,7 +417,6 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [],
   });
   /** Con Groq arriva già la risposta; con Tavily solo i risultati, che poi legge l'AI di turno. */
-  const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
   let tentativi = 0;
   const cerca = async (chieste: string): Promise<Risposta | null> => {
     stop?.throwIfAborted();
