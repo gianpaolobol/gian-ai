@@ -18,6 +18,10 @@ export const viaggio = (q: string) => /\b(?:passaporto|carta d['’]identità|do
 
 const dataScritta = /\b(\d{1,2})(?:\s+(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|\/(\d{1,2})\b)(?:[\s/.\-]+(\d{4})\b)?/gi;
 const cucina = /\b(?:cucin\w*|ricett\w*|cena|pranzo|piatto|menu|menù|mangiare)\b/i;
+function esclusoDopo(dopo: string) {
+  const seguito = dopo.trim().replace(/^(?:e|o|né) (?:il |la |i |le )?[\p{L}]+ /iu, '');
+  return /^(?:esclus[oaie]\b|non (?:è|sono|va|vanno|si (?:può|possono|deve|devono)) (?:adatt|indicat|consigliat|vegetarian|vegan|ammess|consentit|usat|usar|aggiunt|aggiung|inclus|inseri|compatibil|previst)|(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito);
+}
 const animale = /\b(?:pollo|manzo|maiale|prosciutto|pancetta|guanciale|tonno|salmone|speck|bacon|salsiccia|tacchino|gamberi|acciughe|merluzzo|pesce|carne|vitello|bresaola|salame|trota|orata|ragù di carne)\b/gi;
 
 export function vegetariano(q: string, ricordi: { testo: string }[]) {
@@ -29,17 +33,36 @@ export function vegetariano(q: string, ricordi: { testo: string }[]) {
 // La sola menzione resta consultiva. Scarta un ingrediente consigliato,
 // anche nel secondo piatto di un elenco, ma non una sostituzione.
 function propostaAnimale(prosa: string) {
-  for (const frase of prosa.split(/[.!?;\n]|\b(?:ma|oppure|però)\b|\be\s+(?=aggiungi|usa|unisci|prepara|servi|prova)/i)) {
+  // [Codex] Un elenco verticale eredita solo un'intestazione esplicita.
+  // Non estendere il contesto oltre la lista o un nuovo paragrafo.
+  let lista = false;
+  const righe = prosa.split('\n').map(riga => {
+    const t = riga.trim();
+    if (lista && /^(?:[-•]|\d+\))\s+/.test(t)) return 'Ingredienti: ' + t.replace(/^(?:[-•]|\d+\))\s+/, '');
+    // Gli asterischi Markdown sono già rimossi prima del controllo.
+    if (lista && /^\s+/.test(riga) && t && !t.includes(':')) return 'Ingredienti: ' + t;
+    lista = /^ingredienti(?: per \d+ persone)?\s*:$/i.test(t);
+    return riga;
+  });
+  const esclusione = /\b(?:evita\w*|senza|sostitui\w*|invece di|al posto|non|niente|escludi\w*|eccetto|tranne|ometti)\b|\banzich[ée]/i;
+  for (const frase of righe.join('\n').split(/[.!?;\n]|\b(?:ma|oppure|però)\b|(?:\be\s+|,\s*)(?=(?:aggiungi|usa|unisci|prepara|servi|prova|con)\b)/i)) {
     for (const m of frase.matchAll(animale)) {
       const prima = frase.slice(0, m.index).trim();
       const dopo = frase.slice(m.index! + m[0].length).trim();
-      if (/^(?:non |è (?:da evitare|sconsigliat)|va (?:esclus|evitat|sostituit))/i.test(dopo) ||
+      if (esclusoDopo(dopo) ||
           /^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
-          /\b(?:evita\w*|senza|sostituisci|sostituire|invece di|al posto|non|niente|escludi)\b[^,:]*$/i.test(prima)) continue;
+          esclusione.test(prima.replace(/\bsenza [\p{L} ]{1,40} con\b/iu, "con"))) continue;
+      const elenco = /\b(?:con\b|ingredienti(?: per \d+ persone)?\s*:|aggiungi\b|unisci\b|usa\b)([^:]{0,240})$/i.exec(prima);
+      if (elenco) {
+        const voci = elenco[1].split(',').map(x => x.trim());
+        const ultima = voci.pop()!;
+        if (voci.length <= 8 && voci.every(x => /^[\p{L}\d’' -]{1,50}$/u.test(x)) &&
+            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle|un po[’'] di|\d+\s*(?:g|kg|gr|grammi|etti|fette|pezzi)(?: di)?)?$/iu.test(ultima)) return true;
+      }
       const azione = /\b(?:con|aggiungi|unisci|usa|prepara|servi|prova)\s+([^,:]*)$/i.exec(prima + ' ');
       const complemento = azione?.[1].trim().replace(/^(?:il|la|lo|i|gli|le|del|della|dei|delle)$/i, '');
       if (complemento === '' || (complemento && /^(?:[\p{L}]+ ){1,4}e(?: (?:la|il|le|i))?$/iu.test(complemento)) ||
-          /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto) (?:al|alla|alle|ai|di)$/i.test(prima) ||
+          /\b(?:pasta|riso|risotto|filetto|insalata|panino|pizza|crema|sugo|fette|dadini|ragù|penne|pennette|spaghetti|trancio|petto|scaloppine|straccetti|bocconcini|cosce|fettine) (?:al|alla|alle|ai|di)$/i.test(prima) ||
           /^(?:[-•]|\d+\))?$/.test(prima) && /^(?:al forno|alla griglia|in padella|arrosto|ai ferri)\b/i.test(dopo)) return true;
     }
   }
@@ -83,7 +106,7 @@ export function cautela(q: string, risposta: string, veg: boolean, ora: Date): s
         fine = m.index! + m[0].length;
         escluso = /\b(?:senza|evita(?:re)?|escludi|niente|non usare|non mangiare)\s*:?\s*(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima) ||
           (escluso && /^\s*,?\s*(?:(?:e|o|né|ed)\s+)?(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima));
-        if (escluso || /\bal posto (?:del|della|dei|delle|di)\s+$/i.test(prima) || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
+        if (escluso || esclusoDopo(dopo) || /\banzich[ée] [^,;]{0,40}$/i.test(prima) || /\bal posto (?:del|della|dei|delle|di)\s+$/i.test(prima) || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
         return 'Per la tua preferenza vegetariana, controlla quali ingredienti sono da sostituire o escludere.';
       }
     }
