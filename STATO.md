@@ -19,6 +19,8 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 [Codex] Revisione C1 di Dot. Esplicitati accesso online e lettura dei ricordi opzionali nella chat locale. Rimosse le garanzie assolute di isolamento in attesa della verifica cumulativa.
 2026-12-29 — Chiariti revoca durante la risposta, allegati, schede, registrazioni e appunti. Dipende da 0016 e dalla relativa gestione delle prenotazioni.
 
+[Codex] Confronto sintetico. Pause di fine turno, finestre mobili, attese fuori cronometro, esiti per turno e arresto per limiti del fornitore. R2 con Dot. Stop anche per turno incompleto, verifica degli ID e conteggio separato delle coppie. Nessun cambiamento ai contatori online.
+
 ## Dove è pubblicata
 Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ultimo [rilascio web riuscito](https://github.com/gianpaolobol/gian-ai/actions/runs/52425218420): `a28d5dc` (PR 44), schema Supabase fino alla `0011`.
 
