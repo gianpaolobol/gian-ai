@@ -1,6 +1,6 @@
 // [Codex] Relazioni verificabili localmente prima della consegna. Per un
 // eventuale nuovo tentativo usare solo istruzioni fisse, mai dati delle fonti.
-import { giornoRoma } from './coerenza';
+import { dataRoma, giornoRoma } from './coerenza';
 
 export function verificaSignificato(q: string, risposta: string, ora: Date) {
   if (letterale(q)) return null;
@@ -43,13 +43,22 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   const giorni = q.match(/\b(?:oggi|stasera|domani|dopodomani|ieri)\b/gi);
   if (giorni?.length !== 1 || !/\b(?:notizie|eventi|meteo|tempo|concerti|previsioni|tv|programmi|spettacoli)\b|^e (?:dopo)?domani/i.test(q)) return null;
   const quando = giorni[0].toLowerCase();
-  const data = giornoRoma(ora, ({ ieri: -1, domani: 1, dopodomani: 2 } as Record<string, number>)[quando] ?? 0);
-  // Vincolo esplicito tra giorno relativo e data. Una data di pubblicazione
-  // o di prevendita separata non è un errore.
-  const legame = /\b(oggi|domani|dopodomani|stasera|ieri)\s*[(,:\-–]*\s*(?:(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)\s+)?(\d{1,2}°? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) \d{4})\b|\b(\d{1,2}°? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) \d{4})\s*\((oggi|domani|dopodomani|stasera|ieri)\)/gi;
+  const delta = ({ ieri: -1, domani: 1, dopodomani: 2 } as Record<string, number>)[quando] ?? 0;
+  const { giorno, mese, anno } = dataRoma(ora, delta);
+  const settimana = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+  const atteso = settimana[new Date(Date.UTC(anno, mese - 1, giorno)).getUTCDay()];
+  const data = giornoRoma(ora, delta);
+  const numero = (n: number) => String(n).padStart(2, '0');
+  // [Codex] Solo date complete attribuite al giorno richiesto. Ignora date
+  // distinte di pubblicazione, prevendita o di altri eventi.
+  const riferimento = delta === 0 ? '(?:oggi|stasera)' : quando;
+  const forma = String.raw`(?:\d{1,2}°? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) \d{4}|\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2})`;
+  const giornoScritto = `(?:(${settimana.join('|')}) )?(${forma})`;
+  const legame = new RegExp(String.raw`\b${riferimento}\s*[(,:\-–]*\s*${giornoScritto}\b|\b${giornoScritto}\s*\(${riferimento}\)`, 'gi');
   for (const m of prosa.matchAll(legame)) {
-    const scritta = (m[2] || m[3]).toLowerCase().replace('°', '').replace(/^0/, '');
-    if ((m[1] || m[4]).toLowerCase() === quando && scritta !== data)
+    const nome = (m[1] || m[3])?.toLowerCase();
+    const scritta = (m[2] || m[4]).toLowerCase().replace('°', '').replace(/(^|\/)0(?=\d\/|\d )/g, '$1');
+    if ((nome && nome !== atteso) || ![data, `${giorno}/${mese}/${anno}`, `${anno}-${numero(mese)}-${numero(giorno)}`].includes(scritta))
       return 'Correggi la data del giorno richiesto usando il calendario italiano.';
   }
   return null;

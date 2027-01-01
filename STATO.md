@@ -38,6 +38,8 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 5. Risposte in tempo reale (streaming).
 
 ## Tempi di risposta
+
+[Codex] 2027-01-01 — La verifica locale confronta il giorno della settimana e le date numeriche con il calendario di Roma prima di mostrare notizie, programmi ed eventi.
 [Codex] In collaudo la scelta di un altro fornitore ammesso dopo guasti temporanei. Mantiene le riserve e i controlli sulle quote.
 [Codex] 2026-12-30 — Per una richiesta esplicita su un familiare, cita localmente un singolo fatto personale pertinente. Esclusi memoria comune, regole, richieste ambigue e chat con storico. Solo in prova locale. R2 verifica unicità prima del taglio e rinuncia alla citazione se le regole non sono soltanto indicazioni di brevità riconosciute o la lettura potrebbe essere incompleta. R3 limita la citazione a proposizioni semplici riconosciute e chiede chiarimento in caso di riferimenti multipli o plurali.
 [Codex] Evita di ritentare lo stesso modello con un altro identificatore dopo un 429 nel turno. Priorità ridotta per partenze lente senza voti specifici solo su temi non delicati. Invito alla sintesi per domande semplici. Esclude il modello anche al rientro dalla ricerca richiesta dallo stesso autore.

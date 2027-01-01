@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { urgente, verificaSignificato, avverti } from '@/server/semantica';
 
 const ora = new Date('2026-12-30T12:00:00Z');
@@ -54,4 +54,35 @@ it('[Codex] la data TV esplicita usa il giorno di Roma anche a cavallo della mez
   expect(v('Programmi TV per domani')).toBeNull();
   expect(v('Programmi tv del 31 dicembre 2026')).toBeNull();
   expect(verificaSignificato('TV stasera', 'Non ho trovato programmi aggiornati.', ora)).toBeNull();
+});
+
+describe('[Codex] date dichiarate nella risposta', () => {
+  // A Roma è venerdì 1 gennaio 2027, in UTC è ancora giovedì.
+  const ora = new Date('2026-12-31T23:15:00Z');
+  it.each([
+    ['Che tempo fa oggi?', 'A Roma oggi, giovedì 1 gennaio 2027, cielo sereno.'],
+    ['Meteo per domani', 'Previsioni per domani (01/01/2027)'],
+    ['Notizie di oggi', 'Oggi, 2026-12-31, in Italia...'],
+    ['TV stasera', 'Programmi di oggi 31 dicembre 2026 in prima serata'],
+    ['TV oggi', 'Stasera, sabato 01/01/2027'],
+    ['E dopodomani?', 'Previsioni del 02/01/2027 (dopodomani)'],
+    ['Eventi di ieri', 'Ieri, venerdì 31 dicembre 2026'],
+  ])('riconosce una contraddizione in %s con %s', (q,t) => {
+    expect(verificaSignificato(q,t,ora)).toBeTruthy();
+  });
+  it.each([
+    ['TV stasera', 'Stasera, venerdì 1° gennaio 2027. Fonte aggiornata il 31/12/2026.'],
+    ['TV stasera', 'Repliche del 31 dicembre 2026. Stasera, 2027-01-01.'],
+    ['Meteo domani', 'A Roma domani sabato 02/01/2027, domenica pioverà.'],
+    ['Meteo oggi', 'Notizia pubblicata il 31 dicembre 2026. Oggi piove.'],
+    ['Eventi oggi', 'Prevendita dal 10/01/2027.'],
+    ['Notizie di oggi e ieri', 'Oggi, giovedì 1 gennaio 2027'],
+    ['Trascrivi notizie di oggi', 'Oggi, giovedì 1 gennaio 2027'],
+    ['TV di oggi', 'Palinsesto di oggi\nFonti: oggi 01/01/2026'],
+    ['Notizie di ieri', '31/12/2026 (ieri)'],
+  ])('preserva %s con %s', (q,t) => expect(verificaSignificato(q,t,ora)).toBeNull());
+  it('usa i giorni civili nelle notti di cambio di ora', () => {
+    expect(verificaSignificato('Meteo domani', 'Domani, lunedì 29 marzo 2027',new Date('2027-03-27T23:55:00Z'))).toBeNull();
+    expect(verificaSignificato('Meteo domani', 'Domani, lunedì 1 novembre 2027',new Date('2027-10-30T22:15:00Z'))).toBeNull();
+  });
 });
