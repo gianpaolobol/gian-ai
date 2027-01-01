@@ -1,6 +1,6 @@
-import { tempiRecenti } from './tempi-recenti';
 import { prestazioni } from './prestazioni';
 import { misura, type Misura } from './monitor';
+import { tempiRecenti } from './tempi-recenti';
 import type { Avanza } from '@/lib/flusso';
 import { avverti, letterale, soccorso, urgente, verificaSignificato } from './semantica';
 import { confermaNome, soloConferma } from './attualita';
@@ -610,6 +610,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       (c.fornitore !== 'openrouter' || contoRecente(env) || (!o.esterna && esterne >= 2)));
     // [Codex] Un solo spostamento prima della prima prenotazione.
     // Esclusioni, riserve, controlli delle quote e ordine dopo un guasto restano prioritari.
+    const iniziale = restanti[0];
     const temaMisura = contestoTempi && trovati.length ? {...contestoTempi, argomento:'ricerca' as const} : contestoTempi;
     if (temaMisura && !tentativi && !instabili.size && !saturi.size && suoi.length === scelti.length)
       restanti = tempiRecenti.ordina(restanti,temaMisura);
@@ -624,6 +625,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       }
     }
     if (!restanti.length) break;
+    const primoProposto = restanti[0];
     const id = await quote.prenota(restanti, pause);
     pause = {};
     const m = restanti.find((x) => x.id === id);
@@ -632,6 +634,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
 
     // Ultimo controllo prima di ogni invio: vale anche per riserve e rifacimenti.
     if (!puoRispondere(m.fornitore, perimetroDi(o), env)) continue;
+    // Segnale privo di contenuto. Solo se la prenotazione conferma lo spostamento.
+    if (temaMisura && !tentativi && !instabili.size && !saturi.size && iniziale !== m && m === primoProposto)
+      console.warn('[tempi] promozione confermata');
     const f = FORNITORI[m.fornitore];
     const segnala = (motivo: string) => console.warn(`[orchestratore] ${m.id}: ${motivo}`);
     /** Il problema riguarda l'account: si ferma tutto il fornitore. */

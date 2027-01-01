@@ -341,3 +341,20 @@ describe('[Codex] tempi per tema nella chat',()=>{
     }finally{ordina.mockRestore();misura.mockRestore();}
   });
 });
+it('[Codex] segnala la promozione solo se la prenotazione la conferma',async()=>{
+  const {tempiRecenti}=await import('@/server/tempi-recenti');
+  const ordina=vi.spyOn(tempiRecenti,'ordina').mockImplementation(ms=>[ms[1],ms[0],...ms.slice(2)]);
+  const avviso=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  const o={impara:{argomento:'conversazione',delicato:false,classifica:[],registra:async()=>{}},env:{...env,OPENROUTER_APIKEY:undefined,ORDINE_PRESTAZIONI:'qualita'}};
+  try {
+    avviso.mockClear();
+    const primo=banco(()=>ok('Ecco qui.'));
+    await primo.vai(o);
+    expect(avviso).toHaveBeenCalledWith('[tempi] promozione confermata');
+    avviso.mockClear();
+    const secondo=banco(()=>ok('Ecco qui.'));
+    secondo.quote.prenota=async lista=>lista[1]?.id ?? null;
+    await secondo.vai(o);
+    expect(avviso).not.toHaveBeenCalledWith('[tempi] promozione confermata');
+  } finally {ordina.mockRestore();avviso.mockClear();}
+});
