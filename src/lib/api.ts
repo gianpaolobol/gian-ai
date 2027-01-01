@@ -21,7 +21,16 @@ export class ErroreRete extends Error {
 export type SoloDi = { utente: string; fermata: AbortSignal; /** Chiamata un attimo prima dell'invio. */ partita: () => void };
 export async function chiama(percorso: string, init: { avanza?: Avanza; method?: string; body?: string | Blob | Uint8Array<ArrayBuffer>; tipo?: string; signal?: AbortSignal; /** Per ciò che può durare di più, come una registrazione lunga. */ attesa?: number; solo?: SoloDi } = {}): Promise<Response> {
   const chi = identita();
-  const { data } = await supabase().auth.getSession();
+  const lettura = await supabase().auth.getSession();
+  let data = lettura.data;
+  // [Codex] Sul web l'evento di rientro può precedere la visibilità della
+  // sessione nella scheda. Rileggi solo lo stato locale, prima di ogni invio.
+  if (Platform.OS === 'web' && percorso === 'account' && init.method === 'GET' &&
+      !init.solo && chi.id && !chi.signal.aborted && !lettura.error && !data.session) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    verifica(chi);
+    data = (await supabase().auth.getSession()).data;
+  }
   if (init.solo) {
     // Fra qui e l'invio non si aspetta più nulla: né «Annulla» né un altro accesso possono infilarsi in mezzo.
     if (chi.signal.aborted || init.solo.fermata.aborted || data.session?.user.id !== init.solo.utente) throw new ErroreRete('Non ho mandato nulla.', NON_PARTITA);

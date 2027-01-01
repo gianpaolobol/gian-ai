@@ -511,6 +511,17 @@ it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa coun
   expect(r.testo).toContain('https://esempio.it/attuale');
   expect(r.testo).not.toContain('vecchia');
   expect(JSON.stringify(chiamate.at(-1))).not.toContain('Contenuto obsoleto');
+  const ingresso = JSON.stringify(chiamate.at(-1)!.corpo.messages);
+  expect(ingresso).toContain('Data di pubblicazione o aggiornamento indicata da Tavily');
+  expect(ingresso).toContain('non è necessariamente la data dei fatti');
+  expect(ingresso).toContain('Novità dal Parlamento');
+});
+
+it('[Codex] nessuna attestazione temporale per query senza filtro', async () => {
+  groqWeb = () => new Response('{}', {status:500});
+  await vai('Cerca sul web le notizie di ieri');
+  expect(chiamate.some(x => x.url.includes('tavily'))).toBe(true);
+  expect(JSON.stringify(chiamate)).not.toContain('Data di pubblicazione o aggiornamento indicata da Tavily');
 });
 
 it('[Codex] la rassegna segue Roma e lascia libere le altre ricerche', () => {
@@ -545,4 +556,42 @@ it.each([
 ] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
   const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
+});
+
+it('[Codex] riprova la cena con ingredienti incompatibili senza consultare il web', async () => {
+  let n = 0;
+  ai = () => ++n === 1 ? 'Puoi preparare una pasta veloce con pomodorini, tonno e capperi.' : 'Pasta con pomodorini, olive e capperi.';
+  const r = await vai('Sono vegetariano, cosa posso cucinare in venti minuti?', {web:false});
+  expect(r.testo).toContain('olive');
+  expect(r.testo).not.toContain('tonno');
+  expect(motori()).not.toContain('tavily');
+});
+
+it.each([
+  ['Ingredienti: tonno, olive, capperi.',2],
+  ['Non serve il forno, servi il pollo.',2],
+  ['Ingredienti: ceci, tonno non salato, pomodori.',2],
+  ['Ingredienti: 100 g di pollo non fritto, riso.',2],
+  ['Pasta con tonno non sott’olio.',2],
+  ['Usa prosciutto non affumicato.',2],
+  ['Pasta con pancetta non affumicata.',2],
+  ['Pollo e pesce non sono adatti.',1],
+  ['Il pollo non va usato.',1],
+  ['Non hai tempo, prova il tonno.',2],
+  ['Pasta senza burro, prepara il pollo.',2],
+  ['Pasta senza burro con funghi e pancetta.',2],
+  ['Pasta con pomodorini, un po’ di tonno e capperi.',2],
+  ['Puoi preparare pasta con pomodorini, tonno escluso.',1],
+  ['Non usare pollo, tonno e pancetta.',1],
+  ['Ingredienti: riso, 100 g di pollo, olive.',2],
+  ['Ingredienti:\n- ceci\n- tonno\n- olio',2],
+  ['Usa funghi anziché scaloppine di pollo.',1],
+  ['Per una cena con amici, pollo e pesce vanno esclusi.',1],
+] as const)('[Codex] R2 numero di risposte per %s', async (prima, attese) => {
+  let n = 0;
+  ai = () => ++n === 1 ? prima : 'Pasta con pomodorini e olive.';
+  const r = await vai('Sono vegetariano, cosa posso cucinare in venti minuti?', {web:false});
+  expect(n).toBe(attese);
+  expect(r.testo).not.toContain("Per la tua preferenza vegetariana");
+  expect(r.testo).toContain(attese === 1 ? prima : 'pomodorini');
 });

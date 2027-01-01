@@ -37,6 +37,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 ## Prossimi passi
 [Codex] Palinsesti. Per richieste serali la chat scarta elenchi solo mattutini e orari con titoli mancanti indicati come undefined. R2 con Dot, stesso controllo nei seguiti brevi e sulle risposte salvate, preservando gli avvisi di copertura parziale. R3, nel seguito temporale eredita solo il tema TV.
+[Codex] Rientro rapido sul web. Per leggere i permessi, se il primo controllo locale è vuoto dopo il nuovo accesso, ricontrollo una volta nella stessa generazione prima di inviare la richiesta.
 [Codex] Revisione Dot R1 della #88 — Chiusura e rimborso precedono la raccolta facoltativa. Dati Tavily parziali, ordine temporale dei campioni Groq e test negativi.
 [Codex] 2026-12-30 — Monitor di chat e ricerche, solo in collaudo. Migrazione 0018 e lettura Tavily disattivate. Vedi docs/MONITOR.md. Nessun rilascio.
 [Codex] Controlli più precisi su numeri, negazione della distanza, mail e punti del documento. Domande invariate, resta necessaria la lettura qualitativa.
@@ -76,10 +77,12 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] C1-R1. Controllo dell’identità di partenza prima e dopo la preparazione e alla consegna web e nativa. Interruzione delle richieste di mappe e delle tessere al cambio. La dettatura conserva la generazione in un riferimento anche nel simulatore nativo.
 
 ## Lettura di documenti
+[Codex] Rassegna di oggi. Il modello ora riceve anche la data che ha superato il filtro, distinta dal giorno dei fatti.
 [Codex] Le somme verticali finali in Excel che includono se stesse si fermano alla riga precedente. Controllo su testo, anteprima e file esportato. Un unico parser calcola le coordinate anche con righe introduttive e formattazione Markdown.
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.
 ## Blocchi
+[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione. R2 con Dot per negazioni, precisazioni locali e smentite successive. R3, conserva la fonte negli incisi.
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
@@ -92,6 +95,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
 ## Coerenza delle risposte
+[Codex] Risposte vegetariane. Esteso il controllo alle liste di ingredienti e ai tagli di carne, salvaguardando sostituzioni ed esclusioni. R2 con Dot per quantità, elenchi verticali ed esclusioni al plurale. R3, separa nuove azioni dalle negazioni e riduce gli avvisi sulle esclusioni esplicite. R4, una preparazione negata non esclude l’alimento.
 [Codex] Blocco delle risposte interrotte dal modello e controllo locale di semplici risultati interi. In verifica.
 [Codex] 2026-12-30 — Filtro mirato per negazioni del minimo fra costruzioni e palinsesto odierno trattato come futuro. Solo in prova locale. Verificati anche gli incisi con abbreviazioni su risposte sintetiche registrate.
 [Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali.
@@ -107,6 +111,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
 
 ## Capacità dei fornitori
+[Codex] Ordine iniziale nella chat. Distinti i voti di utilizzo dai risultati di esame nel valutare il ritardo di avvio. Invariati modello esplicito, cautele e disponibilità delle riserve.
 [Codex] ORDINE_PRESTAZIONI=attivo abilita solo sul server la scelta tra copie equivalenti in chat ordinaria. Fino a 12 misure recenti per modello e fornitore in memoria per processo, validità 15 minuti. Nessun testo. Disattivato di default.
 [Codex] 2026-12-30 — Pausa 429 condivisa tra chat e ricerca sullo stesso modello. Ultimo tentativo su un altro fornitore ammesso quando possibile, senza aumentare il budget. Solo in prova locale. Verificata anche la classificazione di «Perché?» nel percorso senza storico di apprendimento e il budget per il conto OpenRouter. Nel test browser si verifica la pausa condivisa e se ne simula la scadenza prima di richiedere la guida TV.
 
