@@ -26,6 +26,11 @@ export function prepara(esiti, campione, lato = () => randomInt(2)) {
     const {prima,nuova} = e.risposte;
     if (![prima,nuova].every(r => typeof r?.testo === 'string' && r.testo.trim() && typeof r.confrontabile === 'boolean') ||
         e.confrontabile !== (prima.confrontabile && nuova.confrontabile)) throw Error('Esito incoerente ' + id);
+    for (const r of [prima,nuova]) {
+      if (r.stato !== 200 || !Array.isArray(r.turni) || r.turni.length !== d.length ||
+          !r.turni.every(t => t?.stato === 200 && t.completo === true && t.arresto === false && typeof t.degradato === 'boolean') ||
+          r.confrontabile !== r.turni.every(t => !t.degradato)) throw Error('Campione interrotto o incoerente ' + id);
+    }
     const inverti = Boolean(lato());
     schede.push({id,d,A:inverti ? nuova.testo : prima.testo,B:inverti ? prima.testo : nuova.testo});
     chiave.push({id,inverti,pulita:e.confrontabile});

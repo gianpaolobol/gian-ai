@@ -36,7 +36,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
 
 ## Prossimi passi
-[Codex] Prove alla cieca. Dodici varianti sintetiche separate, campione fissato prima del confronto e conteggio degli zeri anche con guasti. Vedi tests/confronto/PROTOCOLLO.md.
+[Codex] Prove alla cieca. Dodici varianti sintetiche separate, campione fissato prima del confronto e conteggio degli zeri anche con guasti. Vedi tests/confronto/PROTOCOLLO.md. R2, validazione di ogni turno prima di generare le schede.
 [Codex] Palinsesti. Per richieste serali la chat scarta elenchi solo mattutini e orari con titoli mancanti indicati come undefined. R2 con Dot, stesso controllo nei seguiti brevi e sulle risposte salvate, preservando gli avvisi di copertura parziale. R3, nel seguito temporale eredita solo il tema TV.
 [Codex] Rientro rapido sul web. Per leggere i permessi, se il primo controllo locale è vuoto dopo il nuovo accesso, ricontrollo una volta nella stessa generazione prima di inviare la richiesta.
 [Codex] Rilievo Dot sulla #106. Se il tema è diritto, salute o natura, la scelta del modello evita esperimenti anche quando manca la segnalazione del rischio.
