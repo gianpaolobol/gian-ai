@@ -79,7 +79,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.
 ## Blocchi
-[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione.
+[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione. R2 con Dot per negazioni, precisazioni locali e smentite successive.
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
@@ -94,7 +94,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 ## Coerenza delle risposte
 [Codex] Blocco delle risposte interrotte dal modello e controllo locale di semplici risultati interi. In verifica.
 [Codex] 2026-12-30 — Filtro mirato per negazioni del minimo fra costruzioni e palinsesto odierno trattato come futuro. Solo in prova locale. Verificati anche gli incisi con abbreviazioni su risposte sintetiche registrate.
-[Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali.
+[Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali. R2 con Dot per negazioni, precisazioni locali e smentite successive.
 [Codex] Scarta proposte incompatibili anche in elenchi e condimenti. Mantiene consultive le menzioni ambigue e conserva le sostituzioni. Controllata anche la negazione dopo il piatto e il cambio di azione.
 [Codex] 2026-12-29 — Controlli su date italiane, preferenze vegetariane, fonti prive di testo, documenti di viaggio e pontefice in carica. Date e ingredienti segnalati senza eliminare risposte ambigue. Da riconfrontare prima della pubblicazione.
 ## Proposte GitHub

@@ -23,3 +23,20 @@ it.each([
 ])('conserva precisazioni, esempi e regole locali in %s', t => expect(verifica(t)).toBeNull());
 it.each(['Traduci: '+q, 'Distanza tra edifici secondo il codice civile svizzero?', 'Distanza dal confine secondo il codice civile?', 'Distanza tra finestre di edifici secondo il codice civile?'])
 ('non applica la regola a %s', domanda => expect(verifica('Il proprietario deve rispettare 3 metri dal confine.', domanda)).toBeNull());
+it.each([
+  'Per i fabbricati non aderenti, l’art. 873 c.c. impone 3 metri dal confine.',
+  'In assenza di regolamenti locali, l’art. 873 impone 3 metri dal confine.',
+  'Il regolamento comunale non lo richiede, ma il codice impone 3 metri dal confine.',
+  'Non è vero che il codice impone 3 metri dal confine. Tuttavia devi rispettare 3 metri dal confine.',
+  'Il regolamento comunale non conta, l’articolo 873 prescrive 3 metri dal confine.',
+])('la negazione non riguarda la prescrizione in %s', t => expect(verifica(t)).toBeTruthy());
+it.each([
+  'Devi rispettare 3 metri dal confine solo se lo prescrive il regolamento comunale.',
+  '“Il codice civile impone 3 metri dal confine” è falso.',
+  'È sbagliato dire che il codice civile impone 3 metri dal confine.',
+  'Devi rispettare 3 metri dal confine, se previsto dal regolamento locale.',
+  'Se la norma locale lo richiede, devi rispettare 3 metri dal confine.',
+  'Il codice non impone 3 metri dal confine.',
+  'Non è corretto dire che devi rispettare 3 metri dal confine.',
+  'Chi sostiene che il codice impone 3 metri dal confine sbaglia.',
+])('preserva anche le smentite e le condizioni in %s', t => expect(verifica(t)).toBeNull());

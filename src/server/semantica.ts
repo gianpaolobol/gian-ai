@@ -28,7 +28,14 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
     for (const m of prosa.matchAll(obbligo)) {
       const inizio = prosa.slice(Math.max(0, m.index - 200), m.index)
         .replace(/\bart\.|\bc\.c\./gi, '').split(/[.!?;]/).at(-1)!;
-      if (/\b(?:non|mai|falso|errato|esempio|se|qualora|comunal\w*|local[ei]|regolament\w*|piano|urbanistic\w*)\b/i.test(inizio)) continue;
+      const prima = inizio.split(/\b(?:ma|però|tuttavia|invece)\b/i).at(-1)!.trim();
+      const dopo = prosa.slice(m.index + m[0].length, m.index + m[0].length + 150);
+      // Conta chi impone il limite. «Non aderenti» non nega l'obbligo.
+      const soggetto = prima.split(',').at(-1)!;
+      if (/\b(?:non|mai)(?: è tenuto a| necessariamente| sempre)?$|\b(?:esempio|se|qualora)\b[^,]*$|\b(?:falso|errato|sbagliato|non è (?:vero|corretto|esatto))\b[^,]*$/i.test(prima) ||
+          /\b(?:comunal\w*|local[ei]|regolament\w*|piano|urbanistic\w*)\b/i.test(soggetto) && !/\b(?:codice|873)\b/i.test(soggetto) ||
+          /\b(?:se|qualora|secondo|per)\b[^,]{0,80}\b(?:comunale|locale|regolamento|urbanistico)\b[^,]*,\s*$/i.test(prima)) continue;
+      if (/^[»”"’')\s,:-]*(?:(?:è|sarebbe) (?:falso|errato|sbagliato)|non è (?:vero|corretto)|sbaglia|(?:solo )?(?:se|qualora|quando|come)\b[^.!?;]{0,90}\b(?:comunale|locale|regolamento|urbanistico))\b/i.test(dopo)) continue;
       return 'I tre metri dell’art. 873 c.c. riguardano il distacco tra costruzioni non unite o aderenti su fondi finitimi. Non presentarli come obbligo generale dal confine.';
     }
   }
