@@ -245,3 +245,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 
 ## [Codex] Verifica Groq — 2026-12-30
 Il workflow manuale Prova motori installa le dipendenze dal lockfile prima di caricare la configurazione Expo. Restano invariati il vincolo sul ramo principale e il limite di 12 richieste gratuite.
+
+[Codex] Prova Groq web. Distinto il mancato uso dello strumento da quota o guasto del servizio. Una prova incompleta esce con errore. Nessun aumento delle dodici richieste. R2 con Dot, gli URL di risultato sono validati come nella chat e non implicano pagine aperte.

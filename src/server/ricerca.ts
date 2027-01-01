@@ -1,3 +1,4 @@
+import { urlFonte as valida } from './url-fonte.mjs';
 import { giornoRoma, viaggio } from './coerenza';
 import { cerca20b, fornitoreVerificato } from './modelli';
 import { DA_RISERVATO } from './persone';
@@ -219,7 +220,6 @@ export async function improntaDi(ambito: string, testo: string, giorno: string):
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-const valida = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\/[^\s"<>]+$/.test(v) && !/^https?:\/\/(www\.)?exa\.ai\//.test(v);
 
 /** Le pagine aperte davvero da Groq; se non ne ha aperte, le prime trovate. */
 export function fontiGroq(strumenti: unknown): string[] {

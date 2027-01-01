@@ -521,6 +521,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       }
       if (!r.ok) {
         console.warn(`[ricerca] ${m.id}: HTTP ${r.status}${/^[a-z_]{1,40}$/.test(corpo?.error?.code ?? '') ? ` ${corpo.error.code}` : ''}`);
+        // [Codex] Lo strumento obbligatorio è stato omesso solo per questa domanda.
+        // Il motore è già escluso dal turno. Non sospendere le ricerche successive.
+        if (groq && r.status === 400 && corpo?.error?.code === 'tool_use_failed') continue;
         // 402, 432 e 433: crediti finiti. Ci si ferma, senza mai passare a consumo.
         if (r.status === 429) {
           limita(m.id, r);
