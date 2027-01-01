@@ -36,6 +36,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
 
 ## Prossimi passi
+[Codex] Rientro rapido sul web. Per leggere i permessi, se il primo controllo locale è vuoto dopo il nuovo accesso, ricontrollo una volta nella stessa generazione prima di inviare la richiesta.
 [Codex] Rilievo Dot sulla #106. Se il tema è diritto, salute o natura, la scelta del modello evita esperimenti anche quando manca la segnalazione del rischio.
 [Codex] Revisione Dot R1 della #88 — Chiusura e rimborso precedono la raccolta facoltativa. Dati Tavily parziali, ordine temporale dei campioni Groq e test negativi.
 [Codex] 2026-12-30 — Monitor di chat e ricerche, solo in collaudo. Migrazione 0018 e lettura Tavily disattivate. Vedi docs/MONITOR.md. Nessun rilascio.
@@ -76,10 +77,12 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] C1-R1. Controllo dell’identità di partenza prima e dopo la preparazione e alla consegna web e nativa. Interruzione delle richieste di mappe e delle tessere al cambio. La dettatura conserva la generazione in un riferimento anche nel simulatore nativo.
 
 ## Lettura di documenti
+[Codex] Rassegna di oggi. Il modello ora riceve anche la data che ha superato il filtro, distinta dal giorno dei fatti.
 [Codex] Le somme verticali finali in Excel che includono se stesse si fermano alla riga precedente. Controllo su testo, anteprima e file esportato. Un unico parser calcola le coordinate anche con righe introduttive e formattazione Markdown.
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.
 ## Blocchi
+[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione. R2 con Dot per negazioni, precisazioni locali e smentite successive. R3, conserva la fonte negli incisi.
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 
@@ -92,6 +95,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
 ## Coerenza delle risposte
+[Codex] Risposte vegetariane. Esteso il controllo alle liste di ingredienti e ai tagli di carne, salvaguardando sostituzioni ed esclusioni. R2 con Dot per quantità, elenchi verticali ed esclusioni al plurale. R3, separa nuove azioni dalle negazioni e riduce gli avvisi sulle esclusioni esplicite. R4, una preparazione negata non esclude l’alimento.
 [Codex] Blocco delle risposte interrotte dal modello e controllo locale di semplici risultati interi. In verifica.
 [Codex] 2026-12-30 — Filtro mirato per negazioni del minimo fra costruzioni e palinsesto odierno trattato come futuro. Solo in prova locale. Verificati anche gli incisi con abbreviazioni su risposte sintetiche registrate.
 [Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali.
