@@ -106,6 +106,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 - Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
 
 ## Capacità dei fornitori
+[Codex] Ordine iniziale nella chat. Distinti i voti di utilizzo dai risultati di esame nel valutare il ritardo di avvio. Invariati modello esplicito, cautele e disponibilità delle riserve.
 [Codex] ORDINE_PRESTAZIONI=attivo abilita solo sul server la scelta tra copie equivalenti in chat ordinaria. Fino a 12 misure recenti per modello e fornitore in memoria per processo, validità 15 minuti. Nessun testo. Disattivato di default.
 [Codex] 2026-12-30 — Pausa 429 condivisa tra chat e ricerca sullo stesso modello. Ultimo tentativo su un altro fornitore ammesso quando possibile, senza aumentare il budget. Solo in prova locale. Verificata anche la classificazione di «Perché?» nel percorso senza storico di apprendimento e il budget per il conto OpenRouter. Nel test browser si verifica la pausa condivisa e se ne simula la scadenza prima di richiedere la guida TV.
 

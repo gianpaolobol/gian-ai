@@ -129,7 +129,7 @@ const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
       abilita,
       ultime: (p) => Object.assign(pause, p),
       esterne: (conMemoria ? 6 : 7) - inPiu,
-      impara: { ...tipo, classifica: unisci(classifica, ESAME), registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g') && corpo.github !== true, rifatta: corpo.rifai === true },
+      impara: { ...tipo, classifica: unisci(classifica, ESAME), esperienza: classifica, registra: registraEsiti, rileggi: corpo.web === true && !prima.has('g') && corpo.github !== true, rifatta: corpo.rifai === true },
       riservata: chiusa(prima),
       soloMemoria: [...prima].every((x) => x === 'm'),
       vocale: corpo.vocale === true,
