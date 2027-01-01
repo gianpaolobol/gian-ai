@@ -231,8 +231,33 @@ export function fontiGroq(strumenti: unknown): string[] {
 
 /** Dieci pagine costano un credito come cinque (controllato il 29/12/2026). Cosa se ne legge lo decide `scegli` in profondita.ts. */
 export const RISULTATI = 10;
-export function risultatiTavily(corpo: any): Trovata[] {
-  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
+// [Codex] https://docs.tavily.com/documentation/api-reference/endpoint/search
+// "Oggi" a Roma non coincide con le ultime 24 ore. Solo rassegne generiche.
+// Per previsioni, offerte, eventi e fonti specifiche la pubblicazione può essere molto precedente.
+export function rassegnaOggi(testo: string) {
+  return /^(?:(?:quali sono|mostrami|cerca|dammi|riassumi|leggi|trova) )?(?:le )?(?:(?:principali|ultime) )?(?:notizie|news)(?: principali)?(?: in italia| italiane| dal mondo)? (?:di )?oggi(?: in italia| dal mondo)?[?! .]*$/i.test(testo.trim().replace(/\s+/g,' '));
+}
+
+function delloStessoGiorno(data: unknown, ora: Date) {
+  if (typeof data !== 'string' || data.length > 80) return false;
+  // [Codex] Date normalizzerebbe il 31 aprile in 1 maggio. Controlla prima
+  // il calendario della fonte e solo dopo converti l'istante nel fuso di Roma.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d))?$/i.exec(data);
+  const rfc = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)? (?:GMT|UTC|[+-]\d{4})$/i.exec(data);
+  if (!iso && !rfc) return false;
+  const mesi = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const [anno, mese, giorno] = iso ? iso.slice(1,4).map(Number)
+    : [Number(rfc![3]), mesi.indexOf(rfc![2].toLowerCase()) + 1, Number(rfc![1])];
+  if (mese < 1 || mese > 12 || giorno < 1 || giorno > new Date(Date.UTC(anno, mese, 0)).getUTCDate()) return false;
+  const soloData = data.length === 10;
+  const d = new Date(data);
+  if (!Number.isFinite(d.getTime())) return false;
+  if (soloData && d.toISOString().slice(0,10) !== data) return false;
+  return giornoRoma(d, 0) === giornoRoma(ora, 0) && (soloData || d <= ora);
+}
+
+export function risultatiTavily(corpo: any, oggi?: Date): Trovata[] {
+  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => (!oggi || delloStessoGiorno(r?.published_date, oggi)) && valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
     .map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, 1_200), intera: typeof r.raw_content === 'string' ? r.raw_content : '', punti: Number(r.score) || 0 }));
 }
 

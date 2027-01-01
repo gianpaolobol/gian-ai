@@ -4,7 +4,7 @@ import { POST as chat } from '@/app/api/chat+api';
 import { chiedi, etichetta } from '@/lib/api';
 import { guidaApp } from '@/server/guida';
 import { azzeraControlli } from '@/server/costi';
-import { chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, soloAmmesse, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, recapitiDiLavoro, vitaPrivata } from '@/server/ricerca';
+import { risultatiTavily, rassegnaOggi, chiedeRicerca, conFonti, fontiGroq, improntaDi, linkIn, linkPrivato, soloAmmesse, paginaTavily, paroleDa, socialIn, vaCercato, soloFonti, conSeguito, conDate, nonSa, recapitiDiLavoro, vitaPrivata } from '@/server/ricerca';
 
 vi.mock('@/lib/supabase', () => ({ supabase: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -466,4 +466,53 @@ it.each([
 it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo richiesto con %s', async comando => {
   ai = () => 'Le ricette non contengono derivati animali. Uova strapazzate.';
   expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
+});
+
+it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa country con news', async () => {
+  groqWeb = () => new Response('{}', {status:500});
+  tavily = () => Response.json({results:[
+    {title:'Archivio',url:'https://esempio.it/vecchia',content:'Contenuto obsoleto',published_date:'Wed, 01 Jan 2020 10:00:00 GMT'},
+    {title:'Notizie Italia',url:'https://esempio.it/attuale',content:'Novità dal Parlamento',published_date:new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })},
+  ],usage:{credits:1}});
+  const r = await vai('Quali sono le notizie principali di oggi in Italia?');
+  const richiesta = chiamate.find(x => x.url.includes('tavily'))!.corpo;
+  expect(richiesta).toMatchObject({topic:'news',time_range:'day',search_depth:'basic',auto_parameters:false});
+  expect(richiesta.country).toBeUndefined();
+  expect(r.testo).toContain('https://esempio.it/attuale');
+  expect(r.testo).not.toContain('vecchia');
+  expect(JSON.stringify(chiamate.at(-1))).not.toContain('Contenuto obsoleto');
+});
+
+it('[Codex] la rassegna segue Roma e lascia libere le altre ricerche', () => {
+  for (const q of ['Notizie di oggi', 'Le principali notizie di oggi in Italia?', 'Ultime news oggi']) expect(rassegnaOggi(q)).toBe(true);
+  for (const q of ['Notizie di ieri', 'Notizie dal 2020 a oggi', 'Meteo di oggi', 'Notizie di oggi e domani', 'Prezzi di oggi', 'Notizie di oggi su Reddit']) expect(rassegnaOggi(q)).toBe(false);
+  const results = ['2026-12-31T23:15:00Z','2026-12-31T22:59:00Z','2027-01-01','2027-01-01T04:00:00Z',null,'non valida']
+    .map((published_date,i) => ({published_date, title:String(i), content:'esempio',url:'https://esempio.it/'+i}));
+  expect(risultatiTavily({results},new Date('2026-12-31T23:30:00Z')).map(x=>x.titolo)).toEqual(['0','2']);
+  expect(risultatiTavily({results})).toHaveLength(6);
+});
+
+it('[Codex] senza articoli datati oggi dichiara il limite', async () => {
+  groqWeb = () => new Response('{}', { status: 500 });
+  tavily = () => Response.json({ results: [
+    { title: 'Archivio', url: 'https://esempio.it/vecchia', content: 'Contenuto obsoleto', published_date: '2020-01-01' },
+    { title: 'Senza data', url: 'https://esempio.it/ignota', content: 'Notizie del giorno' },
+  ], usage: { credits: 1 } });
+  const r = await vai('Notizie di oggi');
+  expect(r.testo).toContain('data di oggi verificabile');
+  expect(r.testo).not.toContain('esempio.it');
+});
+
+it.each([
+  ['2027-02-29T08:30:00Z', '2027-03-01T09:00:00Z', false],
+  ['Mon, 29 Feb 2027 08:30:00 GMT', '2027-03-01T09:00:00Z', false],
+  ['2027-04-31T08:30:00+02:00', '2027-05-01T09:00:00Z', false],
+  ['Sat, 31 Apr 2027 08:30:00 GMT', '2027-05-01T09:00:00Z', false],
+  ['2028-02-29T08:30:00Z', '2028-02-29T09:00:00Z', true],
+  ['Tue, 29 Feb 2028 08:30:00 GMT', '2028-02-29T09:00:00Z', true],
+  ['2028-02-29T23:30:00-03:00', '2028-03-01T09:00:00Z', true],
+  ['2027-03-01T24:00:00Z', '2027-03-02T09:00:00Z', false],
+] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
+  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
+  expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
 });
