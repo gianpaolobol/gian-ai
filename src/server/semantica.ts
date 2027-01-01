@@ -41,8 +41,9 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
         /\b(?:la distanza|tale distanza|i (?:tre|3) metri)\b.{0,50}\b(?:si (?:calcola|misura)|deve essere (?:misurata|osservata)|vanno misurati) (?:a partire )?dal confine\b/i.test(f)))
     return 'Distingui la distanza tra fabbricati dalla distanza dal confine prevista da eventuali norme locali.';
   const giorni = q.match(/\b(?:oggi|stasera|domani|dopodomani|ieri)\b/gi);
-  if (giorni?.length !== 1 || !/\b(?:notizie|eventi|meteo|tempo|concerti|previsioni|tv|programmi|spettacoli)\b|^e (?:dopo)?domani/i.test(q)) return null;
-  const quando = giorni[0].toLowerCase();
+  const normalizza = (g: string) => g.toLowerCase().replace(/^stasera$/, 'oggi');
+  if (!giorni || new Set(giorni.map(normalizza)).size !== 1 || !/\b(?:notizie|eventi|meteo|tempo|concerti|previsioni|tv|programmi|spettacoli)\b|^e (?:dopo)?domani/i.test(q)) return null;
+  const quando = normalizza(giorni[0]);
   const delta = ({ ieri: -1, domani: 1, dopodomani: 2 } as Record<string, number>)[quando] ?? 0;
   const { giorno, mese, anno } = dataRoma(ora, delta);
   const settimana = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
@@ -53,9 +54,16 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   // distinte di pubblicazione, prevendita o di altri eventi.
   const riferimento = delta === 0 ? '(?:oggi|stasera)' : quando;
   const forma = String.raw`(?:\d{1,2}°? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) \d{4}|\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2})`;
-  const giornoScritto = `(?:(${settimana.join('|')}) )?(${forma})`;
-  const legame = new RegExp(String.raw`\b${riferimento}\s*[(,:\-–]*\s*${giornoScritto}\b|\b${giornoScritto}\s*\(${riferimento}\)`, 'gi');
+  const giornoScritto = `(?:(${settimana.join('|')}),? )?(${forma})`;
+  const legame = new RegExp(String.raw`\b${riferimento}\s*[(,:\-–]*\s*(?:è )?${giornoScritto}\b|\b${giornoScritto}\s*\(${riferimento}\)`, 'gi');
   for (const m of prosa.matchAll(legame)) {
+    if (m[2]) {
+      // Una rettifica può attribuire la data al giorno successivo.
+      const prima = prosa.slice(Math.max(0, m.index - 20), m.index);
+      const dopo = prosa.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      const altro = /^ (?:è |\()(oggi|stasera|domani|dopodomani|ieri)\b/i.exec(dopo);
+      if (/\bnon (?:è |era |sarà )?$/i.test(prima) || (altro && normalizza(altro[1]) !== quando)) continue;
+    }
     const nome = (m[1] || m[3])?.toLowerCase();
     const scritta = (m[2] || m[4]).toLowerCase().replace('°', '').replace(/(^|\/)0(?=\d\/|\d )/g, '$1');
     if ((nome && nome !== atteso) || ![data, `${giorno}/${mese}/${anno}`, `${anno}-${numero(mese)}-${numero(giorno)}`].includes(scritta))

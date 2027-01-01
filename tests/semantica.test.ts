@@ -86,3 +86,17 @@ describe('[Codex] date dichiarate nella risposta', () => {
     expect(verificaSignificato('Meteo domani', 'Domani, lunedì 1 novembre 2027',new Date('2027-10-30T22:15:00Z'))).toBeNull();
   });
 });
+
+it.each([
+  ['Meteo oggi', 'Non è oggi, 02/01/2027 è domani.', false],
+  ['Meteo oggi', 'Per oggi, 02/01/2027 (domani) è escluso.', false],
+  ['TV oggi', 'Oggi è giovedì 1 gennaio 2027', true],
+  ['TV oggi', 'Oggi è venerdì 1 gennaio 2027', false],
+  ['TV stasera', 'Stasera, giovedì, 01/01/2027', true],
+  ['TV stasera', 'Stasera, venerdì, 01/01/2027', false],
+  ['TV oggi e stasera', 'Oggi 05/01/2027', true],
+  ['TV oggi e domani', 'Oggi 05/01/2027', false],
+  ['TV oggi', 'Non è oggi. Oggi, 05/01/2027, il film inizia alle 21.', true],
+] as const)('[Codex] R2 con Dot, confronta solo la data attribuita in %s con %s', (q,t,errore) => {
+  expect(Boolean(verificaSignificato(q,t,new Date('2026-12-31T23:15:00Z')))).toBe(errore);
+});
