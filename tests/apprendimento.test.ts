@@ -106,3 +106,22 @@ it('[Codex] i risultati iniziali non sono voti di utilizzo', () => {
   expect(ordine([{...iniziale,argomento:'cultura'}])[0]).toBe(altro.id);
   expect(ordine([{...iniziale,peso:0,somma:0}])[0]).toBe(altro.id);
 });
+
+// [Codex] Un dato incompleto non deve introdurre esperimenti sui temi delicati.
+it.each(['leggi','salute','natura'] as const)('non campiona per %s anche se il flag è incoerente', argomento => {
+  const contesto = {argomento, delicato:false, classifica:[], esperienza:[]};
+  const caso = () => { throw new Error('Estrazione su tema delicato'); };
+  const atteso = ordinaImparando(MODELLI, {...contesto, delicato:true}, {caso});
+  expect(ordinaImparando(MODELLI, contesto, {caso})).toEqual(atteso);
+  const scelto = atteso.at(-1)!.id;
+  expect(ordinaImparando(MODELLI, contesto, {caso,scelto})[0].id).toBe(scelto);
+});
+it('mantiene il campionamento sui temi ordinari, salvo rischio esplicito', () => {
+  let n=0;
+  const caso = () => { n++; return 0.4; };
+  const contesto = {argomento:'tecnica' as const, delicato:true, classifica:[]};
+  ordinaImparando(MODELLI,contesto,{caso});
+  expect(n).toBe(0);
+  ordinaImparando(MODELLI,{...contesto,delicato:false},{caso});
+  expect(n).toBeGreaterThan(0);
+});

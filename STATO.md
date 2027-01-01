@@ -36,6 +36,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Ripresa la PR 39 per Strata sul computer del proprietario, senza ripiego online. Piano locale dalla bozza con selezione delle righe, anteprima e copia esplicita. Nessun comando automatico sul computer.
 
 ## Prossimi passi
+[Codex] Rilievo Dot sulla #106. Se il tema è diritto, salute o natura, la scelta del modello evita esperimenti anche quando manca la segnalazione del rischio.
 [Codex] Revisione Dot R1 della #88 — Chiusura e rimborso precedono la raccolta facoltativa. Dati Tavily parziali, ordine temporale dei campioni Groq e test negativi.
 [Codex] 2026-12-30 — Monitor di chat e ricerche, solo in collaudo. Migrazione 0018 e lettura Tavily disattivate. Vedi docs/MONITOR.md. Nessun rilascio.
 [Codex] Controlli più precisi su numeri, negazione della distanza, mail e punti del documento. Domande invariate, resta necessaria la lettura qualitativa.
