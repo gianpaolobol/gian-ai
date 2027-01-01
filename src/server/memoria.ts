@@ -86,12 +86,12 @@ export function estraiProposte(testo: string, noti: Ricordo[]): { testo: string;
   return { testo: testo.replace(/^[ \t>*-]*<<<RICORDA.*$/gim, '').trim(), ricordi: ricordi.slice(0, 2) };
 }
 
-// [Codex] Solo richieste esplicite di ricordare un familiare. La citazione
+// [Codex] Solo richieste esplicite su un familiare o sul nome di un animale. La citazione
 // resta testo semplice. Esclusi regole, memoria comune e riferimenti indiretti.
 export function ricordoDiretto(domanda: string, tutti: Ricordo[]) {
   const relazione = /^(?:che cosa|cosa) (?:sai|ricordi) (?:di|su) (?:mia|mio) (sorella|fratello|madre|padre|figlio|figlia|moglie|marito|nonna|nonno)\s*\??$/i.exec(domanda.trim())?.[1];
-  if (!relazione) return null;
-  const soggetto = new RegExp('^(?:sua|suo|mia|mio) ' + relazione + ' ', 'i');
+  const animale = /^come si chiama (?:il mio (cane|gatto)|la mia (cagna|gatta))\s*\??$/i.exec(domanda.trim());
+  if (!relazione && !animale) return null;
   // [Codex] Prima del taglio del contesto. A 500 righe la lettura potrebbe
   // essere parziale. Solo preferenze di sintesi interamente riconosciute
   // sono compatibili con una citazione breve. Ogni altra regola la esclude.
@@ -100,6 +100,20 @@ export function ricordoDiretto(domanda: string, tutti: Ricordo[]) {
   if (tutti.length >= 500) return neutra;
   if (!tutti.some(r => r.tipo === 'fatto' && r.id > 0)) return null;
   if (tutti.some(r => r.tipo === 'regola' && !soloStile.test(r.testo.trim()))) return neutra;
+  // [Codex] Nessuna deduzione da ricordi comuni, elenchi o altri possessori.
+  if (animale) {
+    const specie = (animale[1] ?? animale[2]).toLowerCase();
+    const gruppo = specie.startsWith('ga') ? /\bgatt[oaie]\b/i : /\b(?:can[ei]|cagn[ae])\b/i;
+    const fatti = tutti.filter(r => r.tipo === 'fatto' && gruppo.test(r.testo));
+    if (!fatti.some(r => r.id > 0)) return null;
+    const t = fatti[0].testo.trim();
+    const nome = /^(?:Ha|Ho) (?:un (cane|gatto)|una (cagna|gatta)) di nome (\p{Lu}\p{Ll}{1,29})\.?$/u.exec(t);
+    if (fatti.length !== 1 || !nome || (nome[1] ?? nome[2]) !== specie || contieneSegreti(t))
+      return 'Non posso ricavare un nome univoco dai ricordi. Puoi precisare a quale animale ti riferisci?';
+    return 'Nei tuoi ricordi leggo «' + t + '»';
+  }
+  if (!relazione) return null;
+  const soggetto = new RegExp('^(?:sua|suo|mia|mio) ' + relazione + ' ', 'i');
   // Un solo soggetto esplicito. Non tentare di dedurre identità da testo libero.
   const plurali: Record<string, string> = {
     sorella: 'sorelle', fratello: 'fratelli', padre: 'padri', madre: 'madri',

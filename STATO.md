@@ -20,6 +20,8 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 ## Dove è pubblicata
 Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ultimo [rilascio web riuscito](https://github.com/gianpaolobol/gian-ai/actions/runs/52425218420): `a28d5dc` (PR 44), schema Supabase fino alla `0011`.
 
+[Codex] Prova di risposte locali per operazioni esatte e nomi di animali espliciti. Evitata la ricerca automatica per idee di cucina senza dati attuali. Nessun rilascio.
+
 ## Concorrenza SQL
 
 [Codex] 2026-12-29 — Aggiunte 12 revoche fra apertura e prenotazione prima delle 120 domande casuali, con gli stessi controlli su quote e consegna.
