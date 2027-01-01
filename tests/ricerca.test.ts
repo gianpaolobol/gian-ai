@@ -481,6 +481,17 @@ it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa coun
   expect(r.testo).toContain('https://esempio.it/attuale');
   expect(r.testo).not.toContain('vecchia');
   expect(JSON.stringify(chiamate.at(-1))).not.toContain('Contenuto obsoleto');
+  const ingresso = JSON.stringify(chiamate.at(-1)!.corpo.messages);
+  expect(ingresso).toContain('Data di pubblicazione o aggiornamento indicata da Tavily');
+  expect(ingresso).toContain('non è necessariamente la data dei fatti');
+  expect(ingresso).toContain('Novità dal Parlamento');
+});
+
+it('[Codex] nessuna attestazione temporale per query senza filtro', async () => {
+  groqWeb = () => new Response('{}', {status:500});
+  await vai('Cerca sul web le notizie di ieri');
+  expect(chiamate.some(x => x.url.includes('tavily'))).toBe(true);
+  expect(JSON.stringify(chiamate)).not.toContain('Data di pubblicazione o aggiornamento indicata da Tavily');
 });
 
 it('[Codex] la rassegna segue Roma e lascia libere le altre ricerche', () => {
