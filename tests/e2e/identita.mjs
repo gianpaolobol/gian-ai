@@ -79,7 +79,12 @@ export async function isolamento(browser, url) {
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A');
     await passa(null); await p.getByText('Accedi a Gian AI').waitFor();
     await passa('B'); await pulita();
+    const [selezione] = await Promise.all([p.waitForEvent('filechooser'), premi('Allega un file')]);
+    await selezione.setFiles({ name: 'video.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:34.120 --> 00:34.600\nVIDEO_PRIVATO_B\n') });
+    const anteprima = p.getByLabel('Estratto da condividere');
+    assert.match(await anteprima.inputValue(), /\[0:34\.120\] VIDEO_PRIVATO_B/);
     await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/account') && r.request().headers().authorization === 'Bearer prova-A'), passa('A')]);
+    await anteprima.waitFor({ state: 'detached' });
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A'); await premi('Invia');
     await Promise.race([partita.promise, p.waitForTimeout(7000).then(() => { throw Error('Richiesta mancante'); })]);
     await passa('B'); await p.getByText('BOZZA_A').first().waitFor({ state: 'hidden' });
@@ -87,7 +92,7 @@ export async function isolamento(browser, url) {
     assert.deepEqual(letture, ['A','A','B','A','A','B']);
     assert(invii.some(([id, via, dati]) => id === 'A' && via === '/api/chat' && dati.includes('MARCATORE_A')));
     assert(!invii.some(([id, via, dati]) => id === 'B' && (via.startsWith('/rest/') || via === '/api/chat' || /MARCATORE_A|BOZZA_A/.test(dati))));
-    assert(!invii.some(([, , dati]) => dati.includes('TARDIVA_A')));
+    assert(!invii.some(([, , dati]) => /TARDIVA_A|VIDEO_PRIVATO_B/.test(dati)));
     assert.deepEqual(download, []); assert.deepEqual(errori, []);
   } finally { rilascio.resolve(); sospesa.resolve(); await ctx.close(); }
 }

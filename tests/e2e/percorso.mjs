@@ -283,14 +283,29 @@ try {
 
   // Disegni: da descrizione, poi il DWG appena scaricato si allega e si ritocca due volte; infine un'immagine diventa vettori e solido.
   await p.goto(`${URL_APP}/chat`); await p.getByLabel('Messaggio').waitFor(); const allega = async (f) => { const [s] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Allega un file' }).click()]); await s.setFiles(f); await p.getByRole('button', { name: 'Togli il file' }).waitFor(); };
-  for (const [file, riferimento] of [['Verbale di cantiere.docx', '[Paragrafo '], ['Verbale di cantiere.pdf', '[Pagina 1]'], ['Spese.xlsx', '!A1]']]) {
+  writeFileSync('dist/prove/Video.vtt', 'WEBVTT\n\n00:34.000 --> 00:41.000\nEsempio locale\n');
+  for (const [file, riferimento] of [['Video.vtt', '[0:34] Esempio locale'], ['Verbale di cantiere.docx', '[Paragrafo '], ['Verbale di cantiere.pdf', '[Pagina 1]'], ['Spese.xlsx', '!A1]']]) {
     const prima = stato.richiesteAi.length;
     await allega('dist/prove/' + file);
     assert((await p.getByLabel('Estratto da condividere').inputValue()).includes(riferimento));
     assert.equal(stato.richiesteAi.length, prima);
     await premi('Togli il file');
   }
-  passo('riapertura locale Word, PDF ed Excel con riferimenti prima di inviare');
+  for (const togli of [true, false]) {
+    const prima = stato.richiesteAi.length;
+    await allega('dist/prove/Video.vtt');
+    await campo('Estratto da condividere').fill('Solo versione rivista B');
+    if (togli) await premi('Togli il file');
+    assert.equal(stato.richiesteAi.length, prima);
+    await crea('Come si scrive un sollecito?');
+    await p.getByText('Tre passi').first().waitFor();
+    const inviato = JSON.stringify(stato.richiesteAi.slice(prima));
+    assert(stato.richiesteAi.length > prima);
+    assert.doesNotMatch(inviato, /Esempio locale/);
+    assert.equal(inviato.includes('Solo versione rivista B'), !togli);
+    await premi('Nuova chat');
+  }
+  passo('riapertura locale sottotitoli, Word, PDF ed Excel con riferimenti prima di inviare');
   await p.getByLabel('Apri cronologia').click();
   await premi('Progetti');
   await campo('Nome del progetto').fill('Scaffale');
