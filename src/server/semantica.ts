@@ -21,6 +21,24 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   const costruzioni = /\b(?:costruzioni|fabbricati|edifici)\b/i.test(q) &&
     /\b(?:codice civile|art(?:icolo|\.)?\s*873)\b/i.test(q) &&
     !/\b(?:francese|svizzero|tedesco|spagnolo|austriaco|estero|confini|confine|finestre|vedute)\b/i.test(q);
+  // [Codex] Un obbligo generale attribuito al confine è diverso da
+  // un esempio geometrico o da una prescrizione urbanistica locale.
+  if (costruzioni) {
+    const obbligo = /\b(?:rispettando|de(?:ve|vi|vono) rispettare|impone|prescrive|occorre tenere) (?:(?:comunque|sempre) )?(?:una distanza (?:minima )?di )?(?:almeno )?(?:i )?(?:3|tre) (?:metri|m\.?) dal confine\b/gi;
+    for (const m of prosa.matchAll(obbligo)) {
+      const inizio = prosa.slice(Math.max(0, m.index - 200), m.index)
+        .replace(/\bart\.|\bc\.c\./gi, '').split(/[.!?;]/).at(-1)!;
+      const prima = inizio.split(/\b(?:ma|però|tuttavia|invece)\b/i).at(-1)!.trim();
+      const dopo = prosa.slice(m.index + m[0].length, m.index + m[0].length + 150);
+      // Conta chi impone il limite. «Non aderenti» non nega l'obbligo.
+      // Un inciso non cambia la fonte. Prevale l'ultima norma citata.
+      const soggetto = [...prima.matchAll(/\b(?:comun[ei]|comunal\w*|local[ei]|regolament\w*|piano|urbanistic\w*|codice(?: civile)?|873)\b/gi)].at(-1)?.[0];
+      if (/\b(?:non|mai)(?: è tenuto a| necessariamente| sempre)?$|\b(?:esempio|se|qualora)\b[^,]*$|\b(?:falso|errato|sbagliato|non è (?:vero|corretto|esatto))\b[^,]*$/i.test(prima) ||
+          (soggetto && !/^(?:codice(?: civile)?|873)$/i.test(soggetto))) continue;
+      if (/^[»”"’')\s,:-]*(?:(?:è|sarebbe) (?:falso|errato|sbagliato)|non è (?:vero|corretto)|sbaglia|(?:ad esempio,\s*)?(?:solo )?(?:se|qualora|quando|come)\b[^.!?;]{0,90}\b(?:comunale|comune|locale|regolamento|urbanistico|piano))\b/i.test(dopo)) continue;
+      return 'I tre metri dell’art. 873 c.c. riguardano il distacco tra costruzioni non unite o aderenti su fondi finitimi. Non presentarli come obbligo generale dal confine.';
+    }
+  }
   if (costruzioni && /\b(?:il codice(?: civile)?|l['’]art(?:icolo|\.)?\s*873(?: c\.c\.)?|la norma)\s+non (?:stabilisce|prevede|indica|fissa|impone) (?:alcun[ae] |una |nessuna )?(?:misura|distanz[ae]|minimo|limite)\b(?! (?:massim\w*|dal confine|dai confini|per le finestre))/i.test(prosa) &&
       !/\b(?:non è vero che|è falso che|è sbagliato dire che)\b/i.test(prosa))
     return 'L’art. 873 c.c. prevede almeno tre metri fra costruzioni su fondi finitimi non unite o aderenti. I regolamenti locali possono imporre una distanza maggiore.';
