@@ -468,6 +468,15 @@ it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo ric
   expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
 });
 
+it('[Codex] per la sera passa al secondo motore se il primo offre solo la mattina', async () => {
+  groqWeb = () => Response.json({ choices: [{ message: { content:'Stasera su Rai 1 alle 08:00 e Rai 2 alle 07:05.', executed_tools: aperta } }] });
+  ai = () => 'Rai 1 alle 21:30, un film.';
+  const r = await vai('Controlla cosa c’è stasera in tv.');
+  expect(r.testo).toContain('21:30');
+  expect(r.testo).not.toContain('08:00');
+  expect(motori()).toContain('tavily');
+});
+
 it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa country con news', async () => {
   groqWeb = () => new Response('{}', {status:500});
   tavily = () => Response.json({results:[

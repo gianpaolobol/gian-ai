@@ -24,6 +24,18 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   if (costruzioni && /\b(?:il codice(?: civile)?|l['’]art(?:icolo|\.)?\s*873(?: c\.c\.)?|la norma)\s+non (?:stabilisce|prevede|indica|fissa|impone) (?:alcun[ae] |una |nessuna )?(?:misura|distanz[ae]|minimo|limite)\b(?! (?:massim\w*|dal confine|dai confini|per le finestre))/i.test(prosa) &&
       !/\b(?:non è vero che|è falso che|è sbagliato dire che)\b/i.test(prosa))
     return 'L’art. 873 c.c. prevede almeno tre metri fra costruzioni su fondi finitimi non unite o aderenti. I regolamenti locali possono imporre una distanza maggiore.';
+  // [Codex] Gli orari in una guida giornaliera includono anche il mattino.
+  // Non confondere un orario isolato di aggiornamento con un palinsesto.
+  if (/\b(?:tv|televisione|palinsest[oi])\b/i.test(q) &&
+      /\b(?:stasera|questa sera|prima serata|domani sera)\b/i.test(q) &&
+      !/\b(?:mattin[ao]|stamattina|pomeriggio|giornata|replica|repliche)\b/i.test(q)) {
+    const guida = prosa.split(/\bfonti\s*:/i)[0];
+    const orari = [...guida.matchAll(/\b([01]?\d|2[0-3]):[0-5]\d\b/gi)];
+    const soloMattina = orari.length >= 2 && orari.every(m => +m[1] >= 5 && +m[1] < 12);
+    if ((orari.length && /\bundefined\b/i.test(guida)) ||
+        (soloMattina && !/\b(?:pm|p\.m|non (?:ho|sono|risultano|trovo|dispongo)|mancano|nessun[ao]?)\b/i.test(guida)))
+      return 'Usa soltanto programmi verificati nella fascia serale richiesta. Se la guida mostra solo il mattino, dichiaralo.';
+  }
   // Non confondere un palinsesto per oggi con una data futura.
   if (/\b(?:tv|televisione|palinsest[oi])\b/i.test(q) &&
       (/\b(?:oggi|stasera)\b/i.test(q) || new RegExp('\\b' + giornoRoma(ora, 0) + '\\b', 'i').test(q)) &&
