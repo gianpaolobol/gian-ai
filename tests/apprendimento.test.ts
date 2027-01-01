@@ -88,3 +88,21 @@ it('[Codex] priorità iniziale più rapida senza scartare riserve, scelta o caut
   expect(ordina(false, lento.id)[0]).toBe(lento.id);
   expect(ordina(false, undefined, [{ argomento: 'tecnica', ia: lento.etichetta, peso: 10, somma: 10 }])[0]).toBe(lento.id);
 });
+
+it('[Codex] i risultati iniziali non sono voti di utilizzo', () => {
+  const lento = { ...MODELLI[0], avvioLento: true };
+  const altro = { ...lento, etichetta: 'Alternativa', id: 'alternativa', avvioLento: false };
+  const iniziale = {argomento:'tecnica', ia:lento.etichetta, peso:3, somma:2.61};
+  const classifica = [iniziale,{...iniziale,ia:altro.etichetta}];
+  const ordine = (esperienza: Classifica, delicato=false, scelto?:string) =>
+    ordinaImparando([lento,altro], {argomento:'tecnica', delicato, classifica, esperienza}, {scelto, caso:()=>0.4}).map(x=>x.id);
+  expect(ordine([])).toEqual([altro.id,lento.id]);
+  expect(ordine([],true)[0]).toBe(lento.id);
+  for (const argomento of ['leggi','salute','natura'] as const) {
+    expect(ordinaImparando([lento, altro], {argomento,delicato:false,classifica:[],esperienza:[]}, {caso:()=>0.4})[0].id).toBe(lento.id);
+  }
+  expect(ordine([],false,lento.id)[0]).toBe(lento.id);
+  expect(ordine([iniziale])[0]).toBe(lento.id);
+  expect(ordine([{...iniziale,argomento:'cultura'}])[0]).toBe(altro.id);
+  expect(ordine([{...iniziale,peso:0,somma:0}])[0]).toBe(altro.id);
+});

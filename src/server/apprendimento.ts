@@ -1,4 +1,4 @@
-import { ARGOMENTI, type Argomento } from './argomenti';
+import { ARGOMENTI, DELICATI, type Argomento } from './argomenti';
 import type { Attitudine, Modello } from './modelli';
 
 /**
@@ -58,7 +58,7 @@ const pesca = (s: Stima, caso: Caso) => { const a = gamma(s.alfa, caso), b = gam
 
 /** Oltre questa distanza dalla migliore un'AI non si prova più: l'utente non deve pagare gli esperimenti. */
 const DISTANZA = 0.1;
-export type Contesto = { argomento: Argomento; delicato: boolean; classifica: Classifica };
+export type Contesto = { argomento: Argomento; delicato: boolean; classifica: Classifica; esperienza?: Classifica };
 
 /** Ordine di tentativo. Le AI scartate dagli esperimenti restano in fondo, come riserve. */
 export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: string; vocale?: boolean; caso?: Caso } = {}): Modello[] {
@@ -70,7 +70,11 @@ export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: s
   const migliore = Math.max(...[...ia.values()].map((v) => v.s.media));
   for (const [n, v] of ia) {
     const modello = modelli.find(m => m.etichetta === n)!;
-    const ritardo = modello.avvioLento && !x.delicato && !v.s.peso ? 0.15 : 0;
+    // [Codex] L'esame iniziale influisce sulla qualità stimata ma non
+    // dimostra che la persona abbia già provato il modello per questo tema.
+    const provato = x.esperienza === undefined ? v.s.peso > 0
+      : x.esperienza.some(p => p.ia === n && p.argomento === x.argomento && p.peso > 0);
+    const ritardo = modello.avvioLento && !x.delicato && !DELICATI.has(x.argomento) && !provato ? 0.15 : 0;
     const inGara = v.s.media >= migliore - DISTANZA;
     v.valore = (inGara ? 1 : 0) + (inGara && !x.delicato ? pesca(v.s, caso) : v.s.media)
       // A parità si consuma chi ha più richieste al giorno, e a voce conta la rapidità.
