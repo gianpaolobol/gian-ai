@@ -8,6 +8,8 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 ## Fase
 `test interno`
 
+[Codex] Dopo #95, corretta la bozza con punteggiatura e distinto il recupero interrotto dai sottotitoli assenti o incompleti. Il collaudo Cloud sul video indicato ha incontrato HTTP 403. Nessun rilascio.
+
 [Codex] In prova sul ramo link-video-chat il riconoscimento automatico di un link nella chat web. Recupero su richiesta con ponte Python locale sullo stesso computer e anteprima prima dell’invio. Social reali da verificare. Nessun rilascio.
 
 [Codex] Studia video. Skill locale in .agents/skills/studia-video e anteprima web SRT/VTT con tempi. Recupero remoto dipendente dai sottotitoli accessibili. Nessuna pubblicazione.

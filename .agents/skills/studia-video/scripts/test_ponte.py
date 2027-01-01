@@ -1,6 +1,7 @@
 # [Codex] Test HTTP solo su loopback con estrazione simulata.
 import http.client
 import threading
+import subprocess
 import unittest
 from unittest.mock import patch
 from ponte import Ponte
@@ -39,6 +40,13 @@ class TestPonte(unittest.TestCase):
         estrai.assert_not_called()
         self.assertEqual(self.richiesta(), (200, SITO, b'WEBVTT\n'))
         estrai.assert_called_once_with(VIDEO, 'it')
+
+    def test_recupero_interrotto(self):
+        for errore, stato in [(subprocess.TimeoutExpired('privato', 90), 504),
+                              (subprocess.CalledProcessError(1, 'privato'), 502),
+                              (OSError('privato'), 502)]:
+            with patch('ponte.estrai', side_effect=errore):
+                self.assertEqual(self.richiesta(), (stato, SITO, b''))
 
     @patch('ponte.estrai', side_effect=ValueError('privato'))
     def test_errore_senza_testo(self, estrai):

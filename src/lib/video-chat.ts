@@ -28,12 +28,20 @@ export function linkVideo(testo: string) {
   return { url, sito: new URL(url).hostname.replace(/^www\./, ''), originale };
 }
 
+// [Codex] La sola punteggiatura rimasta dopo il link non è una domanda.
+export function domandaVideo(testo: string, originale: string) {
+  const residuo = testo.replace(originale, '').trim();
+  return /[^\s\p{P}]/u.test(residuo) ? residuo : 'Riassumi il video e cita i minuti dei passaggi principali.';
+}
+
 export async function leggiVideo(url: string, signal: AbortSignal) {
   if (linkVideo(url)?.url !== url) throw new Error('Link video non valido.');
   const risposta = await fetch('http://127.0.0.1:47832/sottotitoli', {
     method: 'POST', headers: { 'Content-Type': 'application/x-gian-video' }, body: url,
     signal, credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
   });
+  if (risposta.status === 502 || risposta.status === 504)
+    throw new ErrorVideo('Il ponte non ha completato il recupero. Controlla la connessione e l’accesso al video oppure allega un file SRT o VTT.');
   if (risposta.status === 422) throw new ErrorVideo('Sottotitoli non disponibili o incompleti. Puoi allegare un file SRT o VTT.');
   if (risposta.status === 429) throw new ErrorVideo('Studia video è occupato. Riprova tra poco.');
   const n = Number(risposta.headers.get('content-length'));
