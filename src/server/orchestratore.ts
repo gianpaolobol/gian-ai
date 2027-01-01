@@ -1,3 +1,4 @@
+import { tempiRecenti } from './tempi-recenti';
 import { prestazioni } from './prestazioni';
 import { misura, type Misura } from './monitor';
 import type { Avanza } from '@/lib/flusso';
@@ -275,9 +276,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const imp = o.impara;
   const metti = (x?: Contesto) => (x ? ordinaImparando(disponibili(o), x, { scelto: o.scelto, vocale: o.vocale }) : ordina(disponibili(o), opera === 'solido' || opera === 'disegno' || opera === 'ritocco' ? 'codice' : classifica(contesto.at(-1)?.testo ?? '', o.vocale), o.scelto));
   // [Codex] Nessuna esplorazione per attività delicate o richieste vincolate.
-  const adatta = env.ORDINE_PRESTAZIONI === 'attivo' && imp && !imp.delicato &&
+  const ordinaria = imp && !imp.delicato &&
     !DELICATI.has(imp.argomento) && !o.scelto && !o.soltanto && !o.esterna && !opera &&
     !lungo && !vedenti && !app && !allegato && !o.fonti && !o.vocale;
+  const adatta = ordinaria && env.ORDINE_PRESTAZIONI === 'attivo';
+  const contestoTempi = ordinaria && !imp.rifatta && env.ORDINE_PRESTAZIONI === 'qualita' ? imp : null;
   let restanti = adatta ? prestazioni.ordina(metti(imp)) : metti(imp);
   // La memoria comune non va a chi addestra: se serve alla domanda, chi non può leggerla risponde solo per ultimo.
   if (!o.scelto && suoi.length < scelti.length) restanti = [...restanti.filter((m) => !FORNITORI[m.fornitore].usaDati), ...restanti.filter((m) => FORNITORI[m.fornitore].usaDati)];
@@ -605,6 +608,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // l'ultimo tentativo su un altro fornitore già ammesso.
     restanti = restanti.filter(c => !saturi.has(c.id) &&
       (c.fornitore !== 'openrouter' || contoRecente(env) || (!o.esterna && esterne >= 2)));
+    // [Codex] Un solo spostamento prima della prima prenotazione.
+    // Esclusioni, riserve, controlli delle quote e ordine dopo un guasto restano prioritari.
+    const temaMisura = contestoTempi && trovati.length ? {...contestoTempi, argomento:'ricerca' as const} : contestoTempi;
+    if (temaMisura && !tentativi && !instabili.size && !saturi.size && suoi.length === scelti.length)
+      restanti = tempiRecenti.ordina(restanti,temaMisura);
     if (!o.scelto && !o.esterna && !lungo && !vedenti && suoi.length === scelti.length) {
       // Prima un altro servizio già ammesso, lasciando intatte le riserve.
       const evita = new Set(instabili);
@@ -652,6 +660,10 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const inviati = trovati.length ? taglia(messaggi, 6_000) : m.fornitore === 'groq' ? recente : intero;
     esterne--;
     const partenzaMisura = performance.now();
+    let durataModello = 0;
+    const esitoTempo = (valida:boolean) => {
+      if (temaMisura && !stop?.aborted) tempiRecenti.registra(m,temaMisura,durataModello,valida);
+    };
     try {
       r = await chiama(`${baseDi(m.fornitore, env)}/chat/completions`, {
         method: 'POST',
@@ -676,8 +688,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
         signal: AbortSignal.timeout(tempo),
       });
       corpo = await r.json().catch(() => null);
+      durataModello = performance.now() - partenzaMisura;
       osserva(m.id, partenzaMisura, r, corpo);
     } catch (e) {
+      durataModello = performance.now() - partenzaMisura;
+      esitoTempo(false);
       osserva(m.id, partenzaMisura);
       stop?.throwIfAborted();
       segnala('nessuna risposta');
@@ -693,6 +708,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     if (adatta && !cercato && (!r.ok || corpo?.choices?.[0]?.message?.content))
       prestazioni.osserva(m.id, r.status, performance.now() - partenzaMisura);
     if (!r.ok) {
+      esitoTempo(false);
       segnala(`HTTP ${r.status}`);
       if (m.fornitore === 'cloudflare' && quotaFinita(r, corpo)) { pause[circuito(m.fornitore)] = finoAMezzanotteUtc(); escludi(); }
       else if (r.status === 429) limita(m.id, r);
@@ -708,6 +724,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     // [Codex] Una risposta interrotta può superare i 400 caratteri.
     // Nessuna riserva parziale, proposta di ricordo o voto negativo sulla qualità.
     if (corpo?.choices?.[0]?.finish_reason === 'length') {
+      esitoTempo(false);
       incoerente = true;
       sbaglio = 'Completa la risposta in meno spazio, conservando i vincoli.';
       if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
@@ -743,6 +760,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       const motivo = verifica(pulito) || (viaggio(ultima) && trovati.length && /non (?:ho|hai) accesso (?:a internet|al web)/i.test(pulito)
         ? 'Usa le fonti fornite. Se non bastano, specifica cosa manca.' : null);
       if (motivo) {
+        esitoTempo(false);
         incoerente = true;
         sbaglio = motivo;
         if (restanti.length && esterne >= 2 && ++scarti < 2) continue;
@@ -752,6 +770,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const visto = proposte.testo && imp && !opera && !o.fonti && !o.soltanto ? esamina(ultima, proposte.testo) : null;
     const guasto = testo ? (opera && !o.vocale && operaGuasta(testo, richiestaDi(chieste, tipoAllegato), tipoAllegato, allegato?.scheda)) || (imp ? difetto(ultima, proposte.testo || 'Va bene.', corpo?.choices?.[0]?.finish_reason) : null) || (allegato || lungo || app ? null : visto?.certo) : null;
     if (guasto) {
+      esitoTempo(false);
       // Nei log solo il tipo di difetto: il resto può contenere parole dell'utente.
       segnala(`risposta scartata: ${guasto === visto?.certo ? 'insufficiente' : guasto.split(':')[0]}`);
       if (opera || guasto === visto?.certo) sbaglio = guasto;
@@ -761,6 +780,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       if (restanti.length && esterne >= 2 && ++scarti < 3) continue;
       break;
     }
+    if (testo && trovati.length) esitoTempo(true);
     if (testo && trovati.length) return chiudi({ testo: voci.length && !o.vocale ? conVoci(daWeb(testo), voci) : conFonti(daWeb(testo), o.vocale ? [] : trovati.map((x) => x.url)), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: quanti(f), web: true, ricordi: [] });
     // Prima di consegnarla la si fa rileggere, ma solo se resta di che rifarla: due richieste per rileggere, due per riprovare.
     const daLeggere = testo && imp?.rileggi && visto && !rifiuto(proposte.testo) ? perRilettura(proposte.testo) : '';
@@ -769,6 +789,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       o.avanza?.('verifica');
       const manca = await rileggi(m, inviati, daLeggere, visto.sospetto);
       if (manca) {
+        esitoTempo(false);
         segnala('risposta insufficiente: si rifà');
         sbaglio = manca;
         diScorta ??= { testo: proposte.testo, modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: quanti(f), web: false, ricordi: proposte.ricordi };
@@ -778,10 +799,12 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       }
     }
     if (testo) {
+      esitoTempo(true);
       const p = proposte;
       return chiudi({ testo: [avviso && `${avviso} Rispondo con quello che so, che può non essere aggiornato.`, lungo && m.fornitore === 'groq' && 'Il testo è molto lungo e le AI che lo leggono per intero ora sono occupate: ho letto solo l’inizio e la fine.', p.testo || 'Va bene.', o.esterna && !cercato && (o.esterna.ordine ? !o.esterna.web : imp && DELICATI.has(imp.argomento) && DOMANDA.test(ultima)) && (o.esterna.web ? 'Non ho controllato sul web. Per farlo, comincia la domanda con «Cerca sul web».' : 'Non ho controllato sul web: questa chiave non può farlo. Si sceglie quando la crei, in Gian AI, Impostazioni.')].filter(Boolean).join('\n\n'), modello: m.etichetta, fornitore: f.nome, id: m.id, memoria: quanti(f), web: false, ricordi: p.ricordi, ...(app ? { abilita: (o.abilita ?? []).map((x) => x.nome) } : {}) });
     }
     // Non ha risposto: è un problema di disponibilità, non di qualità. Si mette in pausa e il suo voto non cambia.
+    esitoTempo(false);
     segnala('risposta vuota');
     pause[m.id] = 60;
   }

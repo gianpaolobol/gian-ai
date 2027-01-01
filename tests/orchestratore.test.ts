@@ -315,3 +315,29 @@ it('[Codex] se manca un altro servizio resta la seconda AI del primo', async () 
   expect(r.testo).toBe('recuperata');
   expect(r.fornitore).toBe('Groq');
 });
+
+describe('[Codex] tempi per tema nella chat',()=>{
+  const impara={argomento:'conversazione',delicato:false,classifica:[],registra:async()=>{}};
+  const ambiente={...env,ORDINE_PRESTAZIONI:'qualita'};
+  it.each([{scelto:'groq-120b'},{vocale:true},{impara:{...impara,delicato:true}},{impara:{...impara,argomento:'natura'}},{impara:{...impara,rifatta:true}},{env}])('non interviene con vincoli o fuori prova %j',async opzioni=>{
+    const {tempiRecenti}=await import('@/server/tempi-recenti');
+    const ordina=vi.spyOn(tempiRecenti,'ordina'), misura=vi.spyOn(tempiRecenti,'registra');
+    try{
+      await banco(()=>ok('Ciao, dimmi pure.')).vai({impara,env:ambiente,...opzioni});
+      expect(ordina).not.toHaveBeenCalled();
+      expect(misura).not.toHaveBeenCalled();
+    } finally {ordina.mockRestore();misura.mockRestore();}
+  });
+  it('osserva separatamente guasto e risposta consegnata senza richieste aggiunte',async()=>{
+    const {tempiRecenti}=await import('@/server/tempi-recenti');
+    const ordina=vi.spyOn(tempiRecenti,'ordina'), misura=vi.spyOn(tempiRecenti,'registra');
+    let n=0;
+    try{
+      const r=await banco(()=>++n===1?new Response('{}',{status:503}):ok('Ciao, dimmi pure.')).vai({impara,env:ambiente});
+      expect(r.testo).toBe('Ciao, dimmi pure.');
+      expect(ordina).toHaveBeenCalledOnce();
+      expect(n).toBe(2);
+      expect(misura.mock.calls.map(c=>c[3])).toEqual([false,true]);
+    }finally{ordina.mockRestore();misura.mockRestore();}
+  });
+});
