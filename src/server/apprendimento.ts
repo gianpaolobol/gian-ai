@@ -63,6 +63,7 @@ export type Contesto = { argomento: Argomento; delicato: boolean; classifica: Cl
 /** Ordine di tentativo. Le AI scartate dagli esperimenti restano in fondo, come riserve. */
 export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: string; vocale?: boolean; caso?: Caso } = {}): Modello[] {
   const caso = o.caso ?? Math.random;
+  const delicato = x.delicato || DELICATI.has(x.argomento);
   const nome = modelli.find((m) => m.id === o.scelto)?.etichetta;
   const ia = new Map<string, { s: Stima; valore: number }>();
   for (const m of modelli) if (!ia.has(m.etichetta)) ia.set(m.etichetta, { s: stima(m, x.argomento, x.classifica), valore: 0 });
@@ -74,9 +75,9 @@ export function ordinaImparando(modelli: Modello[], x: Contesto, o: { scelto?: s
     // dimostra che la persona abbia già provato il modello per questo tema.
     const provato = x.esperienza === undefined ? v.s.peso > 0
       : x.esperienza.some(p => p.ia === n && p.argomento === x.argomento && p.peso > 0);
-    const ritardo = modello.avvioLento && !x.delicato && !DELICATI.has(x.argomento) && !provato ? 0.15 : 0;
+    const ritardo = modello.avvioLento && !delicato && !provato ? 0.15 : 0;
     const inGara = v.s.media >= migliore - DISTANZA;
-    v.valore = (inGara ? 1 : 0) + (inGara && !x.delicato ? pesca(v.s, caso) : v.s.media)
+    v.valore = (inGara ? 1 : 0) + (inGara && !delicato ? pesca(v.s, caso) : v.s.media)
       // A parità si consuma chi ha più richieste al giorno, e a voce conta la rapidità.
       + Math.min(0.02, capienza(n) / 10_000) + (o.vocale && modello.attitudini.includes('veloce') ? 0.15 : 0)
       - (modello.lento ? 0.3 : ritardo);
