@@ -20,3 +20,6 @@ it.each([
 ])('preserva palinsesti, avvertenze e riferimenti %s', t => expect(verifica(t)).toBeNull());
 it.each(['Programmi TV di stamattina','TV mattina e prima serata','Trascrivi i programmi TV di stasera','Stasera a teatro','TV per bambini alle 07:00'])
 ('non estende il controllo a %s', q => expect(verifica('08:00 Serie, 09:00 Film.',q)).toBeNull());
+it('preserva un limite esplicito della guida', () => expect(verifica('La guida mostra solo il mattino: 07:10 Notizie, 08:15 Cartoni.')).toBeNull());
+it('nessun film non è un limite della guida', () => expect(verifica('Stasera: 07:10 Notizie, 08:15 Cartoni. Nessun film in programma.')).toBeTruthy());
+it('il rifiuto delle repliche non cambia fascia', () => expect(verifica('07:10 Notizie, 08:15 Cartoni.', 'TV stasera. Non mi interessano le repliche')).toBeTruthy());

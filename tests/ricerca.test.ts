@@ -525,3 +525,22 @@ it.each([
   const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
 });
+
+const seguitoTv = { messaggi: [
+  { ruolo:'user', testo:'Cosa c’è oggi in TV?' },
+  { ruolo:'assistant', testo:'Ecco i programmi.' },
+  { ruolo:'user', testo:'E stasera?' },
+]};
+it.each(['Rai 1 07:10 Notizie, Rai 2 08:15 Cartoni.', '21:30 Rai 2 - undefined'])('rifiuta anche nel seguito TV %s', async content => {
+  groqWeb = () => Response.json({ choices: [{ message: { content, executed_tools: aperta } }] });
+  ai = () => 'Rai 1 alle 21:30, un film.';
+  const r = await vai('', seguitoTv);
+  expect(motori()).toContain('tavily');
+  expect(r.testo).toContain('un film');
+  expect(r.testo).not.toContain(content);
+});
+it('controlla anche se il servizio restituisce una risposta salvata nel seguito TV', async () => {
+  prenotata = () => ({ risposta: { testo:'21:30 Rai 2 - undefined', modello:'GPT-OSS 120B', fornitore:'Groq', id:'groq-120b' } });
+  expect((await vai('', seguitoTv)).testo).toContain('coerente');
+  expect(chiamate).toHaveLength(0);
+});

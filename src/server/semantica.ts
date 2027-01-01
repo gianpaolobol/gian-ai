@@ -28,12 +28,14 @@ export function verificaSignificato(q: string, risposta: string, ora: Date) {
   // Non confondere un orario isolato di aggiornamento con un palinsesto.
   if (/\b(?:tv|televisione|palinsest[oi])\b/i.test(q) &&
       /\b(?:stasera|questa sera|prima serata|domani sera)\b/i.test(q) &&
-      !/\b(?:mattin[ao]|stamattina|pomeriggio|giornata|replica|repliche)\b/i.test(q)) {
+      !/\b(?:mattin[ao]|stamattina|pomeriggio|giornata)\b/i.test(q)) {
     const guida = prosa.split(/\bfonti\s*:/i)[0];
     const orari = [...guida.matchAll(/\b([01]?\d|2[0-3]):[0-5]\d\b/gi)];
     const soloMattina = orari.length >= 2 && orari.every(m => +m[1] >= 5 && +m[1] < 12);
+    const limite = /\b(?:mostra|riporta|copre|include|contiene) (?:solo|soltanto) (?:il mattino|la mattina|(?:i )?programmi mattutini)\b/i.test(guida) ||
+      /\b(?:non (?:ho|sono|risultano|trovo|dispongo|riporta)|mancano|nessun[ao]?)\b[^.!?]{0,60}\b(?:seral[ei]|sera|serata|stasera)\b/i.test(guida);
     if ((orari.length && /\bundefined\b/i.test(guida)) ||
-        (soloMattina && !/\b(?:pm|p\.m|non (?:ho|sono|risultano|trovo|dispongo)|mancano|nessun[ao]?)\b/i.test(guida)))
+        (soloMattina && !limite && !/\d:[0-5]\d\s*p\.?m\b/i.test(guida)))
       return 'Usa soltanto programmi verificati nella fascia serale richiesta. Se la guida mostra solo il mattino, dichiaralo.';
   }
   // Non confondere un palinsesto per oggi con una data futura.
