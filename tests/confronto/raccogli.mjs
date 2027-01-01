@@ -4,34 +4,20 @@
  */
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { contatori, stopHttp, valutaTurno } from './turni.mjs';
 import { DOMANDE, RICORDI } from './domande.mjs';
 
 const [uscita, ...versioni] = process.argv.slice(2), dormi = (ms) => new Promise((f) => setTimeout(f, ms));
 Object.assign(process.env, { EXPO_PUBLIC_SUPABASE_URL: 'http://db.finto', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 'segreto-finto-del-confronto', PROPRIETARIO_EMAIL: 'prova@esempio.it' });
-/**
- * Tetti divisi in parti uguali fra le versioni: nessuna trova le quote finite per colpa di un'altra, e restano sotto il gratuito.
- * Tavily ha 1.000 ricerche gratuite al mese e a crediti finiti si ferma: qui se ne possono usare più delle 32 al giorno dell'app.
- */
-const GIORNO = { 'groq-120b': 60, 'web-groq': 27, 'web-tavily': 54, 'gemini-lite': 40, 'openrouter-free': 30, 'groq-qwen': 80, 'groq-20b': 80, 'cloudflare-120b': 24, 'cloudflare-20b': 40, 'cloudflare-gemma': 24 };
-const TETTI = Object.fromEntries(Object.entries(GIORNO).map(([k, n]) => [k, Math.max(1, Math.floor(n / versioni.length))]));
-let stato = null, passi = [];
-const nuovo = () => ({ giorno: {}, minuto: {}, pause: {} });
-const scegli = (candidati, pause = {}) => {
-  for (const [k, s] of Object.entries(pause ?? {})) stato.pause[k] = Date.now() + s * 1000;
-  const m = Math.floor(Date.now() / 60_000);
-  for (const c of candidati ?? []) {
-    if (Math.max(stato.pause[c.id] ?? 0, stato.pause[`fornitore:${c.fornitore}`] ?? 0) > Date.now()) continue;
-    const g = stato.giorno[c.id] ?? 0, [mm, n] = stato.minuto[c.id] ?? [m, 0], ora = mm === m ? n : 0;
-    if (g >= Math.min(c.giorno, TETTI[c.id] ?? 1e9) || ora >= c.minuto) continue;
-    stato.giorno[c.id] = g + 1; stato.minuto[c.id] = [m, ora + 1]; return c.id;
-  }
-  return null;
-};
+// [Codex] Stato distinto per versione, attesa comune fra invii sullo stesso conto.
+let scegli, passi = [], fermo = false, incompleto = false;
 const vera = globalThis.fetch, dai = (x) => Response.json(x);
 globalThis.fetch = async (u, init) => {
   const url = String(u?.url ?? u);
   if (!url.startsWith('http://db.finto')) {
-    const t = Date.now(), r = await vera(u, init).catch((e) => { passi.push([new URL(url).host, e.name, Date.now() - t]); throw e; });
+    if (fermo) throw Error('Prova interrotta');
+    const t = Date.now(), r = await vera(u, init).catch((e) => { passi.push([new URL(url).host.replace(/^api\./, ''), e.name, Date.now() - t]); throw e; });
+    if (stopHttp(r.status)) fermo = true;
     let m = ''; try { m = JSON.parse(init?.body ?? '{}').model ?? ''; } catch { /* non è JSON */ }
     passi.push([new URL(url).host.replace(/^api\./, ''), m, r.status, Date.now() - t]); return r;
   }
@@ -46,24 +32,32 @@ globalThis.fetch = async (u, init) => {
   if (rpc === 'prenota_giudizio') return dai(null);
   if (rpc === 'prenota_modello') return dai(scegli(a.p_candidati, a.p_pause));
   if (rpc === 'prenota_ricerca') return dai({ id: scegli(a.p_candidati, a.p_pause) });
-  if (rpc === 'metti_in_pausa' || rpc === 'correggi_uso') scegli([], a.p_pause);
+  if (rpc === 'fine_turno' || rpc === 'metti_in_pausa' || rpc === 'correggi_uso') scegli([], a.p_pause);
   return new Response(null, { status: 204 });
 };
 const muto = console.warn; console.warn = (...x) => passi.push(['nota', String(x[0]).slice(0, 80)]);
 
+if (!versioni.length || new Set(versioni.map(v => v.split("=")[0])).size !== versioni.length) throw Error("Servono versioni distinte");
 const rotte = [];
-for (const v of versioni) { const [nome, file] = v.split('='); rotte.push({ nome, POST: (await import(pathToFileURL(file).href)).POST, stato: nuovo() }); }
+for (const v of versioni) { const [nome, file] = v.split('='); rotte.push({ nome, POST: (await import(pathToFileURL(file).href)).POST, scegli: contatori(versioni.length) }); }
 const esiti = [];
 const chiedi = async (r, q) => {
-  stato = r.stato; const messaggi = []; let ultimo = null, ms = 0; passi = [];
+  scegli = r.scegli; const messaggi = [], turni = []; let ultimo = null, ms = 0; passi = [];
   for (const testo of q.d) {
+    const inizio = passi.length;
     messaggi.push({ ruolo: 'user', testo });
     const t = Date.now(), risposta = await r.POST(new Request('http://app/api/chat', { method: 'POST', headers: { authorization: 'Bearer finto', 'content-type': 'application/json' }, body: JSON.stringify({ messaggi, web: true, riservata: messaggi.some((m) => m.memoria) }) }));
     ms = Date.now() - t; ultimo = await risposta.json().catch(() => ({ errore: 'illeggibile' })); ultimo.stato = risposta.status;
     messaggi.push({ ruolo: 'assistant', testo: ultimo.testo || '(errore)', prova: ultimo.prova, memoria: Boolean(ultimo.memoria) });
-    if (q.d.length > 1) await dormi(4_000);
+    const chiamate = passi.slice(inizio);
+    const esito = valutaTurno(ultimo.stato, chiamate, ultimo.testo);
+    turni.push({ ms, stato: ultimo.stato, ...esito });
+    if (!esito.completo || fermo) { incompleto = true; break; }
+    // Riposo anche fra due versioni e fra due turni della stessa conversazione.
+    if (chiamate.some(p => p[0] === 'groq.com')) await dormi(61_000);
+    else if (chiamate.some(p => p[0] !== 'nota')) await dormi(13_000);
   }
-  return { ms, stato: ultimo.stato, testo: ultimo.testo ?? '', errore: ultimo.errore ?? ultimo.messaggio, da: [ultimo.modello, ultimo.fornitore, ultimo.web && 'Web', ultimo.memoria && 'Memoria'].filter(Boolean).join(' · '), chiede: ultimo.chiediConsenso, passi };
+  return { ms, turni, stato: ultimo.stato, testo: ultimo.testo ?? '', errore: ultimo.errore ?? ultimo.messaggio, da: [ultimo.modello, ultimo.fornitore, ultimo.web && 'Web', ultimo.memoria && 'Memoria'].filter(Boolean).join(' · '), chiede: ultimo.chiediConsenso, passi };
 };
 const scelte = process.env.SOLO ? process.env.SOLO.split(',') : null;
 for (const [i, q] of DOMANDE.filter((q) => !scelte || scelte.includes(q.id)).entries()) {
@@ -71,11 +65,17 @@ for (const [i, q] of DOMANDE.filter((q) => !scelte || scelte.includes(q.id)).ent
   const giro = rotte.map((_, k) => rotte[(k + i) % rotte.length]), e = { id: q.id, d: q.d, web: Boolean(q.web), risposte: {} };
   for (const r of giro) {
     const x = await chiedi(r, q).catch((err) => ({ ms: 0, stato: 0, testo: '', errore: err.message, da: '', passi }));
+    if (!x.turni || x.turni.length !== q.d.length) incompleto = true;
+    x.confrontabile = Boolean(x.turni?.length === q.d.length && x.turni.every(t => t.completo && !t.degradato));
     x.certo = x.testo ? (q.vietata?.test(x.testo) ? false : q.giusta ? q.giusta.test(x.testo) : null) : false;
     e.risposte[r.nome] = x; console.log(`${q.id.padEnd(14)} ${r.nome.padEnd(9)} ${String(x.ms).padStart(6)}ms ${x.certo === null ? '  ?' : x.certo ? ' sì' : ' NO'} ${x.da} ${x.errore ?? ''}`);
-    // La ricerca di Groq regge una domanda al minuto: senza attesa la versione che viene dopo sembrerebbe peggiore.
-    await dormi(q.web || x.da.includes('Web') ? 40_000 : 9_000);
+    if (fermo) break;
   }
+  e.confrontabile = Object.keys(e.risposte).length === rotte.length && Object.values(e.risposte).every(x => x.confrontabile);
   esiti.push(e); writeFileSync(uscita, JSON.stringify(esiti, null, 1));
+  if (fermo) break;
 }
-console.warn = muto; process.exit(0);
+console.warn = muto;
+console.log('Casi senza errori tecnici in tutte le versioni', esiti.filter(e => e.confrontabile).length, 'su', esiti.length);
+if (fermo) console.error('FERMO per autorizzazione, costo o quota. Campione non valido.');
+process.exit(fermo || incompleto || !esiti.length ? 1 : 0);
