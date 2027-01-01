@@ -51,6 +51,8 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Solo per richieste esatte di auguri o capacità della chat senza storico si evita una seconda AI. Attesa facoltativa ridotta per conti semplici. Restano le revisioni per temi delicati, dubbi e rigenerazioni.
 
 ## Chat lunghe in collaudo
+
+[Codex] Rientro web. Al cambio delle rotte protette la destinazione viene applicata nel frame successivo e annullata se superata. Verifiche con uscite e rientri rapidi da una seconda scheda.
 [Codex] Qwen limita la generazione a 900 token e riduce la storia remota nella chat semplice. Il limite al minuto resta condiviso tra gli invii.
 [Codex] 2026-12-29 — [PR 58](https://github.com/gianpaolobol/gian-ai/pull/58), in parallelo alla PR 57. Sul web la digitazione aggiorna il pulsante di invio e l’avviso di lunghezza solo quando serve. Il browser può saltare il disegno delle risposte fuori schermo mantenendo lo spazio misurato. Per gli esiti delle 21 prove con servizi simulati vedere il job `stress-chat` della PR. Da verificare su iPhone. Nessuna pubblicazione.
 

@@ -79,6 +79,15 @@ export async function isolamento(browser, url) {
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A');
     await passa(null); await p.getByText('Accedi a Gian AI').waitFor();
     await passa('B'); await pulita();
+    // [Codex] Uscita immediata al rientro. Il cambio delle rotte protette
+    // può lasciare la radice vuota anche dopo aver ricevuto il nuovo accesso.
+    for (let i = 0; i < 4; i++) {
+      await passa(null);
+      await p.getByText('Accedi a Gian AI').waitFor();
+      await passa('B');
+      await pulita();
+      assert.equal(new URL(p.url()).pathname, '/chat');
+    }
     // [Codex] Il link viene riconosciuto senza chiamate mentre si scrive.
     const ponte = [], link = 'https://youtu.be/abcdefghijk?si=riservato';
     await p.route('http://127.0.0.1:47832/sottotitoli', async r => {
