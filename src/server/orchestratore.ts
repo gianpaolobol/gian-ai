@@ -395,7 +395,9 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const chiesteDaLui = messaggi.filter((x) => x.ruolo === 'user').map((x) => senzaNomeFile(x.testo));
   // [Codex] Riprendi il tema solo per un seguito temporale breve e consentito.
   const domandaSemantica = !o.soloUltima && !app && /^(?:e|ed|invece|anche|allora|ma)\s+(?:stasera|questa sera|domani sera|in prima serata)[?!. ]*$/i.test(ultima.trim())
-    ? conSeguito(chiesteDaLui) : ultima;
+    && /\b(?:tv|televisione|palinsest[oi])\b/i.test(conSeguito(chiesteDaLui))
+    && !letterale(chiesteDaLui.at(-2) ?? '')
+    ? 'TV ' + ultima : ultima;
   const verifica = (t: string) => {
     if (!controlla) return null;
     return incongruenza(ultima, t, veg, ora) || verificaSignificato(domandaSemantica, t, ora) ||

@@ -468,6 +468,27 @@ it.each(['Trascrivi esattamente', 'Traduci', 'Cita'])('non riscrive il testo ric
   expect((await vai(comando + ' il testo: ' + ai({}), { web: false })).testo).toContain('Uova strapazzate');
 });
 
+const seguitoTv = { messaggi: [
+  { ruolo:'user', testo:'Cosa c’è oggi in TV?' },
+  { ruolo:'assistant', testo:'Ecco i programmi.' },
+  { ruolo:'user', testo:'E stasera?' },
+]};
+it.each(['Cosa c’è oggi in TV?', 'Cosa c’è oggi pomeriggio in TV?', 'Cosa c’è in TV di mattina?', 'Fammi il palinsesto della giornata.']
+  .flatMap(prima => ['Rai 1 07:10 Notizie, Rai 2 08:15 Cartoni.', '21:30 Rai 2 - undefined'].map(content => ({ prima, content }))))
+('rifiuta anche nel seguito TV $prima $content', async ({ prima, content }) => {
+  groqWeb = () => Response.json({ choices: [{ message: { content, executed_tools: aperta } }] });
+  ai = () => 'Rai 1 alle 21:30, un film.';
+  const r = await vai('', {messaggi:[{ruolo:'user', testo:prima}, ...seguitoTv.messaggi.slice(1)]});
+  expect(motori()).toContain('tavily');
+  expect(r.testo).toContain('un film');
+  expect(r.testo).not.toContain(content);
+});
+it('controlla anche se il servizio restituisce una risposta salvata nel seguito TV', async () => {
+  prenotata = () => ({ risposta: { testo:'21:30 Rai 2 - undefined', modello:'GPT-OSS 120B', fornitore:'Groq', id:'groq-120b' } });
+  expect((await vai('', seguitoTv)).testo).toContain('coerente');
+  expect(chiamate).toHaveLength(0);
+});
+
 it('[Codex] per la sera passa al secondo motore se il primo offre solo la mattina', async () => {
   groqWeb = () => Response.json({ choices: [{ message: { content:'Stasera su Rai 1 alle 08:00 e Rai 2 alle 07:05.', executed_tools: aperta } }] });
   ai = () => 'Rai 1 alle 21:30, un film.';
@@ -524,23 +545,4 @@ it.each([
 ] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
   const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
-});
-
-const seguitoTv = { messaggi: [
-  { ruolo:'user', testo:'Cosa c’è oggi in TV?' },
-  { ruolo:'assistant', testo:'Ecco i programmi.' },
-  { ruolo:'user', testo:'E stasera?' },
-]};
-it.each(['Rai 1 07:10 Notizie, Rai 2 08:15 Cartoni.', '21:30 Rai 2 - undefined'])('rifiuta anche nel seguito TV %s', async content => {
-  groqWeb = () => Response.json({ choices: [{ message: { content, executed_tools: aperta } }] });
-  ai = () => 'Rai 1 alle 21:30, un film.';
-  const r = await vai('', seguitoTv);
-  expect(motori()).toContain('tavily');
-  expect(r.testo).toContain('un film');
-  expect(r.testo).not.toContain(content);
-});
-it('controlla anche se il servizio restituisce una risposta salvata nel seguito TV', async () => {
-  prenotata = () => ({ risposta: { testo:'21:30 Rai 2 - undefined', modello:'GPT-OSS 120B', fornitore:'Groq', id:'groq-120b' } });
-  expect((await vai('', seguitoTv)).testo).toContain('coerente');
-  expect(chiamate).toHaveLength(0);
 });
