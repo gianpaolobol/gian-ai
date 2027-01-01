@@ -1,4 +1,5 @@
 // Confronta i due modelli di Groq che cercano sul web. Dodici richieste in tutto, poi si ferma. Nel registro solo esiti, tempi e consumi: mai le risposte.
+import { urlFonte } from '../../src/server/url-fonte.mjs';
 import { DOMANDE } from './domande.mjs';
 
 const MODELLI = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], chiave = process.env.GROQ_API_KEY, finta = process.env.GROQ_BASE;
@@ -7,7 +8,7 @@ if (finta && !/^http:\/\/127\.0\.0\.1:\d+$/.test(finta)) throw new Error('GROQ_B
 const base = finta ?? 'https://api.groq.com/openai/v1';
 const attesa = finta ? Number(process.env.ATTESA ?? 61_000) : 61_000;
 if (!chiave) throw new Error('Manca GROQ_API_KEY.');
-const somma = Object.fromEntries(MODELLI.map((m) => [m, { giuste: 0, conPagine: 0, token: 0, secondi: 0, inviiRiusciti: 0, risposte: 0 }]));
+const somma = Object.fromEntries(MODELLI.map((m) => [m, { giuste: 0, conUrl: 0, token: 0, secondi: 0, inviiRiusciti: 0, risposte: 0 }]));
 fuori: for (const [i, [domanda, giusta]] of DOMANDE.entries()) for (const modello of MODELLI) {
   // [Codex] Pausa prima della coppia anche se il secondo modello ha omesso il web.
   if (i > 0 && modello === MODELLI[0]) await new Promise(f => setTimeout(f, attesa));
@@ -30,16 +31,16 @@ fuori: for (const [i, [domanda, giusta]] of DOMANDE.entries()) for (const modell
   const m = c?.choices?.[0]?.message;
   const usi = Array.isArray(m?.executed_tools) ? m.executed_tools.length : 0;
   const fonte = usi > 0 && m.executed_tools.some(t => Array.isArray(t?.search_results?.results) &&
-    t.search_results.results.some(p => typeof p?.url === 'string' && /^https?:\/\/[^\s"<>]+$/.test(p.url) && !/^https?:\/\/(www\.)?exa\.ai\//.test(p.url)));
+    t.search_results.results.some(p => urlFonte(p?.url)));
   const completa = typeof m?.content === 'string' && m.content.trim() && c.choices[0].finish_reason === 'stop';
   const token = c?.usage?.total_tokens ?? 0, s = (Date.now() - t) / 1_000, ok = completa && fonte && giusta.test(m?.content ?? '');
   console.log(`${i + 1} ${modello}: HTTP ${r.status}, ${ok ? 'giusta' : 'sbagliata'}, usi del web ${usi}, token ${token}, ${s.toFixed(1)} s, richieste rimaste ${r.headers.get('x-ratelimit-remaining-requests') ?? '?'}`);
-  const x = somma[modello]; if (r.ok) { x.inviiRiusciti++; if (completa) x.risposte++; x.token += token; x.secondi += s; if (ok) x.giuste++; if (fonte) x.conPagine++; }
+  const x = somma[modello]; if (r.ok) { x.inviiRiusciti++; if (completa) x.risposte++; x.token += token; x.secondi += s; if (ok) x.giuste++; if (fonte) x.conUrl++; }
 }
-for (const [m, x] of Object.entries(somma)) console.log(`TOTALE ${m}: ${x.giuste}/${DOMANDE.length} giuste, ${x.conPagine} con pagine, ${x.inviiRiusciti ? Math.round(x.token / x.inviiRiusciti) : 0} token a ricerca (200.000 al giorno), ${x.inviiRiusciti ? (x.secondi / x.inviiRiusciti).toFixed(1) : 0} s`);
+for (const [m, x] of Object.entries(somma)) console.log(`TOTALE ${m}: ${x.giuste}/${DOMANDE.length} giuste, ${x.conUrl} con URL di risultato, ${x.inviiRiusciti ? Math.round(x.token / x.inviiRiusciti) : 0} token a ricerca (200.000 al giorno), ${x.inviiRiusciti ? (x.secondi / x.inviiRiusciti).toFixed(1) : 0} s`);
 
 // [Codex] Un campione parziale non deve risultare verde in CI.
-if (Object.values(somma).some(x => x.risposte !== DOMANDE.length || x.conPagine !== DOMANDE.length)) {
+if (Object.values(somma).some(x => x.risposte !== DOMANDE.length || x.conUrl !== DOMANDE.length)) {
   console.log('INCOMPLETO: verifica gli esiti prima di confrontare i modelli.');
   process.exitCode = 1;
 }
