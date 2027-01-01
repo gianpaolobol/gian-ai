@@ -60,3 +60,35 @@ it.each([200, 429, 503])('il raccoglitore gestisce HTTP %i nel primo turno', sta
     expect(Boolean(e.risposte.b)).toBe(stato !== 429);
   } finally { rmSync(d, {recursive:true,force:true}); }
 });
+
+// [Codex] Rilievi di Dot. Orologio e rete simulati anche nel processo figlio.
+it.each(['503', '429', 'vuoto', 'eccezione', 'singola', 'inesistente', 'ripetuta', 'ok'])('controlla la rotta e il campione: %s', caso => {
+  const d = mkdtempSync(join(tmpdir(), 'gian-rotta-'));
+  try {
+    const f = join(d, 'finto.mjs'), pre = join(d, 'pre.mjs'), out = join(d, 'esiti.json');
+    writeFileSync(pre, `let t = 0;
+      Date.now = () => t;
+      globalThis.fetch = async () => { console.log('INVIO',t); t += 7; return Response.json({}); };
+      globalThis.setTimeout = (cb,ms) => { t += ms; cb(); };`);
+    writeFileSync(f, `export async function POST() {
+      await fetch('https://api.groq.com/finto');
+      if ('${caso}' === 'eccezione') throw Error('errore simulato');
+      return Response.json({ testo: '${caso}' === 'vuoto' ? '  ' : 'ok' }, {status: Number('${caso}') || 200});
+    }`);
+    const extra = caso === 'inesistente' ? ',inesistente' : caso === 'ripetuta' ? ',tv-secondo' : '';
+    const args = ['--import',pre,'tests/confronto/raccogli.mjs',out,'a='+f];
+    if (caso !== 'singola') args.push('b='+f);
+    const r = spawnSync(process.execPath, args, {env:{NODE_ENV:'test',SOLO:'tv-secondo'+extra},timeout:5000,encoding:'utf8'});
+    expect(r.status).toBe(['singola','ok'].includes(caso) ? 0 : 1);
+    const invii = r.stdout.match(/INVIO \d+/g) ?? [];
+    if (extra) { expect(invii).toEqual([]); return; }
+    const [e] = JSON.parse(readFileSync(out,'utf8'));
+    expect(e.confrontabile).toBe(caso === 'ok');
+    expect(r.stdout).toContain('richiesti 1 eseguiti 1 confrontabili '+Number(caso === 'ok'));
+    if (caso === 'ok') expect(invii).toEqual(['INVIO 0','INVIO 61007','INVIO 122014','INVIO 183021']);
+    else if (caso !== 'singola') {
+      expect(invii).toEqual(['INVIO 0']);
+      expect(e.risposte.a.turni).toEqual([expect.objectContaining({ ms:7, completo:false, arresto:caso === '429' })]);
+    }
+  } finally { rmSync(d, {recursive:true,force:true}); }
+});

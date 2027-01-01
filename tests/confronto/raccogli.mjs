@@ -38,6 +38,12 @@ globalThis.fetch = async (u, init) => {
 const muto = console.warn; console.warn = (...x) => passi.push(['nota', String(x[0]).slice(0, 80)]);
 
 if (!versioni.length || new Set(versioni.map(v => v.split("=")[0])).size !== versioni.length) throw Error("Servono versioni distinte");
+const scelte = process.env.SOLO?.split(',').map(s => s.trim());
+if (scelte && (new Set(scelte).size !== scelte.length || scelte.some(id => !DOMANDE.some(q => q.id === id)))) {
+  throw Error('Selezione inesistente o duplicata');
+}
+const campione = DOMANDE.filter(q => !scelte || scelte.includes(q.id));
+const confronto = versioni.length > 1;
 const rotte = [];
 for (const v of versioni) { const [nome, file] = v.split('='); rotte.push({ nome, POST: (await import(pathToFileURL(file).href)).POST, scegli: contatori(versioni.length) }); }
 const esiti = [];
@@ -46,12 +52,22 @@ const chiedi = async (r, q) => {
   for (const testo of q.d) {
     const inizio = passi.length;
     messaggi.push({ ruolo: 'user', testo });
-    const t = Date.now(), risposta = await r.POST(new Request('http://app/api/chat', { method: 'POST', headers: { authorization: 'Bearer finto', 'content-type': 'application/json' }, body: JSON.stringify({ messaggi, web: true, riservata: messaggi.some((m) => m.memoria) }) }));
-    ms = Date.now() - t; ultimo = await risposta.json().catch(() => ({ errore: 'illeggibile' })); ultimo.stato = risposta.status;
+    const t = Date.now();
+    try {
+      const risposta = await r.POST(new Request('http://app/api/chat', { method: 'POST', headers: { authorization: 'Bearer finto', 'content-type': 'application/json' }, body: JSON.stringify({ messaggi, web: true, riservata: messaggi.some((m) => m.memoria) }) }));
+      ms = Date.now() - t;
+      const dati = await risposta.json().catch(() => null);
+      ultimo = { ...(dati && typeof dati === 'object' ? dati : { errore: 'illeggibile' }), stato: risposta.status };
+    } catch {
+      ms = Date.now() - t;
+      ultimo = { stato: 0, errore: 'eccezione della rotta' };
+    }
+    if (typeof ultimo.testo !== 'string') ultimo.testo = '';
     messaggi.push({ ruolo: 'assistant', testo: ultimo.testo || '(errore)', prova: ultimo.prova, memoria: Boolean(ultimo.memoria) });
     const chiamate = passi.slice(inizio);
     const esito = valutaTurno(ultimo.stato, chiamate, ultimo.testo);
     turni.push({ ms, stato: ultimo.stato, ...esito });
+    if (esito.arresto) fermo = true;
     if (!esito.completo || fermo) { incompleto = true; break; }
     // Riposo anche fra due versioni e fra due turni della stessa conversazione.
     if (chiamate.some(p => p[0] === 'groq.com')) await dormi(61_000);
@@ -59,23 +75,23 @@ const chiedi = async (r, q) => {
   }
   return { ms, turni, stato: ultimo.stato, testo: ultimo.testo ?? '', errore: ultimo.errore ?? ultimo.messaggio, da: [ultimo.modello, ultimo.fornitore, ultimo.web && 'Web', ultimo.memoria && 'Memoria'].filter(Boolean).join(' · '), chiede: ultimo.chiediConsenso, passi };
 };
-const scelte = process.env.SOLO ? process.env.SOLO.split(',') : null;
-for (const [i, q] of DOMANDE.filter((q) => !scelte || scelte.includes(q.id)).entries()) {
+for (const [i, q] of campione.entries()) {
   // L'ordine ruota: chi risponde per primo trova le quote più libere.
   const giro = rotte.map((_, k) => rotte[(k + i) % rotte.length]), e = { id: q.id, d: q.d, web: Boolean(q.web), risposte: {} };
   for (const r of giro) {
-    const x = await chiedi(r, q).catch((err) => ({ ms: 0, stato: 0, testo: '', errore: err.message, da: '', passi }));
+    const x = await chiedi(r, q);
     if (!x.turni || x.turni.length !== q.d.length) incompleto = true;
-    x.confrontabile = Boolean(x.turni?.length === q.d.length && x.turni.every(t => t.completo && !t.degradato));
+    x.confrontabile = confronto && Boolean(x.turni?.length === q.d.length && x.turni.every(t => t.completo && !t.degradato));
     x.certo = x.testo ? (q.vietata?.test(x.testo) ? false : q.giusta ? q.giusta.test(x.testo) : null) : false;
     e.risposte[r.nome] = x; console.log(`${q.id.padEnd(14)} ${r.nome.padEnd(9)} ${String(x.ms).padStart(6)}ms ${x.certo === null ? '  ?' : x.certo ? ' sì' : ' NO'} ${x.da} ${x.errore ?? ''}`);
-    if (fermo) break;
+    if (fermo || incompleto) break;
   }
-  e.confrontabile = Object.keys(e.risposte).length === rotte.length && Object.values(e.risposte).every(x => x.confrontabile);
+  e.confrontabile = confronto && Object.keys(e.risposte).length === rotte.length && Object.values(e.risposte).every(x => x.confrontabile);
   esiti.push(e); writeFileSync(uscita, JSON.stringify(esiti, null, 1));
-  if (fermo) break;
+  if (fermo || incompleto) break;
 }
 console.warn = muto;
-console.log('Casi senza errori tecnici in tutte le versioni', esiti.filter(e => e.confrontabile).length, 'su', esiti.length);
+console.log(confronto ? 'Confronto' : 'Prova singola', 'richiesti', campione.length, 'eseguiti', esiti.length, 'confrontabili', esiti.filter(e => e.confrontabile).length);
+if (incompleto) console.error('Turno incompleto o arresto. Campione non valido.');
 if (fermo) console.error('FERMO per autorizzazione, costo o quota. Campione non valido.');
 process.exit(fermo || incompleto || !esiti.length ? 1 : 0);

@@ -32,7 +32,7 @@ export function contatori(numero) {
 // cancella un 429 del primo tentativo. Nessuna attesa artificiale nel tempo.
 export function valutaTurno(stato, passi, testo) {
   const chiamate = passi.filter(p => p[0] !== 'nota');
-  const arresto = chiamate.some(p => p.length >= 4 && stopHttp(p[2]));
+  const arresto = stopHttp(stato) || chiamate.some(p => p.length >= 4 && stopHttp(p[2]));
   const degradato = chiamate.some(p => p.length < 4 || !(p[2] >= 200 && p[2] < 300));
   const completo = stato === 200 && Boolean(testo?.trim());
   return { arresto, degradato, completo };
