@@ -20,7 +20,7 @@ const dataScritta = /\b(\d{1,2})(?:\s+(gennaio|febbraio|marzo|aprile|maggio|giug
 const cucina = /\b(?:cucin\w*|ricett\w*|cena|pranzo|piatto|menu|menù|mangiare)\b/i;
 function esclusoDopo(dopo: string) {
   const seguito = dopo.trim().replace(/^(?:e|o|né) (?:il |la |i |le )?[\p{L}]+ /iu, '');
-  return /^(?:esclus[oaie]\b|non |(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito);
+  return /^(?:esclus[oaie]\b|non (?:è|sono|va|vanno|si (?:può|possono|deve|devono)) (?:adatt|indicat|consigliat|vegetarian|vegan|ammess|consentit|usat|usar|aggiunt|aggiung|inclus|inseri|compatibil|previst)|(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito);
 }
 const animale = /\b(?:pollo|manzo|maiale|prosciutto|pancetta|guanciale|tonno|salmone|speck|bacon|salsiccia|tacchino|gamberi|acciughe|merluzzo|pesce|carne|vitello|bresaola|salame|trota|orata|ragù di carne)\b/gi;
 

@@ -91,7 +91,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 [Codex] 2026-12-29 — Dopo il riscontro di Dot, la rotta chat oscura i link di accesso anche nelle ultime due domande passate a `inizia_chat`, prima del taglio. Il blocco riguarda i modelli e i motori di ricerca. Il salvataggio della cronologia resta invariato.
 
 ## Coerenza delle risposte
-[Codex] Risposte vegetariane. Esteso il controllo alle liste di ingredienti e ai tagli di carne, salvaguardando sostituzioni ed esclusioni. R2 con Dot per quantità, elenchi verticali ed esclusioni al plurale. R3, separa nuove azioni dalle negazioni e riduce gli avvisi sulle esclusioni esplicite.
+[Codex] Risposte vegetariane. Esteso il controllo alle liste di ingredienti e ai tagli di carne, salvaguardando sostituzioni ed esclusioni. R2 con Dot per quantità, elenchi verticali ed esclusioni al plurale. R3, separa nuove azioni dalle negazioni e riduce gli avvisi sulle esclusioni esplicite. R4, una preparazione negata non esclude l’alimento.
 [Codex] Blocco delle risposte interrotte dal modello e controllo locale di semplici risultati interi. In verifica.
 [Codex] 2026-12-30 — Filtro mirato per negazioni del minimo fra costruzioni e palinsesto odierno trattato come futuro. Solo in prova locale. Verificati anche gli incisi con abbreviazioni su risposte sintetiche registrate.
 [Codex] Controlli locali su data richiesta, confine e ingredienti. Cautela immediata per possibile ingestione di funghi tossici. Nessuna chiamata separata di valutazione. R2 considera anche negazione locale e sintomi nel seguito. R1 gestisce localmente alcuni segnali espliciti di ingestione prima dei modelli e distingue le richieste letterali.

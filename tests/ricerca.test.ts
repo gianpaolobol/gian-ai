@@ -529,6 +529,13 @@ it('[Codex] riprova la cena con ingredienti incompatibili senza consultare il we
 it.each([
   ['Ingredienti: tonno, olive, capperi.',2],
   ['Non serve il forno, servi il pollo.',2],
+  ['Ingredienti: ceci, tonno non salato, pomodori.',2],
+  ['Ingredienti: 100 g di pollo non fritto, riso.',2],
+  ['Pasta con tonno non sott’olio.',2],
+  ['Usa prosciutto non affumicato.',2],
+  ['Pasta con pancetta non affumicata.',2],
+  ['Pollo e pesce non sono adatti.',1],
+  ['Il pollo non va usato.',1],
   ['Non hai tempo, prova il tonno.',2],
   ['Pasta senza burro, prepara il pollo.',2],
   ['Pasta senza burro con funghi e pancetta.',2],
