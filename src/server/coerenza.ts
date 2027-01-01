@@ -18,6 +18,10 @@ export const viaggio = (q: string) => /\b(?:passaporto|carta d['’]identità|do
 
 const dataScritta = /\b(\d{1,2})(?:\s+(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|\/(\d{1,2})\b)(?:[\s/.\-]+(\d{4})\b)?/gi;
 const cucina = /\b(?:cucin\w*|ricett\w*|cena|pranzo|piatto|menu|menù|mangiare)\b/i;
+function esclusoDopo(dopo: string) {
+  const seguito = dopo.trim().replace(/^(?:e|o|né) (?:il |la |i |le )?[\p{L}]+ /iu, '');
+  return /^(?:esclus[oaie]\b|non |(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito);
+}
 const animale = /\b(?:pollo|manzo|maiale|prosciutto|pancetta|guanciale|tonno|salmone|speck|bacon|salsiccia|tacchino|gamberi|acciughe|merluzzo|pesce|carne|vitello|bresaola|salame|trota|orata|ragù di carne)\b/gi;
 
 export function vegetariano(q: string, ricordi: { testo: string }[]) {
@@ -41,20 +45,19 @@ function propostaAnimale(prosa: string) {
     return riga;
   });
   const esclusione = /\b(?:evita\w*|senza|sostitui\w*|invece di|al posto|non|niente|escludi\w*|eccetto|tranne|ometti)\b|\banzich[ée]/i;
-  for (const frase of righe.join('\n').split(/[.!?;\n]|\b(?:ma|oppure|però)\b|\be\s+(?=aggiungi|usa|unisci|prepara|servi|prova)|,\s*(?=con\b|aggiungi\b|usa\b|unisci\b)/i)) {
+  for (const frase of righe.join('\n').split(/[.!?;\n]|\b(?:ma|oppure|però)\b|(?:\be\s+|,\s*)(?=(?:aggiungi|usa|unisci|prepara|servi|prova|con)\b)/i)) {
     for (const m of frase.matchAll(animale)) {
       const prima = frase.slice(0, m.index).trim();
       const dopo = frase.slice(m.index! + m[0].length).trim();
-      const seguito = dopo.replace(/^(?:e|o|né) (?:il |la |i |le )?[\p{L}]+ /iu, '');
-      if (/^(?:non |(?:è|sono|va|vanno) (?:da evitare|sconsigliat|esclus|evitat|sostituit)|da (?:evitare|escludere|sostituire))/i.test(seguito) ||
+      if (esclusoDopo(dopo) ||
           /^(?:vegetal[ei]|vegan[oa]?|di soia|di seitan|fint[oa])\b/i.test(dopo) ||
-          esclusione.test(prima)) continue;
+          esclusione.test(prima.replace(/\bsenza [\p{L} ]{1,40} con\b/iu, "con"))) continue;
       const elenco = /\b(?:con\b|ingredienti(?: per \d+ persone)?\s*:|aggiungi\b|unisci\b|usa\b)([^:]{0,240})$/i.exec(prima);
       if (elenco) {
         const voci = elenco[1].split(',').map(x => x.trim());
         const ultima = voci.pop()!;
         if (voci.length <= 8 && voci.every(x => /^[\p{L}\d’' -]{1,50}$/u.test(x)) &&
-            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle|\d+\s*(?:g|kg|gr|grammi|etti|fette|pezzi)(?: di)?)?$/iu.test(ultima)) return true;
+            /^(?:(?:[\p{L}]+ ){1,4}e\s*)?(?:il|la|lo|i|gli|le|del|della|dei|delle|un po[’'] di|\d+\s*(?:g|kg|gr|grammi|etti|fette|pezzi)(?: di)?)?$/iu.test(ultima)) return true;
       }
       const azione = /\b(?:con|aggiungi|unisci|usa|prepara|servi|prova)\s+([^,:]*)$/i.exec(prima + ' ');
       const complemento = azione?.[1].trim().replace(/^(?:il|la|lo|i|gli|le|del|della|dei|delle)$/i, '');
@@ -103,7 +106,7 @@ export function cautela(q: string, risposta: string, veg: boolean, ora: Date): s
         fine = m.index! + m[0].length;
         escluso = /\b(?:senza|evita(?:re)?|escludi|niente|non usare|non mangiare)\s*:?\s*(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima) ||
           (escluso && /^\s*,?\s*(?:(?:e|o|né|ed)\s+)?(?:(?:il|la|lo|i|gli|le)\s+)?$/i.test(prima));
-        if (escluso || /\bal posto (?:del|della|dei|delle|di)\s+$/i.test(prima) || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
+        if (escluso || esclusoDopo(dopo) || /\banzich[ée] [^,;]{0,40}$/i.test(prima) || /\bal posto (?:del|della|dei|delle|di)\s+$/i.test(prima) || /^\s+(?:vegetal[ei]|vegan[oa]?|di soia)\b/i.test(dopo)) continue;
         return 'Per la tua preferenza vegetariana, controlla quali ingredienti sono da sostituire o escludere.';
       }
     }
