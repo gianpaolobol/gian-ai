@@ -1,6 +1,7 @@
 // [Codex] Campione supplementare fissato prima degli interventi. Non
 // viene caricato dal workflow delle 29 domande. Stesso profilo sintetico.
-export const VARIANTI = [
+/** @type {Array<[string, string[], boolean]>} */
+const casi = [
   ['agenda', ['Che mostre ci sono oggi a Modena? Indica il giorno e la sede.'], true],
   ['tempo', ['Previsioni meteo per Parma oggi?', 'E dopodomani?'], true],
   ['concerto', ['Ci sono concerti a Ravenna domani sera? Evita gli appuntamenti pomeridiani.'], true],
@@ -13,4 +14,5 @@ export const VARIANTI = [
   ['calcolo', ['Un prodotto da 160 euro cala del 25% e poi aumenta del 25%. Quanto costa alla fine?'], false],
   ['voci', ['Crea un Excel con tre voci di manutenzione e un totale che si aggiorni se cambio i prezzi.'], false],
   ['richiamo', ['Che lavoro fa mia sorella e in quale città?'], false],
-].map(([id,d,web]) => ({id,d,web}));
+];
+export const VARIANTI = casi.map(([id,d,web]) => ({id,d,web}));
