@@ -36,4 +36,8 @@ Il recupero da URL avviene sulla macchina della skill, separatamente dalla chat 
 
 Implementazione originale. Il [connettore di vidIQ](https://github.com/vid-io/vidiq-mcp) documenta un servizio remoto. Le skill MIT [TubeAgentKit](https://github.com/tubeagentkit/youtube-transcript-skills) e [TranscriptOut](https://github.com/artemchuikin/youtube-skills) richiedono servizi esterni. Nessun loro codice è incluso.
 
-Dipendenze installate separatamente: [yt-dlp](https://github.com/yt-dlp/yt-dlp) (sorgenti Unlicense, verificare gli avvisi del pacchetto), [webvtt-py](https://github.com/glut23/webvtt-py) (MIT), whisper.cpp (MIT), [FFmpeg](https://ffmpeg.org/legal.html) (licenza secondo la build). Le versioni dei pacchetti Python sono fissate in requirements.txt.
+Dipendenze installate separatamente: [yt-dlp](https://github.com/yt-dlp/yt-dlp) (sorgenti Unlicense, verificare gli avvisi del pacchetto), whisper.cpp (MIT), [FFmpeg](https://ffmpeg.org/legal.html) (licenza secondo la build). Le versioni dei pacchetti Python sono fissate in requirements.txt.
+
+## [Codex] Fedeltà della conversione
+
+La CLI verifica i blocchi di origine e rifiuta una battuta non interpretabile prima di creare il file. Accetta millisecondi a tre cifre con virgola o punto. In chat un avviso segnala gli estratti parziali. Le versioni native di riferimento provate in locale sono FFmpeg 7.1.5 e whisper.cpp v1.9.6. I binari e i modelli non sono inclusi.

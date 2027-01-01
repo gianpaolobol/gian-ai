@@ -9,6 +9,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che usa più mode
 `test interno`
 
 [Codex] Studia video. Skill locale in .agents/skills/studia-video e anteprima web SRT/VTT con tempi. Recupero remoto dipendente dai sottotitoli accessibili. Nessuna pubblicazione.
+[Codex] Riesame R3 della #94. Preservati confronti ed entità. La CLI interrompe le conversioni incomplete. Aggiunta prova Python alla CI.
 
 ## [Codex] Informativa in collaudo
 [Codex] Revisione C1 di Dot. Esplicitati accesso online e lettura dei ricordi opzionali nella chat locale. Rimosse le garanzie assolute di isolamento in attesa della verifica cumulativa.

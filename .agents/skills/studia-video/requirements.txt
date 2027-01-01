@@ -1,3 +1,2 @@
 # [Codex] Python 3.11+
 yt-dlp==2026.12.12
-webvtt-py==0.5.1

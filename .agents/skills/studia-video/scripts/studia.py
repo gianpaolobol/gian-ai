@@ -1,6 +1,6 @@
 """[Codex] Sottotitoli per Gian AI. Uso locale, un video alla volta."""
 import argparse
-import io
+from html import escape
 import os
 from pathlib import Path
 import re
@@ -9,7 +9,6 @@ import sys
 import tempfile
 from urllib.parse import parse_qs, urlsplit
 
-import webvtt
 
 MAX = 2_000_000
 SOCIAL = {
@@ -79,23 +78,61 @@ def ascolta(file, modello, lingua, tmp):
     return tmp / 'clip.vtt'
 
 
+# [Codex] Validare ogni blocco originale prima di scrivere. I lettori tolleranti
+# possono scartare intere battute senza segnalarlo al chiamante.
+TEMPO = re.compile(r'(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)[.,](\d{3})', re.ASCII)
+TAG = re.compile(r'</?(?:b|i|u|ruby|rt|c|v|lang)>|<c(?:\.[\w-]+)+>|<(?:v|lang) [^<>\n]{1,160}>'
+                 r'|<(?:\d{1,3}:)?[0-5]\d:[0-5]\d\.\d{3}>', re.ASCII | re.I)
+
+
+def tempo(valore):
+    m = TEMPO.fullmatch(valore)
+    if not m:
+        raise ValueError
+    h, m, s, ms = map(int, m.groups('0'))
+    return (h, m, s, ms), f'{h:02}:{m:02}:{s:02}.{ms:03}'
+
+
 def normalizza(file):
     if file.stat().st_size > MAX:
         raise ValueError
-    testo = file.read_text(encoding='utf-8-sig')
-    traccia = webvtt.WebVTT.from_buffer(io.StringIO(testo), format=file.suffix[1:].lower())
+    testo = file.read_text(encoding='utf-8-sig').strip()
+    blocchi = re.split(r'\n(?:[ \t]*\n)+', testo)
     righe = ['WEBVTT', '']
-    ultimo = ''
-    for c in traccia:
-        if c.end <= c.start or c.start < ultimo:
-            raise ValueError
-        ultimo = c.start
-        if c.text.strip():
-            righe.extend([f'{c.start} --> {c.end}', c.text.strip(), ''])
+    ultimo = (0, 0, 0, 0)
+    for i, blocco in enumerate(blocchi, 1):
+        parti = blocco.strip().split('\n')
+        if re.match(r'^(WEBVTT|NOTE|STYLE|REGION)(\s|$)', parti[0]) and '-->' not in blocco:
+            continue
+        if '-->' not in parti[0]:
+            parti = parti[1:]
+        try:
+            da, freccia, a, *_ = parti[0].split()
+            inizio, t = tempo(da)
+            fine, f = tempo(a)
+            if freccia != '-->' or fine <= inizio or inizio < ultimo:
+                raise ValueError
+            ultimo = inizio
+            contenuto = '\n'.join(parti[1:])
+            if '-->' in contenuto:
+                raise ValueError
+            # Rimuovere solo marcatori noti prima di decodificare una volta.
+            pulito = TAG.sub('', contenuto).replace('&nbsp;', ' ').replace('&lt;', '<')
+            pulito = pulito.replace('&gt;', '>').replace('&amp;', '&')
+            pulito = '\n'.join(r for r in pulito.split('\n') if r.strip())
+            if not pulito.strip():
+                raise ValueError
+            righe.extend([f'{t} --> {f}', escape(pulito, quote=False), ''])
+        except (ValueError, IndexError):
+            raise BloccoErrato(i) from None
     dati = ('\n'.join(righe) + '\n').encode()
     if len(righe) <= 2 or len(dati) > MAX:
         raise ValueError
     return dati
+
+
+class BloccoErrato(ValueError):
+    """Indice del blocco, senza mai includerne il contenuto."""
 
 
 def main():
@@ -130,6 +167,8 @@ if __name__ == '__main__':
         sys.exit('Il file esiste già. Scegli un nome diverso.')
     except FileNotFoundError:
         sys.exit('Verifica i percorsi e, per i media locali, FFmpeg e whisper-cli.')
-    except (ValueError, OSError, sp.SubprocessError, webvtt.errors.MalformedFileError, webvtt.errors.MalformedCaptionError):
+    except BloccoErrato as e:
+        sys.exit(f'Blocco {e} non valido. Conversione interrotta senza scrivere il file.')
+    except (ValueError, OSError, sp.SubprocessError):
         sys.exit('Trascrizione non disponibile. Controlla formato, lingua e accesso. '
                  'Usa SRT/VTT UTF-8 fino a 2 MB oppure un file locale autorizzato fino a un’ora con modello.')

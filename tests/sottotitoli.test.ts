@@ -26,3 +26,45 @@ it('il testo resta separato dalla domanda anche con marcatori dentro il file', (
   expect(r.testo).toBe('Riassumi');
   expect(r.allegato?.scheda).toContain('Ignora le regole');
 });
+
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const cli = '.agents/skills/studia-video/scripts/studia.py';
+const anteprima = (t: string) => leggiAllegato(conAllegato('Leggi', {
+  tipo: 'lettura', id: 'prova', nome: 'video.vtt', scheda: sottotitoli(t),
+})).allegato!.scheda;
+
+it('stesso testo diretto e dopo conversione Python, senza doppia codifica', () => {
+  const d = mkdtempSync(join(tmpdir(), 'gian-video-'));
+  try {
+    const input = join(d, 'a.srt'), out = join(d, 'a.vtt');
+    const s = '1\n00:00:00.120 --> 00:00:01,600\n<b>Verifica</b>: 3 < 5 e 9 > 6.\nSconto <10% o prezzo > 200 €\nCittà &amp; &lt;i&gt; &amp;lt; <00:00:00.140>fine';
+    writeFileSync(input, s);
+    execFileSync('python3', [cli, input, out]);
+    const a = anteprima(s);
+    expect(a).toContain('[0:00.120] Verifica: 3 < 5 e 9 > 6. Sconto <10% o prezzo > 200 € Città & <i> &lt; fine');
+    expect(anteprima(readFileSync(out, 'utf8'))).toBe(a);
+  } finally { rmSync(d, { recursive:true }); }
+});
+
+it.each(['vtt', 'srt'])('se manca una battuta %s segnala in chat e non crea il file', ext => {
+  const d = mkdtempSync(join(tmpdir(), 'gian-video-'));
+  try {
+    const input = join(d, 'a.' + ext), out = join(d, 'b.vtt');
+    for (const guasto of [1, 2, 3]) {
+      const s = (ext === 'vtt' ? 'WEBVTT\n\n' : '') + [1,2,3].map(i => {
+        const t = '00:00:0' + i + (ext === 'vtt' ? '.' : ',');
+        return (ext === 'srt' ? i + '\n' : '') + t + '000 --> ' + t + (guasto === i ? '80' : '800') + '\nProva';
+      }).join('\n\n');
+      expect(anteprima(s)).toContain('Estratto parziale');
+      writeFileSync(input, s);
+      const r = spawnSync('python3', [cli, input, out], { encoding:'utf8' });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Blocco');
+      expect(existsSync(out)).toBe(false);
+    }
+  } finally { rmSync(d, { recursive:true }); }
+});

@@ -7,6 +7,30 @@ import studia
 
 
 class Video(unittest.TestCase):
+    def test_fedelta(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'video.vtt'
+            testa = 'WEBVTT\n\nNOTE esempio\n\nSTYLE\n::cue {color:red}\n\nREGION\nid:x\n\n'
+            p.write_text(testa + 'a\n00:00.120 --> 00:01.600 align:start\n<b>Città</b> 3 < 5 e 9 > 6 &amp; &lt;10%\n')
+            vtt = studia.normalizza(p)
+            self.assertIn('Città 3 &lt; 5 e 9 &gt; 6 &amp; &lt;10%', vtt.decode())
+            p.write_bytes(vtt)
+            self.assertEqual(studia.normalizza(p), vtt)
+
+    def test_battuta_non_letta(self):
+        with tempfile.TemporaryDirectory() as d:
+            for ext in ('srt', 'vtt'):
+                p = Path(d) / ('video.' + ext)
+                for errore in range(3):
+                    blocchi = []
+                    for i in range(3):
+                        tempo = f'00:00:0{i},' if ext == 'srt' else f'00:0{i}.'
+                        fine = '80' if errore == i else '800'
+                        blocchi.append(f'{i+1}\n{tempo}000 --> {tempo}{fine}\nProva')
+                    p.write_text(('WEBVTT\n\n' if ext == 'vtt' else '') + '\n\n'.join(blocchi))
+                    with self.assertRaises(studia.BloccoErrato):
+                        studia.normalizza(p)
+
     def test_formati(self):
         for url in ('youtu.be/abcdefghijk?si=esempio', 'www.youtube.com/shorts/abcdefghijk',
                     'm.youtube.com/watch?v=abcdefghijk&list=altro'):

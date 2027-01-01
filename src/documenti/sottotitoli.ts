@@ -1,5 +1,6 @@
 // [Codex] L'anteprima resta modificabile prima dell'invio come gli altri documenti.
 const TEMPO = /^(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/;
+const TAG = /<\/?(?:b|i|u|ruby|rt|c|v|lang)>|<c(?:\.[\w-]+)+>|<(?:v|lang) [^<>\n]{1,160}>|<(?:\d{1,3}:)?[0-5]\d:[0-5]\d\.\d{3}>/gi;
 function millis(t: string) {
   const m = TEMPO.exec(t);
   return m ? ((Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4]) : NaN;
@@ -15,12 +16,13 @@ export function sottotitoli(testo: string) {
   let corpo = '';
   for (const blocco of testo.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split(/\n(?:[ \t]*\n)+/)) {
     const righe = blocco.trim().split('\n');
-    if (/^(WEBVTT|NOTE|STYLE|REGION)(\s|$)/.test(righe[0])) continue;
+    if (/^(WEBVTT|NOTE|STYLE|REGION)(\s|$)/.test(righe[0]) && !blocco.includes('-->')) continue;
     if (!righe[0].includes('-->')) righe.shift();
     const [da, freccia, a] = (righe.shift() ?? '').trim().split(/\s+/);
     const t = millis(da), f = millis(a);
     if (freccia !== '-->' || !(f > t) || t < inizio) { parziale = true; continue; }
-    const parole = righe.map(r => r.replace(/<[^<>\n]{1,200}>/g, '').replace(/&nbsp;/g, ' ')
+    if (righe.some(r => r.includes('-->'))) parziale = true;
+    const parole = righe.map(r => r.replace(TAG, '').replace(/&nbsp;/g, ' ')
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
       .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()).filter(Boolean);
     if (!parole.length) { parziale = true; continue; }
