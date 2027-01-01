@@ -595,3 +595,48 @@ it.each([
   expect(r.testo).not.toContain("Per la tua preferenza vegetariana");
   expect(r.testo).toContain(attese === 1 ? prima : 'pomodorini');
 });
+
+it('[Codex] riassumi le notizie di oggi richiede articoli datati anche se Groq darebbe una risposta',async()=>{
+  tavily = () => Response.json({results:[{url:'https://esempio.it/ieri',title:'Italia',content:'Fatto obsoleto',published_date:'2022-05-01'}]});
+  const r = await vai('Riassumi le notizie di oggi in Italia.');
+  expect(motori()).toContain('tavily');
+  expect(r.testo).toContain('data di oggi');
+  expect(JSON.stringify(chiamate)).not.toContain('Fatto obsoleto');
+});
+it('[Codex] il seguito in prima serata consulta il web senza riprendere la vecchia fascia',async()=>{
+  const r=await vai('',{messaggi:[{ruolo:'user',testo:'Programmi TV oggi pomeriggio?'},{ruolo:'assistant',testo:'Ecco.'},{ruolo:'user',testo:'E in prima serata?'}]});
+  expect(r.web).toBe(true);
+  expect(motori()).toContain('groq-web');
+});
+it('[Codex] Excel con prezzi compilati da chi lo usa non richiede un listino esterno',async()=>{
+  await vai('Crea un Excel con tre voci di manutenzione e un totale che si aggiorni se cambio i prezzi.');
+  expect(motori()).not.toContain('tavily');
+  expect(vaCercato('Crea un Excel con i prezzi aggiornati del PLA')).toBe(true);
+});
+it('[Codex] le fonti del meteo escludono altra città o altra data anche nel seguito',async()=>{
+  const data = new Date().toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'numeric',month:'long',year:'numeric'});
+  tavily=()=>Response.json({results:[
+    {url:'https://altrove.it/roma',title:'Meteo Roma',content:'Meteo Roma '+data},
+    {url:'https://vecchia.it/parma',title:'Meteo Parma',content:'Meteo Parma 15 gennaio 2000'},
+    {url:'https://oggi.it/parma',title:'Meteo Parma',content:'Pioggia a Parma '+data},
+  ]});
+  ai=()=> 'Pioggia prevista a Parma.';
+  const r=await vai('',{messaggi:[{ruolo:'user',testo:'Meteo a Parma domani?'},{ruolo:'assistant',testo:'Domani sole.'},{ruolo:'user',testo:'E oggi?'}]});
+  expect(r.testo).toContain('oggi.it/parma');
+  expect(JSON.stringify(chiamate.at(-1))).not.toMatch(/altrove.it|vecchia.it/);
+});
+it('[Codex] la rassegna del giorno non usa una risposta priva di riscontri quando Tavily è esaurito',async()=>{
+  tavily=()=>new Response('{}',{status:429});
+  const r=await vai('Notizie principali di oggi');
+  expect(motori()).toEqual(['tavily']);
+  expect(r.web).toBe(false);
+  expect(r.testo).toContain('cercare');
+});
+it('[Codex] una pagina di un’altra città non alimenta il modello né la cache',async()=>{
+  tavily=()=>Response.json({results:[{url:'https://altrove.it/roma',title:'Meteo Roma',content:'Sole a Roma'}]});
+  const r=await vai('Meteo a Parma oggi?',{memoria:false});
+  expect(r.web).toBe(false);
+  expect(motori()).toEqual(['tavily']);
+  expect(r.testo).toContain('fonte coerente');
+  expect(rpc.filter(x=>x.nome==='prenota_ricerca').every(x=>!x.a.p_impronta)).toBe(true);
+});

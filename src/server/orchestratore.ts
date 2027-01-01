@@ -1,3 +1,4 @@
+import { criterioLocale, pertinenti } from './riscontri';
 import { prestazioni } from './prestazioni';
 import { misura, type Misura } from './monitor';
 import type { Avanza } from '@/lib/flusso';
@@ -471,14 +472,21 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     /** Le parole che vanno al motore, già ripulite: anche quelle della seconda ricerca nascono da qui, mai dalla domanda grezza. */
     const base = recapitiDiLavoro(conDate(pontefice ? 'Papa in carica oggi Santa Sede biografia del pontefice' : parole, ora));
     const notizie = !o.esterna && !link && !social && !tema?.domini && !pontefice && rassegnaOggi(ultima) && rassegnaOggi(base);
+    const locale = !o.esterna && !mirata && !opera && !allegato && !o.fonti && !tema && !app
+      ? criterioLocale(o.soloUltima ? ultima : conSeguito(chiesteDaLui),ora) : null;
+    // Le risposte web già pronte non espongono i brani da verificare.
+    const verificaFonti = Boolean(locale || notizie);
+    if (verificaFonti) motori = motori.filter(m => m.id === 'web-tavily');
+    const senzaRiscontro = () => nulla('Non ho trovato una fonte coerente con il luogo e la data richiesti. Puoi indicarmi una fonte?');
     const seleziona = (pagine: Trovata[]) => {
-      trovati = scegli(pagine, base);
+      const fonti = scegli(pagine, base);
+      trovati = locale ? pertinenti(fonti,locale) : fonti;
       // [Codex] Solo per pagine che hanno superato il filtro temporale.
       // Al modello arriva la data della struttura, mai il campo grezzo.
       giornoArticoli = notizie && trovati.length ? ora : undefined;
     };
-    const conLePrime = () => { seleziona(primaPassata); avviso = ''; return null; };
-    const sola = messaggi.length === 1 && !o.vocale && !mirata;
+    const conLePrime = () => { seleziona(primaPassata); avviso = ''; return locale && !trovati.length ? senzaRiscontro() : null; };
+    const sola = messaggi.length === 1 && !o.vocale && !mirata && !verificaFonti;
     // Con dati riservati niente riuso: né si conserva né si ripesca.
     const impronta = sola && web && !privata ? await improntaDi(web.ambito, ultima, new Date().toISOString().slice(0, 10)) : null;
     let prima = true;
@@ -489,15 +497,16 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
       riprovata = Boolean(diverse);
       const usabili = motori.filter(m => !saturi.has(MOTORI.find(x => x.id === m.id)?.ia?.id ?? m.id)
         && esterne >= (m.fornitore === 'groq' ? 2 : 4));
-      if (!usabili.length || !web) return primaPassata.length ? conLePrime() : mirata ? nulla(avviso) : null;
+      if (!usabili.length || !web) return primaPassata.length ? conLePrime() : mirata || verificaFonti ? nulla(avviso) : null;
       esterne--;
       stop?.throwIfAborted();
       const esito = await web.prenota(usabili, pause, web.riusa ? impronta : null, prima).catch((e) => { if (e instanceof Revocata || web.severa) throw e; return null; });
       pause = {}; prima = false;
+      if (esito?.risposta && verificaFonti) return senzaRiscontro();
       if (esito?.risposta) return verifica(esito.risposta.testo) ? prudente() : { ...esito.risposta, memoria: 0, web: true, ricordi: [] };
       if (esito?.limite) avviso = 'Per oggi hai finito le ricerche sul web.';
       const m = usabili.find((x) => x.id === esito?.id);
-      if (!m) return primaPassata.length ? conLePrime() : mirata ? nulla(avviso) : null;
+      if (!m) return primaPassata.length ? conLePrime() : mirata || verificaFonti ? nulla(avviso) : null;
       motori = motori.filter((x) => x !== m);
       const ia = MOTORI.find((x) => x.id === m.id)?.ia, groq = Boolean(ia);
       esterne--;
@@ -557,6 +566,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
           if (altre && crediti <= 1 && !vitaPrivata(altre) && esterne >= 4 && fine - Date.now() > 25_000 && debole(pagine, base)) { primaPassata = pagine; diverse = altre; motori = [m, ...motori]; continue; }
           seleziona(pagine);
         }
+        if (!trovati.length && locale) return senzaRiscontro();
         if (!trovati.length && notizie) return nulla('Non ho trovato articoli con una data di oggi verificabile. Puoi indicarmi un argomento o una testata?');
         if (!trovati.length && link) return nulla('Non riesco a leggere quella pagina: può richiedere un accesso o bloccare la lettura automatica. Se incolli qui il testo, lavoro su quello.');
         if (!trovati.length && social) return nulla(`Non ho trovato contenuti pubblici su ${social.nomi} per questa domanda. Prova con parole più precise, per esempio il nome esatto della pagina.`);
@@ -585,10 +595,11 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const aMemoria = scelti.length ? restanti.find((x) => !FORNITORI[x.fornitore].usaDati) : restanti[0];
   // Nell'esame del 26/12/2026 le AI aperte hanno sbagliato perfino la latenza della sindrome falloidea: su salute, leggi e natura non basta la memoria.
   const incerta = Boolean(!opera && !app && imp && DELICATI.has(imp.argomento) && restanti.length && DOMANDA.test(ultima) && (!aMemoria || stima(aMemoria, imp.argomento, imp.classifica).media < SICURA));
+  const daVerificare = incerta || vaCercato(ultima) || domandaSemantica !== ultima;
   // Servirebbe il web, ma la persona non l'ha permesso per le chat riservate: si chiede, senza mandare nulla. A voce si risponde con ciò che si sa.
-  if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !(o.soloSeChiesta && !cercaChiesta(ultima)) && (incerta || vaCercato(ultima) || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
+  if (senzaPermesso && !o.vocale && !o.fonti && !o.soltanto && !(o.soloSeChiesta && !cercaChiesta(ultima)) && (daVerificare || Boolean(!opera && (passatoDi(ultima) || temaDi(ultima)))))
     return { testo: '', modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [], chiediWeb: true };
-  if (web && (banca || (motori.length && ((incerta || vaCercato(ultima)) && (!o.fonti || cercaChiesta(ultima)) || (!o.esterna && vitaPrivata(ultima)))))) {
+  if (web && (banca || (motori.length && (daVerificare && (!o.fonti || cercaChiesta(ultima)) || (!o.esterna && vitaPrivata(ultima)))))) {
     const r = await cerca(o.soloUltima || app ? paroleDa(ultima) : conSeguito(chiesteDaLui));
     if (r) return precisa(r);
     riordina();

@@ -167,6 +167,9 @@ export function vaCercato(testo: string): boolean {
   if (linkIn(testo)) return true;
   if (SA_CERCARE.test(testo.trim())) return false;
   if (testo.length < 600 && ORDINE.test(testo)) return true;
+  if (rassegnaOggi(testo)) return true;
+  if (/\b(?:excel|foglio di calcolo)\b/i.test(testo) && /\b(?:se (?:cambio|modifico)|quando (?:cambio|modifico)|inserisco) (?:i )?prezzi\b/i.test(testo) &&
+      !/\b(?:attuali|aggiornat[io]|listin[oi]|oggi|offerte|quotazioni)\b/i.test(testo)) return false;
   if (testo.length > 600 || SCRITTURA.test(testo) || DA_RISERVATO.test(testo)) return false;
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
   if (socialIn(testo) && !DA_CREARE.test(testo) && (/\b(cercare|trova(mi|re)?)\b/i.test(testo) || (DOMANDA.test(testo) && !CAPACITA.test(testo)))) return true;
