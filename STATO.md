@@ -79,7 +79,7 @@ Web: https://gian-ai.expo.app (solo su invito). Non pubblicata sugli store. Ulti
 
 [Codex] 2026-12-29 — Sul web PDF con testo, DOCX e XLSX si leggono nel browser. Prima di inviare si vede l’estratto che finirà nella chat. Massimo 12 MB, 40 pagine PDF e 8.000 caratteri. Niente OCR o esecuzione di formule.
 ## Blocchi
-[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione. R2 con Dot per negazioni, precisazioni locali e smentite successive.
+[Codex] Distanze fra edifici. Se la risposta trasforma il distacco fra costruzioni in una prescrizione generale dal confine, richiedo una correzione. R2 con Dot per negazioni, precisazioni locali e smentite successive. R3, conserva la fonte negli incisi.
 - Motore 3D da foto: conto Hugging Face con più di 30 giorni (dal 18/01/2027), condizioni di DINOv3, Space e due token (Gian). Fino ad allora è spento.
 - GitHub: collegamento previsto acceso per decisione di Gian. Non rinominare, sostituire o trasferire le repo mentre Gian AI le usa. Prima di abilitare la nuova versione verificare il vincolo di proprietà lato GitHub come descritto in docs/RILASCIO.md. Lettura delle cartelle e scrittura da collaudare con autorizzazione.
 

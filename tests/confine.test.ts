@@ -40,3 +40,17 @@ it.each([
   'Non è corretto dire che devi rispettare 3 metri dal confine.',
   'Chi sostiene che il codice impone 3 metri dal confine sbaglia.',
 ])('preserva anche le smentite e le condizioni in %s', t => expect(verifica(t)).toBeNull());
+it.each([
+  'Il regolamento locale, art. 12, impone 3 metri dal confine.',
+  'Il regolamento comunale, per questa zona, impone 3 metri dal confine.',
+  'Se il piano lo richiede, devi rispettare 3 metri dal confine.',
+  'La previsione del Comune impone almeno 3 metri dal confine.',
+  'Occorre tenere 3 m dal confine, ad esempio, se lo stabilisce il piano locale.',
+  'In questa zona il Comune impone sempre tre metri dal confine.',
+  'Il codice civile non impone sempre 3 metri dal confine.',
+])('mantiene il soggetto anche con incisi in %s', t => expect(verifica(t)).toBeNull());
+it.each([
+  'Il codice civile impone sempre 3 metri dal confine.',
+  'Il Comune richiama il codice civile, che impone 3 metri dal confine.',
+  'Il codice civile, per le nuove costruzioni, impone sempre 3 metri dal confine.',
+])('individua il soggetto della prescrizione in %s', t => expect(verifica(t)).toBeTruthy());
