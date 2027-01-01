@@ -3,7 +3,7 @@
 ## Cos'è
 Assistente personale per iOS, Android e web, scritto e a voce, che usa più modelli AI gratuiti con passaggio automatico dall'uno all'altro.
 
-[Codex] 2027-01-01 — Per la rassegna di oggi via Tavily seleziono solo articoli datati oggi a Roma. Se mancano lo dichiaro. Il criterio non si applica al motore Groq né alle altre ricerche.
+[Codex] 2027-01-01 — Per la rassegna di oggi via Tavily seleziono solo articoli datati oggi a Roma. Se mancano lo dichiaro. R2 con Dot, verifico il giorno nel mese di origine prima del cambio di fuso. Il criterio non si applica al motore Groq né alle altre ricerche.
 
 [Codex] 2026-12-29 — K1. Dopo la scheda GitHub i file, la cronologia e le modifiche usano l’ID della repo. Verificare su repo di prova prima del rilascio.
 

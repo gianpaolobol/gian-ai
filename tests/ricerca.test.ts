@@ -502,3 +502,17 @@ it('[Codex] senza articoli datati oggi dichiara il limite', async () => {
   expect(r.testo).toContain('data di oggi verificabile');
   expect(r.testo).not.toContain('esempio.it');
 });
+
+it.each([
+  ['2027-02-29T08:30:00Z', '2027-03-01T09:00:00Z', false],
+  ['Mon, 29 Feb 2027 08:30:00 GMT', '2027-03-01T09:00:00Z', false],
+  ['2027-04-31T08:30:00+02:00', '2027-05-01T09:00:00Z', false],
+  ['Sat, 31 Apr 2027 08:30:00 GMT', '2027-05-01T09:00:00Z', false],
+  ['2028-02-29T08:30:00Z', '2028-02-29T09:00:00Z', true],
+  ['Tue, 29 Feb 2028 08:30:00 GMT', '2028-02-29T09:00:00Z', true],
+  ['2028-02-29T23:30:00-03:00', '2028-03-01T09:00:00Z', true],
+  ['2027-03-01T24:00:00Z', '2027-03-02T09:00:00Z', false],
+] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
+  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
+  expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
+});

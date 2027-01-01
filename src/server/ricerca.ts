@@ -237,8 +237,16 @@ export function rassegnaOggi(testo: string) {
 
 function delloStessoGiorno(data: unknown, ora: Date) {
   if (typeof data !== 'string' || data.length > 80) return false;
-  const soloData = /^\d{4}-\d\d-\d\d$/.test(data);
-  if (!soloData && !/(?:Z|GMT|UTC|[+-]\d\d:?\d\d)$/i.test(data)) return false;
+  // [Codex] Date normalizzerebbe il 31 aprile in 1 maggio. Controlla prima
+  // il calendario della fonte e solo dopo converti l'istante nel fuso di Roma.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d))?$/i.exec(data);
+  const rfc = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)? (?:GMT|UTC|[+-]\d{4})$/i.exec(data);
+  if (!iso && !rfc) return false;
+  const mesi = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const [anno, mese, giorno] = iso ? iso.slice(1,4).map(Number)
+    : [Number(rfc![3]), mesi.indexOf(rfc![2].toLowerCase()) + 1, Number(rfc![1])];
+  if (mese < 1 || mese > 12 || giorno < 1 || giorno > new Date(Date.UTC(anno, mese, 0)).getUTCDate()) return false;
+  const soloData = data.length === 10;
   const d = new Date(data);
   if (!Number.isFinite(d.getTime())) return false;
   if (soloData && d.toISOString().slice(0,10) !== data) return false;
