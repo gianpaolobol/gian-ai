@@ -1,3 +1,4 @@
+import { ErrorVideo, leggiVideo, linkVideo } from '@/lib/video-chat';
 import { identita } from '@/lib/identita';
 import { Progetti } from '@/components/Progetti';
 import { FASI } from '@/lib/flusso';
@@ -52,6 +53,7 @@ const voce = (m: Messaggio & Partial<Voce>): Voce => ({ ...m, chiave: `m${++cont
 function useBozza(allegato: Allegato | null) {
   const campo = useRef<ComponentRef<typeof TextInput>>(null);
   const testo = useRef('');
+  const [video, setVideo] = useState('');
   const [nativo, setNativo] = useState('');
   const peso = useMemo(() => conAllegato('', allegato).length, [allegato]);
   const [stato, setStato] = useState<number | 'vuota' | 'pronta'>('vuota');
@@ -59,6 +61,7 @@ function useBozza(allegato: Allegato | null) {
   const ultimoStato = useRef(stato);
   const aggiorna = useCallback((t: string) => {
     testo.current = t;
+    if (Platform.OS === 'web') setVideo(linkVideo(t)?.url ?? '');
     const n = t.length + peso;
     const prossimo = n > TESTO_MAX ? n : /\S/.test(t) ? 'pronta' : 'vuota';
     if (prossimo !== ultimoStato.current) {
@@ -77,7 +80,7 @@ function useBozza(allegato: Allegato | null) {
     }
   };
   return {
-    testo, stato, aggiorna, imposta,
+    video, testo, stato, aggiorna, imposta,
     ingresso: Platform.OS === 'web' ? { ref: campo, defaultValue: testo.current } : { value: nativo },
   };
 }
@@ -93,7 +96,7 @@ export default function Chat() {
   const [attesa, setAttesa] = useState(false);
   const [nota, setNota] = useState('');
   const [allegato, setAllegato] = useState<Allegato | null>(null);
-  const { testo: bozza, stato: statoBozza, aggiorna, imposta: setBozza, ingresso } = useBozza(allegato);
+  const { video, testo: bozza, stato: statoBozza, aggiorna, imposta: setBozza, ingresso } = useBozza(allegato);
   const [apre, setApre] = useState(false);
   const [errore, setErrore] = useState('');
   const [pannello, setPannello] = useState<Pannello>(null);
@@ -155,11 +158,48 @@ export default function Chat() {
   const [sfondo, continua] = useState(false);
   const avvioVoce = useRef(0);
 
+  // [Codex] Il riconoscimento è locale. La richiesta parte solo con «Leggi video».
+  const richiestaVideo = useRef<AbortController | null>(null);
+  const [leggeVideo, setLeggeVideo] = useState(false);
+  const [soloTesto, setSoloTesto] = useState('');
+  const webVideo = account?.permessi.includes('web') === true;
+  const fermaVideo = useCallback(() => {
+    richiestaVideo.current?.abort();
+    richiestaVideo.current = null;
+    setLeggeVideo(false);
+  }, []);
+  useFocusEffect(useCallback(() => () => fermaVideo(), [fermaVideo]));
+  useLayoutEffect(() => {
+    if (!webVideo || allegato || fonte || attesa || apre || pannello) fermaVideo();
+  }, [webVideo, allegato, fonte, attesa, apre, pannello, fermaVideo]);
+  const propostaVideo = Platform.OS === 'web' && !allegato && !fonte && !apre && !attesa &&
+    video && video !== soloTesto ? linkVideo(bozza.current) : null;
+  const preparaVideo = async () => {
+    const testo = bozza.current, link = linkVideo(testo), mio = turno.current;
+    if (!link || propostaVideo?.url !== link.url || !webVideo || chi.signal.aborted || richiestaVideo.current) return;
+    const c = new AbortController();
+    richiestaVideo.current = c;
+    setLeggeVideo(true); setErrore('');
+    const scadenza = setTimeout(() => c.abort(), 95000);
+    try {
+      const scheda = await leggiVideo(link.url, c.signal);
+      if (c.signal.aborted || chi.signal.aborted || mio !== turno.current || bozza.current !== testo || richiestaVideo.current !== c) return;
+      const domanda = testo.replace(link.originale, '').trim();
+      setAllegato({ tipo: 'lettura', id: crypto.randomUUID().replace(/-/g, ''), nome: link.sito + '.vtt', scheda });
+      setBozza(domanda || 'Riassumi il video e cita i minuti dei passaggi principali.');
+    } catch (e) {
+      if (richiestaVideo.current === c && !chi.signal.aborted && mio === turno.current)
+        setErrore(e instanceof ErrorVideo ? e.message : 'Non riesco a leggere il video. Avvia il ponte Studia video su questo computer o allega un file SRT o VTT.');
+    } finally {
+      clearTimeout(scadenza);
+      if (richiestaVideo.current === c) fermaVideo();
+    }
+  };
   const caricaElenco = useCallback(async () => {
     setElenco(await elencaConversazioni());
   }, []);
   useLayoutEffect(() => {
-    const ferma = () => { turno.current++; interruttore.current?.abort(); zitto(); };
+    const ferma = () => { richiestaVideo.current?.abort(); turno.current++; interruttore.current?.abort(); zitto(); };
     chi.signal.addEventListener('abort', ferma);
     return () => { chi.signal.removeEventListener('abort', ferma); ferma(); };
   }, [chi]);
@@ -173,6 +213,7 @@ export default function Chat() {
   const apriGithub = () => { setErrore(''); setPannello('github'); repoDisponibili().then(setRepo).catch((e) => { setPannello(null); setErrore(e instanceof Error ? e.message : 'GitHub non risponde. Riprova.'); }); };
 
   const nuova = () => {
+    fermaVideo(); setSoloTesto('');
     interruttore.current?.abort(); interruttore.current = null; aperta.current = null; turno.current++; avvioVoce.current++; continua(false); zitto(); annulla();
     setAttesa(false);
     setAttuale(null); setMessaggi([]); setDal(0); daSopra.current = null; setFonte(null); setAllegato(null); setErrore(''); setPannello(null);
@@ -364,13 +405,13 @@ export default function Chat() {
   const invia = async (contenuto = bozza.current) => {
     const testo = contenuto.trim() || (allegato ? (allegato.tipo === 'pagina' ? 'Guarda questa pagina e dimmi cosa contiene.' : 'Guarda questo file e dimmi cosa contiene.') : '');
     // `attesa` cambia solo al disegno successivo: due tocchi veloci manderebbero la domanda due volte.
-    if (!testo || attesa || apre || inviando.current) return;
+    if (!testo || attesa || apre || inviando.current || richiestaVideo.current || (propostaVideo && contenuto === bozza.current)) return;
     // Dettando si può superare il limite: il testo resta nella casella, con l'avviso.
     if (conAllegato(testo, allegato).length > TESTO_MAX) { setBozza(testo); return; }
     setNota('');
     inviando.current = true; setTimeout(() => { inviando.current = false; }, 400);
     const intero = conAllegato(testo, allegato), cronologia = [...messaggi, voce({ ruolo: 'user', testo: intero })];
-    setBozza(''); setAllegato(null); porta('fondo'); setMessaggi(cronologia); setErrore(''); setAttesa(true);
+    setSoloTesto(''); setBozza(''); setAllegato(null); porta('fondo'); setMessaggi(cronologia); setErrore(''); setAttesa(true);
     let id = attuale;
     const mio = turno.current;
     try {
@@ -392,6 +433,7 @@ export default function Chat() {
   };
 
   const scegli = async () => {
+    fermaVideo();
     setErrore(''); const mio = turno.current;
     try { const f = await scegliFile(); if (!f || chi.signal.aborted) return; setApre(true); const a = await allega(f); if (mio === turno.current) setAllegato(a); }
     catch (e) { if (mio === turno.current) setErrore(e instanceof Error && e.message ? e.message : 'Il file non si apre.'); }
@@ -399,7 +441,10 @@ export default function Chat() {
   };
 
   /** Una pagina copiata con il segnalibro diventa un allegato appena la si incolla. */
-  const scrivi = (t: string) => { const p = t.includes('<<<FINE ALLEGATO') ? estraiPagina(t) : null; if (p) { setAllegato(p.allegato); setBozza(p.resto); } else aggiorna(t); };
+  const scrivi = (t: string) => {
+    if (richiestaVideo.current) fermaVideo();
+    if (soloTesto && linkVideo(t)?.url !== soloTesto) setSoloTesto('');
+    const p = t.includes('<<<FINE ALLEGATO') ? estraiPagina(t) : null; if (p) { setAllegato(p.allegato); setBozza(p.resto); } else aggiorna(t); };
 
   // Dopo la trascrizione servono i valori di quel momento, non quelli di quando è partita la registrazione.
   const adesso = useRef({ invia });
@@ -436,7 +481,7 @@ export default function Chat() {
   }, [dettatura.fase]);
   const ascoltando = dettatura.fase === 'ascolto', occupata = dettatura.fase === 'avvio' || dettatura.fase === 'trascrive';
   const troppo = typeof statoBozza === 'number';
-  const inviabile = !occupata && !apre && !troppo && (ascoltando || statoBozza === 'pronta' || Boolean(allegato));
+  const inviabile = !leggeVideo && !propostaVideo && !occupata && !apre && !troppo && (ascoltando || statoBozza === 'pronta' || Boolean(allegato));
 
   /** Il file su cui lavora ogni risposta. Si ricalcola solo quando cambia la chat. */
   const basi = useMemo(() => (messaggi.some((m) => m.ruolo === 'user' && m.testo.includes('<<<ALLEGATO')) ? messaggi.map((_, i) => baseDi(messaggi, i)) : []), [messaggi]);
@@ -560,6 +605,19 @@ export default function Chat() {
               <Tasto nome="chiudi" etichetta="Scarta la registrazione" misura={16} colore={colori.tenue} onPress={() => { annulla(); setErrore(''); }} />
             </View>
           ) : null}
+          {propostaVideo && !ascoltando && !occupata ? (
+            <View style={{ gap: 5, paddingBottom: 6 }}>
+              <Testo tipo="nota" role="status">{leggeVideo ? 'Cerco i sottotitoli…' : webVideo
+                ? 'Il ponte Studia video su questo computer contatta ' + propostaVideo.sito + ' solo per il video. Controlla il testo prima di inviarlo.'
+                : 'Per leggere i sottotitoli abilita la ricerca web in Impostazioni oppure allega un file SRT o VTT.'}</Testo>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {leggeVideo ? <Bottone testo="Annulla lettura" variante="linea" onPress={fermaVideo} /> : <>
+                  {webVideo ? <Bottone testo="Leggi video" etichetta="Leggi video" onPress={preparaVideo} /> : null}
+                  <Bottone testo="Solo testo" variante="linea" onPress={() => { setSoloTesto(video); setErrore(''); }} />
+                </>}
+              </View>
+            </View>
+          ) : null}
           {allegato || apre ? (
             <View style={s.fonte}>
               <View style={s.pastiglia}><Icona nome="allega" misura={16} colore={colori.azzurro} /><Testo role={apre ? 'status' : undefined} tipo="nota" numberOfLines={1} style={{ flexShrink: 1, color: colori.azzurro }}>{allegato?.nome ?? 'Apro il file…'}</Testo></View>
@@ -591,7 +649,7 @@ export default function Chat() {
             )}
             {attesa ? <Tasto nome="ferma" etichetta="Interrompi" onPress={() => { interruttore.current?.abort(); }} />
               : <>
-                <Pressable role="button" aria-label={ascoltando ? 'Ferma la registrazione' : 'Registra la voce'} disabled={occupata} onPress={() => (ascoltando ? chiudiDettatura(false) : avviaDettatura())}
+                <Pressable role="button" aria-label={ascoltando ? 'Ferma la registrazione' : 'Registra la voce'} disabled={occupata || leggeVideo} onPress={() => (ascoltando ? chiudiDettatura(false) : avviaDettatura())}
                   style={[s.tondo, ascoltando && { backgroundColor: colori.azzurro }, occupata && { opacity: 0.4 }]}><Icona nome={ascoltando ? 'fatto' : 'microfono'} colore={ascoltando ? colori.nero : colori.azzurro} /></Pressable>
                 <Pressable role="button" aria-label="Invia" disabled={!inviabile} onPress={() => (ascoltando ? chiudiDettatura(true) : invia())}
                   style={[s.tondo, { backgroundColor: colori.fucsia }, !inviabile && { opacity: 0.35 }]}><Icona nome="invia" colore={colori.nero} /></Pressable>

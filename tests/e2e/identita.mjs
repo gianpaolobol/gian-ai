@@ -33,7 +33,7 @@ export async function isolamento(browser, url) {
     const rispondi = json => r.fulfill({ json, headers: { 'access-control-allow-origin': '*' } });
     if (req.method() === 'OPTIONS') return r.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (req.postData()) invii.push([persona, via, req.postData()]);
-    if (via === '/api/account') return rispondi({ permessi: [], modelli: [] });
+    if (via === '/api/account') return rispondi({ permessi: persona === 'B' ? ['web'] : [], modelli: [] });
     if (via === '/api/chat') {
       partita.resolve();
       await sospesa.promise;
@@ -79,12 +79,38 @@ export async function isolamento(browser, url) {
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A');
     await passa(null); await p.getByText('Accedi a Gian AI').waitFor();
     await passa('B'); await pulita();
+    // [Codex] Il link viene riconosciuto senza chiamate mentre si scrive.
+    const ponte = [], link = 'https://youtu.be/abcdefghijk?si=riservato';
+    await p.route('http://127.0.0.1:47832/sottotitoli', async r => {
+      const headers = { 'access-control-allow-origin': url, 'access-control-allow-private-network':'true',
+        'access-control-allow-methods':'POST', 'access-control-allow-headers':'content-type' };
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status:204, headers });
+      ponte.push(r.request().postData());
+      const body = 'WEBVTT\n\n00:01.100 --> 00:04.000\nVIDEO_PRIVATO_B\n';
+      return r.fulfill({ body, headers: { ...headers, 'content-type':'text/vtt', 'content-length': String(Buffer.byteLength(body)) } });
+    });
+    await campo.fill('Riassumi ' + link);
+    await p.getByRole('button', { name:'Leggi video' }).waitFor();
+    assert.deepEqual(ponte, []);
+    await premi('Leggi video');
+    assert.match(await p.getByLabel('Estratto da condividere').inputValue(), /\[0:01\.100\] VIDEO_PRIVATO_B/);
+    assert.deepEqual(ponte, ['https://www.youtube.com/watch?v=abcdefghijk']);
+    assert.equal(await campo.inputValue(), 'Riassumi');
+    assert(!invii.some(([, , dati]) => /riservato|VIDEO_PRIVATO_B|Riassumi/.test(dati)));
+    await premi('Togli il file');
+    await campo.fill('');
     const [selezione] = await Promise.all([p.waitForEvent('filechooser'), premi('Allega un file')]);
     await selezione.setFiles({ name: 'video.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:34.120 --> 00:34.600\nVIDEO_PRIVATO_B\n') });
     const anteprima = p.getByLabel('Estratto da condividere');
     assert.match(await anteprima.inputValue(), /\[0:34\.120\] VIDEO_PRIVATO_B/);
     await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/account') && r.request().headers().authorization === 'Bearer prova-A'), passa('A')]);
     await anteprima.waitFor({ state: 'detached' });
+    await campo.fill(link);
+    await p.getByRole('button', { name:'Solo testo' }).waitFor();
+    assert.equal(await p.getByRole('button', { name:'Leggi video' }).count(), 0);
+    await premi('Solo testo');
+    assert.equal(ponte.length, 1);
+    await campo.fill('');
     await apri('A'); await premi('Allega versione 1'); await campo.fill('BOZZA_A'); await premi('Invia');
     await Promise.race([partita.promise, p.waitForTimeout(7000).then(() => { throw Error('Richiesta mancante'); })]);
     await passa('B'); await p.getByText('BOZZA_A').first().waitFor({ state: 'hidden' });

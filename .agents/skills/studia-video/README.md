@@ -30,7 +30,24 @@ Per audio/video locali occorrono FFmpeg e whisper-cli di [whisper.cpp](https://g
 
 Dalla chat scegli Allega un file e apri un .vtt o .srt UTF-8 fino a 2 MB. Leggi e modifica l'anteprima, poi chiedi per esempio «Quali affermazioni sono verificabili? Indica il minuto per ciascuna». Il file rimane sul dispositivo. Quando invii, nome ed estratto entrano nella chat e possono essere elaborati dai modelli autorizzati. Per una verifica indipendente occorre anche consultare fonti esterne. L'anteprima segnala se il contenuto è parziale e si ferma entro 8.000 caratteri. Per leggere tutto suddividi i sottotitoli in corrispondenza delle righe vuote mantenendo i tempi originali.
 
-Il recupero da URL avviene sulla macchina della skill, separatamente dalla chat web. Il server Expo non esegue Python. Nessuna dipendenza da vidIQ, chiavi o abbonamenti. La skill analizza testo e parlato, senza riconoscimento delle immagini. Le analisi e le verifiche competono all'agente che usa la skill.
+Il recupero da URL avviene sulla macchina della skill, anche su richiesta della chat web. Il server Expo non esegue Python. Nessuna dipendenza da vidIQ, chiavi o abbonamenti. La skill analizza testo e parlato, senza riconoscimento delle immagini. Le analisi e le verifiche competono all'agente che usa la skill.
+
+## [Codex] Collegamento automatico con la chat web
+
+Il browser e il programma Python devono girare sullo stesso computer. Dopo l'installazione avvia da questa cartella il comando qui sotto, sostituendo l'origine di esempio con quella esatta della tua chat. L'origine è la parte dell'indirizzo che termina prima del percorso /chat. Usa solo il sito di Gian AI che controlli.
+
+```sh
+.venv/bin/python scripts/ponte.py --origine https://gian-ai.example --lingua it
+```
+
+Per una build web di sviluppo servita sulla porta 8099 usa `--origine http://localhost:8099`. Il programma ascolta soltanto su 127.0.0.1, porta 47832, finché premi Ctrl+C. Non esporre questa porta alla rete. L'origine limita le pagine web che possono chiamare il ponte. Altri programmi sullo stesso computer possono comunque raggiungerlo. Il ponte non usa credenziali e non accetta percorsi di file.
+
+1. Incolla nella chat web un solo indirizzo HTTPS riconosciuto, con o senza una domanda. Non allegare altri file e non selezionare una fonte GitHub.
+2. Con il permesso web attivo premi **Leggi video**. Il browser potrebbe chiedere l'accesso alla rete locale. Il ponte riceve soltanto il link ripulito e il sito riceve la richiesta dei sottotitoli. **Solo testo** lascia il link originale nella bozza senza recuperare sottotitoli.
+3. Controlla l'estratto con i minuti, correggilo o rimuovilo. Solo **Invia** condivide il testo con la chat e i modelli autorizzati. Se cambi bozza o chat durante il recupero, la risposta viene scartata. L'estrazione già avviata sul computer può continuare fino alla scadenza.
+4. Se la traccia nella lingua scelta non è disponibile, allega un SRT/VTT autorizzato. Facebook /share/v/ e i link brevi TikTok non sono gestiti. La lettura non passa automaticamente ad altri servizi. Sul telefono puoi continuare ad allegare i sottotitoli nella versione web.
+
+Per i test HTTP locali, senza contatti con siti esterni, esegui `.venv/bin/python scripts/test_ponte.py`.
 
 ## Provenienza
 

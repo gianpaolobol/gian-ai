@@ -16,6 +16,7 @@ jobs:
         with: { python-version: '3.12' }
       - run: python -m pip install -r .agents/skills/studia-video/requirements.txt
       - run: python -B .agents/skills/studia-video/scripts/test_studia.py
+      - run: python -B .agents/skills/studia-video/scripts/test_ponte.py
   prove:
     runs-on: ubuntu-latest
     timeout-minutes: 20
