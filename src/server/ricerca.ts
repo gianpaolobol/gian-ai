@@ -169,6 +169,9 @@ export function vaCercato(testo: string): boolean {
   if (testo.length > 600 || SCRITTURA.test(testo) || DA_RISERVATO.test(testo)) return false;
   if (/\b(di solito|in genere|in media|come (stai|va))\b/i.test(testo)) return false;
   if (socialIn(testo) && !DA_CREARE.test(testo) && (/\b(cercare|trova(mi|re)?)\b/i.test(testo) || (DOMANDA.test(testo) && !CAPACITA.test(testo)))) return true;
+  // [Codex] L'orario del pasto non richiede dati aggiornati. Solo richieste
+  // semplici, senza estendere l'eccezione a prodotti, locali o avvisi sanitari.
+  if (/^(?:che cosa|cosa) (?:posso (?:cucinare|preparare)|cucino|preparo) (?:oggi|stasera|domani|per (?:cena|pranzo))(?: in (?:\d{1,3}|dieci|quindici|venti|trenta) minuti)?\s*[?.!]?$/i.test(testo.trim())) return false;
   if (eConto(testo)) return false;
   return viaggio(testo) || CARICA.test(testo) || TEMA.test(testo) || parlaDiQualcuno(testo) || (ADESSO.test(testo) && DOMANDA.test(testo));
 }

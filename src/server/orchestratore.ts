@@ -11,7 +11,7 @@ import { conVoci, interroga, passatoDi, sfoglia, temaDi, type Voce } from './can
 import { SICURA, difetto, ordinaImparando, PESI, stima, type Contesto, type Esito } from './apprendimento';
 import { difettoDocumento, indicazioni, segnalaEsempio } from './elaborati';
 import { DELICATI } from './argomenti';
-import { CAPACITA, attesaRilettura, DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
+import { CAPACITA, contoChiesto, attesaRilettura, DIFETTI, RILETTORI, RILETTURE_AL_GIORNO, daRileggere, domandaAlRilettore, esamina, insufficiente, leggiParere, perRilettura, rifiuto } from './controllo';
 import { leggiAllegato } from '@/lib/opere';
 import { testoAbilita, type AbilitaScelta } from './abilita';
 import { allegatoDi, rispostaDiretta, capacitaDi, istruzioniCapacita, operaGuasta, richiestaDi, ripiego, sistemaOpera } from './capacita';
@@ -247,6 +247,14 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
   const domande = messaggi.filter((m) => m.ruolo === 'user').slice(-2).map((m) => m.testo).join('\n');
   // [Codex] Una richiesta di sola lettura non richiede un modello né il web.
   if (messaggi.length === 1 && !allegato && !app && !o.esterna && !o.scelto && !o.soltanto && !o.fonti && !o.vocale && !o.immagine && !o.impara?.rifatta) {
+    // [Codex] Espressioni isolate con operandi interi e risultato esatto.
+    // Dopo un comando di calcolo 12/06 e 12-06 sono operazioni. Date complete e decimali restano esclusi.
+    if (!o.ricordi?.some(r => r.tipo === 'regola') &&
+        /^(?:quanto (?:fa|è)|calcola)\s+\d{1,6}\s*(?:[-+×x*÷/]|per|diviso|meno|più)\s*\d{1,6}\s*[?=]?$/i.test(domande.trim())) {
+      const risultato = contoChiesto(domande);
+      if (risultato !== null && Number.isSafeInteger(risultato))
+        return { testo: String(risultato), modello: 'Gian AI', fornitore: '', id: '', memoria: 0, web: false, ricordi: [] };
+    }
     const testo = ricordoDiretto(domande, o.ricordi ?? []);
     if (testo) return { testo, modello: 'Gian AI', fornitore: '', id: '', memoria: 1, web: false, ricordi: [] };
   }
