@@ -88,3 +88,11 @@ it('riapre sia il PDF di testo sia la tavola vettoriale', async () => {
     expect(file.getTitle()).toBe(titolo);
   }
 });
+
+it('[Codex] il foglio associa lo stile predefinito Normal al primo formato base', () => {
+  const parti = unzipSync(excel(CONTI, 'Computo'));
+  const stili = strFromU8(parti['xl/styles.xml']);
+  expect(stili).toContain('<cellStyleXfs count="1">');
+  expect(stili).toContain('<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>');
+  expect(strFromU8(parti['xl/worksheets/sheet1.xml'])).toContain('<f>SUM(D2:D3)</f><v>4350</v>');
+});

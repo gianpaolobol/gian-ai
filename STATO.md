@@ -28,6 +28,7 @@ Assistente personale per iOS, Android e web, scritto e a voce, che sceglie fra p
 Versione [1.1.0](LINEE_GUIDA.md).
 
 ## Registro aggiornamenti
+- 2027-01-02 [Codex] Excel dichiara lo stile predefinito Normal per evitare avvisi nei lettori OOXML. Valori e formule invariati.
 [Registro e note precedenti fino alla #113, conservati integralmente](STATO-fino-a-113.md).
 
 - 2027-01-02 [Codex] Consolidato lo stato dopo #110–113. Aggiunti confronto cieco, controllo di luogo e data negli estratti, selezione sperimentale per qualità e tempi e supporto per condizioni meteo composte. I bollettini narrativi possono essere scartati. Nessuna pubblicazione.
