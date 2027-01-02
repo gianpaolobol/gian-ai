@@ -23,6 +23,11 @@ jobs:
       - name: Accendi Supabase
         run: |
           mkdir -p /tmp/sb && cd /tmp/sb && npx --yes supabase@3.8.0 init --force
+          # [Codex] 54322 era già occupata nel run 53281244941. API e DB del solo
+          # collaudo usano porte sotto la fascia effimera abituale di Linux.
+          sed -i 's/"port": 54321,/"port": 25431,/;s/"port": 54322,/"port": 25432,/' supabase/config.jsonc
+          grep -q '"port": 25431,' supabase/config.jsonc
+          grep -q '"port": 25432,' supabase/config.jsonc
           # Come online: senza invito l'account non nasce. Qui niente conferma via email, che di partenza è già spenta.
           sed -i '0,/This hook runs before a new user is created/s|.*This hook runs before a new user is created.*|"hook": { "before_user_created": { "enabled": true, "uri": "pg-functions://postgres/public/controlla_invito" } },|' supabase/config.jsonc
           grep -q controlla_invito supabase/config.jsonc
