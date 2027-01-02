@@ -498,6 +498,19 @@ it('[Codex] per la sera passa al secondo motore se il primo offre solo la mattin
   expect(motori()).toContain('tavily');
 });
 
+it('[Codex] distingue la latenza della sintesi da quella del motore di ricerca', async()=>{
+  vi.stubEnv('ORDINE_PRESTAZIONI','qualita');
+  const {tempiRecenti}=await import('@/server/tempi-recenti');
+  const registra=vi.spyOn(tempiRecenti,'registra');
+  groqWeb=()=>new Response('{}',{status:500});
+  ai=()=> 'Il film comincia alle 21:30.';
+  try {
+    const r=await vai('Controlla cosa c’è stasera in tv.');
+    expect(r.web).toBe(true);
+    expect(registra.mock.calls.map(c=>[c[1].argomento,c[3]])).toEqual([['ricerca',true]]);
+  } finally {registra.mockRestore();}
+});
+
 it('[Codex] notizie di oggi, esclude fonti vecchie con data certa e non usa country con news', async () => {
   groqWeb = () => new Response('{}', {status:500});
   tavily = () => Response.json({results:[

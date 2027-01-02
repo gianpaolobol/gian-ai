@@ -8,6 +8,9 @@ import { contatori, stopHttp, valutaTurno } from './turni.mjs';
 import { DOMANDE, RICORDI } from './domande.mjs';
 
 const [uscita, ...versioni] = process.argv.slice(2), dormi = (ms) => new Promise((f) => setTimeout(f, ms));
+// [Codex] Stessa configurazione per i due commit. Le versioni prive di questa modalità ignorano il parametro.
+process.env.ORDINE_PRESTAZIONI = "qualita";
+console.log("Confronto con ORDINE_PRESTAZIONI=qualita");
 Object.assign(process.env, { EXPO_PUBLIC_SUPABASE_URL: 'http://db.finto', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'p', SUPABASE_SECRET_KEY: 'segreto-finto-del-confronto', PROPRIETARIO_EMAIL: 'prova@esempio.it' });
 // [Codex] Stato distinto per versione, attesa comune fra invii sullo stesso conto.
 let scegli, passi = [], fermo = false, incompleto = false;
