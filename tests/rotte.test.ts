@@ -9,9 +9,10 @@ import { POST as trascrivi } from '@/app/api/trascrivi+api';
 const pause = new Set<string>();
 let ai = 0;
 let limiteGroq = '100';
+let guasto: number | string | null = null;
 
 beforeEach(() => {
-  pause.clear(); ai = 0; limiteGroq = '100';
+  pause.clear(); ai = 0; guasto = null; limiteGroq = '100';
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubEnv('EXPO_PUBLIC_SUPABASE_URL', 'http://db');
   vi.stubEnv('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'p');
@@ -34,6 +35,8 @@ beforeEach(() => {
     if (url.startsWith('http://db')) return Response.json([]);
     ai++;
     const h = { headers: { 'x-ratelimit-limit-requests': limiteGroq } };
+    if (typeof guasto === 'number') return Response.json({}, { ...h, status: guasto });
+    if (typeof guasto === 'string') return Response.json({ choices: [{ message: { content: guasto } }] }, h);
     return url.endsWith('/transcriptions') ? Response.json({ text: 'ciao', duration: 2 }, h) : Response.json({ choices: [{ message: { content: 'ciao' } }] }, h);
   }));
 });
@@ -54,7 +57,7 @@ it('se la chat rileva un conto a pagamento si fermano anche trascrizione e colla
   limiteGroq = '100';
   expect((await trascrivi(audio())).status).toBe(503);
   const c = await (await collaudo(req('application/json', '{"modello":"groq-20b"}'))).json();
-  expect(c.esito).toBe('occupato o esaurito');
+  expect(c.esito).toBe('nessuna risposta utilizzabile');
   expect(ai).toBe(1);
 });
 
@@ -73,4 +76,15 @@ it('la diagnosi in lettura non chiama nessun fornitore', async () => {
   expect(d.modelli[0]).toEqual({ id: 'groq-120b', etichetta: 'GPT-OSS 120B', fornitore: 'Groq', attivo: true, esito: 'pronto' });
   expect(JSON.stringify(d.modelli)).not.toMatch(/mistral|spento/i);
   expect(ai).toBe(0);
+});
+
+// [Codex] Un 503 finale non dimostra che la quota del conto sia esaurita.
+it.each(['   ', '', 503, 429])('evita diagnosi improprie dopo %j', async (caso) => {
+  guasto = caso;
+  const r = await chat(domanda());
+  expect(r.status).toBe(503);
+  expect(ai).toBeGreaterThan(0);
+  const testo = await r.text();
+  expect(testo).toContain('risposta utilizzabile');
+  expect(testo).not.toMatch(/occupat|esaurit[ei]/i);
 });

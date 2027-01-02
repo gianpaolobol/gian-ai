@@ -62,8 +62,8 @@ describe('Gian AI da altri programmi', () => {
   it('finite le richieste del giorno si ferma prima di chiamare un’AI', async () => {
     limite = true; const r = await CHIEDI(req({ messages: [u(D)] })); expect(r.status).toBe(429); expect(fuori).toEqual([]); expect(db.map((x) => x.nome)).toEqual(['apri_chiave']);
   });
-  it('se le AI sono occupate lo dice nel formato giusto e restituisce l’uso', async () => {
-    guasto = 500; const r = await CHIEDI(req({ messages: [u(D)], stream: true })); expect(r.status).toBe(503); expect((await r.json()).error.type).toBe('server_error'); expect(db.at(-1)).toMatchObject({ nome: 'chiudi_api', corpo: { p_consegna: false } }); expect(m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi()).secondi).toBe(0); expect(esterne).toBeLessThanOrEqual(10);
+  it('[Codex] dopo errori 500 non presume una quota esaurita e restituisce l’uso', async () => {
+    guasto = 500; const r = await CHIEDI(req({ messages: [u(D)], stream: true })); expect(r.status).toBe(503); expect((await r.json()).error).toMatchObject({ type: 'server_error', code: 'esaurito', message: expect.stringContaining('risposta utilizzabile') }); expect(db.at(-1)).toMatchObject({ nome: 'chiudi_api', corpo: { p_consegna: false } }); expect(m.db.rigaUso('00000000-0000-4000-8000-0000000000aa', m.db.oggi()).secondi).toBe(0); expect(esterne).toBeLessThanOrEqual(10);
   });
   it('crearla e annullarla spetta al proprietario; al database va solo l’impronta', async () => {
     const q = (method: string, c?: object) => new Request('http://app/api/chiavi', { method, body: c && JSON.stringify(c), headers: { authorization: 'Bearer t' } });

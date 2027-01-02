@@ -114,7 +114,7 @@ try {
   for (let i = 0; i < 20 && stato.messaggi.length !== 2; i++) await p.waitForTimeout(100);
   assert.deepEqual(stato.messaggi.map((m) => [m.ruolo, m.modello]), [['user', undefined], ['assistant', 'GPT-OSS 20B · Groq']]);
   stato.tuttiEsauriti = true; await p.getByRole('button', { name: 'Rifai con un’altra AI' }).click(); await p.getByRole('button', { name: 'Automatico', exact: true }).click();
-  await p.getByText('tutti occupati o esauriti').waitFor(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); stato.tuttiEsauriti = false; stato.pause = {};
+  await p.getByText('Non ho ottenuto una risposta utilizzabile').waitFor(); await p.getByText('GPT-OSS 20B · Groq').waitFor(); stato.tuttiEsauriti = false; stato.pause = {};
   passo('risposta rifatta con un’altra AI; se fallisce resta quella di prima');
   for (let i = 0; i < 40 && !stato.esiti.some((e) => e.ia === 'GPT-OSS 20B'); i++) await p.waitForTimeout(100);
   assert.deepEqual(stato.esiti.find((e) => e.voto === 0.2), { argomento: 'scrittura', ia: 'GPT-OSS 120B', voto: 0.2, peso: 1.5 });
@@ -137,9 +137,9 @@ try {
 
   stato.tuttiEsauriti = true; const prima = stato.uso;
   await p.getByLabel('Messaggio').fill('Ancora una'); await p.getByRole('button', { name: 'Invia' }).click();
-  await p.getByText('tutti occupati o esauriti').waitFor(); await foto('9-esaurito'); assert.equal(stato.uso, prima);
+  await p.getByText('Non ho ottenuto una risposta utilizzabile').waitFor(); await foto('9-esaurito'); assert.equal(stato.uso, prima);
   stato.tuttiEsauriti = false; stato.pause = {};
-  await p.getByRole('button', { name: 'Riprova' }).click(); await p.getByText('tutti occupati').waitFor({ state: 'detached' }); await p.getByRole('button', { name: 'Registra la voce' }).waitFor();
+  await p.getByRole('button', { name: 'Riprova' }).click(); await p.getByText('Non ho ottenuto una risposta utilizzabile').waitFor({ state: 'detached' }); await p.getByRole('button', { name: 'Registra la voce' }).waitFor();
   passo('esaurimento spiegato, uso rimborsato, Riprova funziona');
 
   // Dettatura: il microfono avvia e ferma, il testo resta nella casella; la freccia ferma e invia.

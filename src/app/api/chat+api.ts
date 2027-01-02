@@ -158,7 +158,7 @@ const gestore = (avanza?: Avanza, stop?: AbortSignal) => rotta(async (req) => {
     return await consegnaApp(turno, Response.json({ ...consegna, prova: await attesta(segretoServer(), utente.id, storia, r.testo, adesso), memoriaPersa: conMemoria && !salvati, giudizio }), 0, pause);
   } catch (e) {
     await fineTurno(turno, -SECONDI_MESSAGGIO, e instanceof Esaurito ? { ...pause, ...e.pause } : pause);
-    if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'I modelli gratuiti sono tutti occupati o esauriti. Riprova tra qualche minuto.');
+    if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'Non ho ottenuto una risposta utilizzabile. Riprova tra qualche minuto.');
     throw e;
   }
 });

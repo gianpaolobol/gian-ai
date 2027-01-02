@@ -4,6 +4,8 @@
 Assistente personale per iOS, Android e web, scritto e a voce, che sceglie fra più modelli AI gratuiti e può passare a un altro fornitore.
 
 ## Fase
+[Codex] 2 gennaio 2027. Chat, API e diagnosi indicano quando manca una risposta utilizzabile, senza attribuire la causa a una quota non verificata. Invariati i codici di errore, i tentativi e le pause.
+
 `test interno` · [Codex] 2 gennaio 2027. Pubblicazione sospesa. Il [codice dopo la #113](https://github.com/gianpaolobol/gian-ai/commit/7d1ffd1637390af48913b1b8c368ca6ce8a7e80f) ha superato la [CI cumulativa](https://github.com/gianpaolobol/gian-ai/actions/runs/53223559285), inclusi 48 percorsi web, 277 controlli SQL e 21 prove di stress della chat. Restano da misurare qualità e tempi con fornitori reali su questa versione.
 
 ## Dove è pubblicata

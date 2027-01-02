@@ -57,7 +57,7 @@ export const POST = rottaApi(async (req) => {
     if (e instanceof Esaurito) Object.assign(pause, e.pause);
     await chiudiApi(turno, pause, false).catch(() => { console.warn('[api esterna] chiusura non riuscita'); return fine(); });
     if (e instanceof Revocata) throw ANNULLATA();
-    if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'Le AI gratuite sono tutte occupate o esaurite. Riprova tra qualche minuto.');
+    if (e instanceof Esaurito) throw new ErroreApi(503, 'esaurito', 'Non ho ottenuto una risposta utilizzabile. Riprova tra qualche minuto.');
     throw e;
   }
   let si: boolean;
