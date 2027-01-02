@@ -34,20 +34,23 @@ type Criterio = NonNullable<ReturnType<typeof criterioLocale>>;
 // La stessa grammatica vale con e senza città nel testo. Dopo aver
 // isolato luogo e giorno, ogni dato deve essere riconoscibile.
 const condizione = /^(?:cielo )?(?:pioggia|piogge|sereno|neve|nuvolos[oa]|temporali|sole|coperto|nebbia|soleggiato|variabile)(?: legger[ae]| intens[ae])?$/;
+// [Codex] Coppie complete, mai aggettivi o direzioni isolate.
+const fenomeno = /^(?:(?:pioggia|neve) (?:debole|moderata|forte)|piogge (?:deboli|moderate|forti)|vento (?:debole|moderato|forte)|venti (?:deboli|moderati|forti)|(?:cielo )?(?:poco|parzialmente|molto) nuvoloso|foschia|nebbia fitta|(?:rovesci|temporali) (?:sparsi|isolati)|schiarite)$/;
 const misura = /^(?:(?:temperatura|massima|minima|max|min) )?\d{1,2}(?: gradi| c)$/;
+const datoMeteo = (dato:string) => condizione.test(dato) || fenomeno.test(dato) || misura.test(dato);
 function bollettino(voce:string, criterio:Criterio, esplicito:boolean) {
   const parti=voce.split(criterio.data);
   if (parti.length!==2) return false;
   const luogo=new RegExp('\\b(?:(?:a|ad|per|di) )?'+criterio.luogo+'\\b','g');
   const pulisci=(testo:string)=>normalizza(testo).replace(luogo,' ').replace(/\s+/g,' ').trim();
   const prima=pulisci(parti[0]).replace(/(?:^| )il$/,'');
-  const descrizione=condizione.test(prima) || misura.test(prima);
+  const descrizione=datoMeteo(prima);
   if (prima && !descrizione && !/^(?:meteo|previsioni(?: meteo)?)$/.test(prima)) return false;
   const dopo=parti[1].replace(/^[\s,:–—-]+/,'');
   if (!dopo) return esplicito && descrizione;
   const dati=dopo.split(/[,/:–—]|\s+e\s+/i).map(pulisci);
   if (esplicito && !dati[0] && dati.length>1) dati.shift();
-  return dati.every(d=>condizione.test(d) || misura.test(d));
+  return dati.every(datoMeteo);
 }
 
 export function pertinenti<T extends {titolo:string;testo:string}>(fonti:T[], criterio:Criterio) {
