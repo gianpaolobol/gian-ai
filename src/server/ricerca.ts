@@ -262,8 +262,19 @@ function delloStessoGiorno(data: unknown, ora: Date) {
   return giornoRoma(d, 0) === giornoRoma(ora, 0) && (soloData || d <= ora);
 }
 
+// [Codex] Una prima pagina può essere aggiornata oggi e mescolare giorni diversi.
+// Esclude gli indici più comuni. Il percorso da solo non certifica il contenuto.
+function indiceRassegna(url: string) {
+  const u = new URL(url);
+  const percorso = u.pathname.toLowerCase().split('/').filter(Boolean);
+  if (['it','en','it-it','en-us'].includes(percorso[0])) percorso.shift();
+  if (percorso.length === 2 && /^index(?:[.](?:html?|php|aspx?))?$/i.test(percorso[1])) percorso.pop();
+  if (percorso.length > 1 || (percorso.length && !/^(?:index|home|homepage|italia|notizie|ultime-notizie|news|mondo|esteri|cronaca|politica|economia|sport)(?:\.(?:html?|php|aspx?))?$/.test(percorso[0]))) return false;
+  return !['p','article_id','post_id'].some(k => /^[1-9]\d*$/.test(u.searchParams.get(k) ?? ''));
+}
+
 export function risultatiTavily(corpo: any, oggi?: Date): Trovata[] {
-  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => (!oggi || delloStessoGiorno(r?.published_date, oggi)) && valida(r?.url) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
+  return (Array.isArray(corpo?.results) ? corpo.results : []).filter((r: any) => valida(r?.url) && (!oggi || (delloStessoGiorno(r.published_date, oggi) && !indiceRassegna(r.url))) && typeof r.content === 'string' && r.content.trim()).slice(0, RISULTATI)
     .map((r: any) => ({ titolo: String(r.title ?? '').slice(0, 200), url: r.url, testo: r.content.trim().slice(0, 1_200), intera: typeof r.raw_content === 'string' ? r.raw_content : '', punti: Number(r.score) || 0 }));
 }
 

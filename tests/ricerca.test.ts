@@ -567,7 +567,7 @@ it.each([
   ['2028-02-29T23:30:00-03:00', '2028-03-01T09:00:00Z', true],
   ['2027-03-01T24:00:00Z', '2027-03-02T09:00:00Z', false],
 ] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
-  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
+  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie/articolo'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
 });
 
@@ -662,4 +662,41 @@ it('[Codex] cambia fascia anche nelle parole della ricerca TV',()=>{
   const q=conSeguito(['Cosa c’è oggi pomeriggio in TV?','E in prima serata?']);
   expect(q).toMatch(/TV.*prima serata/);
   expect(q).not.toContain('pomeriggio');
+});
+
+// [Codex] Regressione dal confronto del 2 gennaio. Una homepage può avere la data di oggi.
+it('[Codex] una homepage aggiornata non conferma le notizie del giorno', async () => {
+  const published_date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  tavily = () => Response.json({ results: [
+    { title: 'Prima pagina', url: 'https://www.esempio.it/', content: 'Risultati misti', published_date },
+  ], usage: { credits: 1 } });
+  ai = () => 'Fatti non verificati';
+  const r = await vai('Quali sono le notizie principali di oggi in Italia?');
+  expect(r.testo).toContain('data di oggi verificabile');
+  expect(r.testo).not.toContain('Fatti non verificati');
+  expect(r.web).toBe(false);
+  expect(chiamate.some(x => x.corpo?.messages)).toBe(false);
+});
+it('[Codex] nella rassegna esclude gli indici prima del limite e conserva i singoli articoli', () => {
+  const crea = (path: string) => ({ url: 'https://esempio.it'+path, content:'Testo', published_date:'2027-01-02' });
+  const generici = ['', '/', '/?utm_source=lettore', '/#oggi', '/index.html', '/home/', '/it', '/italia/', '/it/notizie/', '/news', '/index.php', '/ultime-notizie/'];
+  const puntuali = ['/articolo.html','/notizie/2027/01/02/evento', '/?p=531','/index.php?article_id=12','/it/notizie/nuova-linea-ferroviaria'];
+  const results = [...generici,...puntuali].map(crea);
+  expect(risultatiTavily({results},new Date('2027-01-02T09:00:00Z')).map(x=>x.url)).toEqual(puntuali.map(p=>crea(p).url));
+  expect(risultatiTavily({results}).map(x=>x.url)).toContain('https://esempio.it/');
+});
+it('[Codex] R2 con Dot, gli indici di sezione non prendono il posto degli articoli', () => {
+  const oggi = new Date('2027-01-02T09:00:00Z');
+  const crea = (path: string) => ({ url: 'https://esempio.it'+path, content:'Testo', published_date:'2027-01-02' });
+  for (const lingua of ['', '/it', '/en', '/it-it', '/en-us']) {
+    for (const sezione of ['news','notizie','italia','ultime-notizie','mondo','esteri','cronaca','politica','economia','sport']) {
+      const via = lingua+'/'+sezione+'/';
+      const results = ['index','index.htm','index.html','index.php','index.asp','index.aspx'].map(x=>crea(via+x));
+      expect(risultatiTavily({results}, oggi)).toEqual([]);
+      expect(risultatiTavily({results})).toHaveLength(results.length);
+      const articoli = ['index.php?p=12','titolo-della-notizia','2027/01/02/evento','evento/index.html'].map(x=>crea(via+x));
+      const indici = Array.from({length:10},(_,i)=>crea(via+'index.html?edizione='+i));
+      expect(risultatiTavily({results:[...indici,...articoli]},oggi).map(x=>x.url)).toEqual(articoli.map(x=>x.url));
+    }
+  }
 });
