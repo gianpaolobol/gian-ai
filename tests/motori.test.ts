@@ -20,7 +20,7 @@ describe('GPT-OSS 20B come terzo motore', () => {
   });
   it('risponde quando gli altri due sono esauriti, con il suo nome', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {}); const usati: string[] = [], fermi = new Set<string>();
-    const r = await rispondi([{ ruolo: 'user', testo: 'notizie principali di oggi' }], { prenota: async (c: any[]) => c[0]?.id ?? null, pausa: async () => {} } as any, { proprietario: false, consenso: [], riservata: false, env: acceso, esterne: 7,
+    const r = await rispondi([{ ruolo: 'user', testo: 'notizie principali' }], { prenota: async (c: any[]) => c[0]?.id ?? null, pausa: async () => {} } as any, { proprietario: false, consenso: [], riservata: false, env: acceso, esterne: 7,
       ricerca: { ambito: 'x', riusa: false, salva: async () => {}, prenota: async (c: any[], p: any) => { Object.keys(p).forEach((k) => fermi.add(k)); const m = c.find((x) => !fermi.has(x.id)); return m ? { id: m.id } : {}; } } as any,
       fetch: (async (u: string, i: any) => { const c = JSON.parse(i.body); usati.push(u.includes('tavily') ? 'tavily' : c.model); if (u.includes('tavily') || c.model.includes('120b')) return new Response('{}', { status: 429 }); return Response.json({ choices: [{ message: { content: 'Ecco.', executed_tools: [{ type: 'browser_search', name: 'browser.open', output: 'L0: x\nURL: https://esempio.it/a', search_results: { results: [{ title: 't', url: 'https://esempio.it/a', content: 'x' }] } }] } }] }); }) as any });
     expect(usati).toEqual(['openai/gpt-oss-120b', 'tavily', 'openai/gpt-oss-20b']); expect(r).toMatchObject({ web: true, modello: 'GPT-OSS 20B', id: 'groq-20b' });
@@ -72,7 +72,7 @@ it.each([['tool_use_failed', false], ['altro', true]] as const)('Groq HTTP 400 %
   const pause: string[] = [], richieste: string[] = [];
   const avviso = vi.spyOn(console,'warn').mockImplementation(() => {});
   try {
-    await rispondi([{ruolo:'user',testo:'notizie principali di oggi'}], {
+    await rispondi([{ruolo:'user',testo:'notizie principali'}], {
       prenota:async () => null, pausa:async () => {},
     }, { proprietario:false, consenso:[], riservata:false, env, esterne:7,
       ricerca:{ ambito:'x', riusa:false, salva:async () => {}, prenota:async (c, p) => {
