@@ -1,4 +1,5 @@
 // [Codex] Pertinenza degli estratti, indipendente dal punteggio del motore.
+import {giornoRoma} from '@/server/coerenza';
 import {it,expect} from 'vitest';
 import {criterioLocale, pertinenti} from '@/server/riscontri';
 const ora = new Date('2027-01-31T23:15:00Z');
@@ -39,3 +40,14 @@ it('conserva soltanto la voce verificata',()=>{
 it('mantiene il luogo se segue una richiesta di dettagli',()=>{
   expect(criterioLocale('Che mostre ci sono oggi a Modena? Indica il giorno e la sede.',capodanno)?.luogo).toBe('modena');
 });
+it.each(['Previsioni DATA, nuvoloso, massima 9 gradi','Meteo Modena DATA: Pioggia','Meteo Modena DATA: pioggia'])('mantiene la voce meteo valida in ogni giorno del 2027 con %s',modello=>{
+  let valide=0;
+  for(let i=0;i<365;i++){
+    const ora=new Date(Date.UTC(2027,0,1+i,10));
+    const criterio=criterioLocale('Che tempo fa domani a Modena?',ora)!;
+    const testo=modello.replace('DATA',giornoRoma(ora,1));
+    valide+=pertinenti([{titolo:'Meteo Modena',testo}],criterio).length;
+  }
+  expect(valide).toBe(365);
+});
+it.each(['Previsioni 1 gennaio 2027 a Modena','Previsioni 1 gennaio 2027: Modena','Previsioni 1 gennaio 2027. Modena: sole','Previsioni 1 gennaio 2027, pubblicato oggi'])('non eredita la città con %s', t=>expect(oggi(t,'Meteo Parma')).toEqual([]));

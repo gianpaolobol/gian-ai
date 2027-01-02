@@ -39,9 +39,10 @@ export function pertinenti<T extends {titolo:string;testo:string}>(fonti:T[], cr
     const intestazione = voci.length===1 && [criterio.luogo,'meteo '+criterio.luogo].includes(normalizza(titolo));
     const valide = voci.filter(voce=>{
       if (editoriale.test(voce) || !criterio.data.test(voce) || voce.match(date)?.length!==1) return false;
-      const resto = voce.replace(new RegExp('\\b'+criterio.luogo+'\\b','gi'),'#');
+      const resto = voce.replace(new RegExp('\\b'+criterio.luogo+'\\b','gi'),'#')
+        .replace(/\b(?:Pioggia|Piogge|Sereno|Neve|Nuvolos[oa]|Temporali|Sole|Temperatur[ae])\b/g,'#');
       if (/(?:\b(?:[Aa]|[Aa]d|[Pp]er|[Dd]a|[Dd]i|[Ee])|[,/:])\s+\p{Lu}/u.test(resto)) return false;
-      if (!contiene(voce) && !(intestazione && /^(?:\d|concerto il |mostra il |evento il )/i.test(voce) &&
+      if (!contiene(voce) && !(intestazione && /^(?:previsioni |concerto il |mostra il |evento il )?\d/i.test(voce) &&
           !/\b(?:a|ad|per|da|di)\s+[a-z]/i.test(voce))) return false;
       return criterio.tema.test(normalizza(voce)) || (intestazione && criterio.tema.test(normalizza(titolo)));
     });
