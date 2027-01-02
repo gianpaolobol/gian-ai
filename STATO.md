@@ -31,3 +31,4 @@ Versione [1.1.0](LINEE_GUIDA.md).
 [Registro e note precedenti fino alla #113, conservati integralmente](STATO-fino-a-113.md).
 
 - 2027-01-02 [Codex] Consolidato lo stato dopo #110–113. Aggiunti confronto cieco, controllo di luogo e data negli estratti, selezione sperimentale per qualità e tempi e supporto per condizioni meteo composte. I bollettini narrativi possono essere scartati. Nessuna pubblicazione.
+- 2027-01-02 [Codex] Per le notizie di oggi escludo le homepage e gli indici più comuni prima di selezionare le fonti. La data di pubblicazione non certifica il giorno dei fatti.

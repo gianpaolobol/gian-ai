@@ -567,7 +567,7 @@ it.each([
   ['2028-02-29T23:30:00-03:00', '2028-03-01T09:00:00Z', true],
   ['2027-03-01T24:00:00Z', '2027-03-02T09:00:00Z', false],
 ] as const)('[Codex] R2 con Dot, giorno reale nel fuso di origine %s', (published_date, ora, valida) => {
-  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie'}];
+  const results = [{published_date, content:'esempio',url:'https://esempio.it/notizie/articolo'}];
   expect(risultatiTavily({results},new Date(ora))).toHaveLength(Number(valida));
 });
 
@@ -662,4 +662,26 @@ it('[Codex] cambia fascia anche nelle parole della ricerca TV',()=>{
   const q=conSeguito(['Cosa c’è oggi pomeriggio in TV?','E in prima serata?']);
   expect(q).toMatch(/TV.*prima serata/);
   expect(q).not.toContain('pomeriggio');
+});
+
+// [Codex] Regressione dal confronto del 2 gennaio. Una homepage può avere la data di oggi.
+it('[Codex] una homepage aggiornata non conferma le notizie del giorno', async () => {
+  const published_date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  tavily = () => Response.json({ results: [
+    { title: 'Prima pagina', url: 'https://www.esempio.it/', content: 'Risultati misti', published_date },
+  ], usage: { credits: 1 } });
+  ai = () => 'Fatti non verificati';
+  const r = await vai('Quali sono le notizie principali di oggi in Italia?');
+  expect(r.testo).toContain('data di oggi verificabile');
+  expect(r.testo).not.toContain('Fatti non verificati');
+  expect(r.web).toBe(false);
+  expect(chiamate.some(x => x.corpo?.messages)).toBe(false);
+});
+it('[Codex] nella rassegna esclude gli indici prima del limite e conserva i singoli articoli', () => {
+  const crea = (path: string) => ({ url: 'https://esempio.it'+path, content:'Testo', published_date:'2027-01-02' });
+  const generici = ['', '/', '/?utm_source=lettore', '/#oggi', '/index.html', '/home/', '/it', '/italia/', '/it/notizie/', '/news', '/index.php', '/ultime-notizie/'];
+  const puntuali = ['/articolo.html','/notizie/2027/01/02/evento', '/?p=531','/index.php?article_id=12','/it/notizie/nuova-linea-ferroviaria'];
+  const results = [...generici,...puntuali].map(crea);
+  expect(risultatiTavily({results},new Date('2027-01-02T09:00:00Z')).map(x=>x.url)).toEqual(puntuali.map(p=>crea(p).url));
+  expect(risultatiTavily({results}).map(x=>x.url)).toContain('https://esempio.it/');
 });
