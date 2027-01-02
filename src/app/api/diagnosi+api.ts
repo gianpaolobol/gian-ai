@@ -36,7 +36,7 @@ export const POST = rotta(async (req) => {
   } catch (e) {
     if (!(e instanceof Esaurito)) throw e;
     await quote.pausa(e.pause);
-    return Response.json({ ...s, esito: 'occupato o esaurito' });
+    return Response.json({ ...s, esito: 'nessuna risposta utilizzabile' });
   }
   });
 });
