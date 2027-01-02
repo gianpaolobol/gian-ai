@@ -268,6 +268,7 @@ function indiceRassegna(url: string) {
   const u = new URL(url);
   const percorso = u.pathname.toLowerCase().split('/').filter(Boolean);
   if (['it','en','it-it','en-us'].includes(percorso[0])) percorso.shift();
+  if (percorso.length === 2 && /^index(?:[.](?:html?|php|aspx?))?$/i.test(percorso[1])) percorso.pop();
   if (percorso.length > 1 || (percorso.length && !/^(?:index|home|homepage|italia|notizie|ultime-notizie|news|mondo|esteri|cronaca|politica|economia|sport)(?:\.(?:html?|php|aspx?))?$/.test(percorso[0]))) return false;
   return !['p','article_id','post_id'].some(k => /^[1-9]\d*$/.test(u.searchParams.get(k) ?? ''));
 }

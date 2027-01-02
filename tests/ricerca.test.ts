@@ -685,3 +685,18 @@ it('[Codex] nella rassegna esclude gli indici prima del limite e conserva i sing
   expect(risultatiTavily({results},new Date('2027-01-02T09:00:00Z')).map(x=>x.url)).toEqual(puntuali.map(p=>crea(p).url));
   expect(risultatiTavily({results}).map(x=>x.url)).toContain('https://esempio.it/');
 });
+it('[Codex] R2 con Dot, gli indici di sezione non prendono il posto degli articoli', () => {
+  const oggi = new Date('2027-01-02T09:00:00Z');
+  const crea = (path: string) => ({ url: 'https://esempio.it'+path, content:'Testo', published_date:'2027-01-02' });
+  for (const lingua of ['', '/it', '/en', '/it-it', '/en-us']) {
+    for (const sezione of ['news','notizie','italia','ultime-notizie','mondo','esteri','cronaca','politica','economia','sport']) {
+      const via = lingua+'/'+sezione+'/';
+      const results = ['index','index.htm','index.html','index.php','index.asp','index.aspx'].map(x=>crea(via+x));
+      expect(risultatiTavily({results}, oggi)).toEqual([]);
+      expect(risultatiTavily({results})).toHaveLength(results.length);
+      const articoli = ['index.php?p=12','titolo-della-notizia','2027/01/02/evento','evento/index.html'].map(x=>crea(via+x));
+      const indici = Array.from({length:10},(_,i)=>crea(via+'index.html?edizione='+i));
+      expect(risultatiTavily({results:[...indici,...articoli]},oggi).map(x=>x.url)).toEqual(articoli.map(x=>x.url));
+    }
+  }
+});
