@@ -51,3 +51,15 @@ it.each(['Previsioni DATA, nuvoloso, massima 9 gradi','Meteo Modena DATA: Pioggi
   expect(valide).toBe(365);
 });
 it.each(['Previsioni 1 gennaio 2027 a Modena','Previsioni 1 gennaio 2027: Modena','Previsioni 1 gennaio 2027. Modena: sole','Previsioni 1 gennaio 2027, pubblicato oggi'])('non eredita la città con %s', t=>expect(oggi(t,'Meteo Parma')).toEqual([]));
+it.each(['– Bologna: pioggia','- Bologna: temporali','(Bologna): pioggia','su Bologna: neve','sole, poi a Bologna neve','neve Bologna','sole su bologna','vento e pioggia (Bologna)'])('la previsione con altra località non eredita il titolo %s',coda=>{
+  for(const prefisso of ['Previsioni ','']){
+    expect(oggi(prefisso+'1 gennaio 2027 '+coda,'Meteo Parma')).toEqual([]);
+  }
+});
+it.each(['Previsioni 1 gennaio 2027 – Pioggia','1 gennaio 2027, nuvoloso, massima 9 gradi','1 gennaio 2027 sole','1 gennaio 2027: temperatura 4°C'])('eredità circoscritta a un bollettino %s',testo=>{
+  expect(oggi(testo,'Meteo Parma')).toHaveLength(1);
+});
+
+it.each(['– Bologna: pioggia','- Bologna: temporali','(Bologna): pioggia','su Bologna: neve'])('non confonde i comuni nemmeno con la città ripetuta nel testo %s',coda=>{
+  expect(oggi('Meteo Parma 1 gennaio 2027 '+coda,'Meteo Parma')).toEqual([]);
+});
