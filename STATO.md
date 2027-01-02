@@ -20,6 +20,8 @@ Assistente personale per iOS, Android e web, scritto e a voce, che sceglie fra p
 - Gian decide eventuali migrazioni e pubblicazione. La `0013` porta il tetto giornaliero del proprietario da 40 a 62 ricerche, gli invitati restano a 10. Confermare `RICERCA_0013=applicata` solo dopo la verifica sul database. Le disponibilità dei motori possono essere inferiori.
 - GitHub richiede la verifica della proprietà descritta in K1 prima del rilascio. Evitare trasferimenti e rinomine durante il lavoro. Motore 3D da foto spento in attesa dei prerequisiti Hugging Face e della decisione di Gian.
 
+[Codex] 2 gennaio 2027. Nella sola CI Supabase uso le porte locali 25431 e 25432 dopo il conflitto Docker sulla 54322. Nessun cambio al database online.
+
 ## Componenti condivisi
 - Usa da altri repository: profondità da foto di `piantalibera` (rete MoGe-2 convertita e procedimento). `MAPPA_COLLEGAMENTI.md` non è pubblica: va aggiornata da chi vi ha accesso.
 - Offre agli altri: orchestratore a costo zero (`src/server/orchestratore.ts` con lo schema SQL), servizio vocale (`server/voce/`), sfera (`src/components/Sfera.tsx`), modelli 3D (`src/solido/`), DWG/DXF/SVG e ricalco (`src/vettori/`), mappe e percorsi (`src/mappe/`).
