@@ -31,17 +31,22 @@ const date = /\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?|\d
 
 type Criterio = NonNullable<ReturnType<typeof criterioLocale>>;
 
-// Senza città nel corpo accettiamo solo una scheda con struttura nota.
-// Ogni parola dopo la data deve essere un dato meteo riconoscibile.
-const condizione = /^(?:pioggia|piogge|sereno|neve|nuvolos[oa]|temporali|sole|coperto|nebbia)(?: legger[ae]| intens[ae])?$/;
+// La stessa grammatica vale con e senza città nel testo. Dopo aver
+// isolato luogo e giorno, ogni dato deve essere riconoscibile.
+const condizione = /^(?:cielo )?(?:pioggia|piogge|sereno|neve|nuvolos[oa]|temporali|sole|coperto|nebbia|soleggiato|variabile)(?: legger[ae]| intens[ae])?$/;
 const misura = /^(?:(?:temperatura|massima|minima|max|min) )?\d{1,2}(?: gradi| c)$/;
-function scheda(voce:string, criterio:Criterio) {
+function bollettino(voce:string, criterio:Criterio, esplicito:boolean) {
   const parti=voce.split(criterio.data);
   if (parti.length!==2) return false;
-  const prima=normalizza(parti[0]);
-  if (!criterio.tempo) return /^(?:concerto|mostra|evento) il$/.test(prima) && !parti[1].trim();
-  if (prima && prima!=='previsioni') return false;
-  const dati=parti[1].replace(/^[\s,:–—-]+/,'').split(/[,/:–—]|\s+e\s+/i).map(normalizza);
+  const luogo=new RegExp('\\b(?:(?:a|ad|per|di) )?'+criterio.luogo+'\\b','g');
+  const pulisci=(testo:string)=>normalizza(testo).replace(luogo,' ').replace(/\s+/g,' ').trim();
+  const prima=pulisci(parti[0]).replace(/(?:^| )il$/,'');
+  const descrizione=condizione.test(prima) || misura.test(prima);
+  if (prima && !descrizione && !/^(?:meteo|previsioni(?: meteo)?)$/.test(prima)) return false;
+  const dopo=parti[1].replace(/^[\s,:–—-]+/,'');
+  if (!dopo) return esplicito && descrizione;
+  const dati=dopo.split(/[,/:–—]|\s+e\s+/i).map(pulisci);
+  if (esplicito && !dati[0] && dati.length>1) dati.shift();
   return dati.every(d=>condizione.test(d) || misura.test(d));
 }
 
@@ -55,14 +60,16 @@ export function pertinenti<T extends {titolo:string;testo:string}>(fonti:T[], cr
     const intestazione = voci.length===1 && [criterio.luogo,'meteo '+criterio.luogo].includes(normalizza(titolo));
     const valide = voci.filter(voce=>{
       if (editoriale.test(voce) || !criterio.data.test(voce) || voce.match(date)?.length!==1) return false;
-      const resto = voce.replace(new RegExp('\\b'+criterio.luogo+'\\b','gi'),'#')
-        .replace(/\b(?:Pioggia|Piogge|Sereno|Neve|Nuvolos[oa]|Temporali|Sole|Temperatur[ae])\b/g,'#');
-      if (/(?:\b(?:[Aa]|[Aa]d|[Pp]er|[Dd]a|[Dd]i|[Ee])|[,/:])\s+\p{Lu}/u.test(resto)) return false;
-      // In un bollettino anche il nome dopo il trattino può essere un altro comune.
-      if (criterio.tempo && /\b\p{Lu}\p{Ll}+/u.test(resto.replace(criterio.data,'#')
-        .replace(/\b(?:Meteo|Previsioni|Minima|Massima|Vento|Umidità|Coperto|Nebbia|Oggi|Domani|Sabato|Domenica|Lunedì|Martedì|Mercoledì|Giovedì|Venerdì|A|Per)(?!\p{L})/gu,'#'))) return false;
-      if (!contiene(voce) && !(intestazione && scheda(voce,criterio))) return false;
-      return criterio.tema.test(normalizza(voce)) || (intestazione && criterio.tema.test(normalizza(titolo)));
+      const esplicito=contiene(voce);
+      if (!esplicito && !intestazione) return false;
+      if (criterio.tempo) return bollettino(voce,criterio,esplicito);
+      if (!criterio.tema.test(normalizza(voce))) return false;
+      if (!esplicito) {
+        const [prima,dopo]=voce.split(criterio.data);
+        return /^(?:concerto|mostra|evento) il$/.test(normalizza(prima)) && dopo?.trim()==='';
+      }
+      const resto=voce.replace(new RegExp('\\b'+criterio.luogo+'\\b','gi'),'#');
+      return !/(?:\b(?:[Aa]|[Aa]d|[Pp]er|[Dd]a|[Dd]i|[Ee])|[,/:])\s+\p{Lu}/u.test(resto);
     });
     if (!valide.length) return [];
     return [{...f,titolo:intestazione ? titolo : criterio.luogo, testo:valide.join('. ')}];

@@ -63,3 +63,11 @@ it.each(['Previsioni 1 gennaio 2027 – Pioggia','1 gennaio 2027, nuvoloso, mass
 it.each(['– Bologna: pioggia','- Bologna: temporali','(Bologna): pioggia','su Bologna: neve'])('non confonde i comuni nemmeno con la città ripetuta nel testo %s',coda=>{
   expect(oggi('Meteo Parma 1 gennaio 2027 '+coda,'Meteo Parma')).toEqual([]);
 });
+it.each(['Bologna','BOLOGNA','bologna'])('la grafia di %s non cambia il filtro',citta=>{
+  for(const prefisso of ['Meteo Parma ','Previsioni Parma ','Previsioni ','','Parma il ']){
+    for (const voce of ['– CITTA: pioggia','- CITTA: temporali','(CITTA): pioggia','su CITTA: neve','sole e neve a CITTA']){
+      expect(oggi(prefisso+'1 gennaio 2027 '+voce.replace('CITTA',citta),'Meteo Parma')).toEqual([]);
+    }
+  }
+});
+it.each(['Pioggia a Parma il 1 gennaio 2027','Previsioni Parma 1 gennaio 2027, cielo sereno','Meteo per Parma 1 gennaio 2027, sole','1 gennaio 2027 a Parma: pioggia','PARMA 1 gennaio 2027: PIOGGIA'])('meteo locale esplicito %s', t=>expect(oggi(t)).toHaveLength(1));
