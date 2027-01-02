@@ -428,7 +428,7 @@ export async function rispondi(ricevuti: Messaggio[], quote: Quote, o0: Opzioni)
     const ammesse = stretta ? [] : [...sue.slice(-4), ...(!ristretta ? (o.ricordi ?? []).filter((r) => r.id > 0).map((r) => r.testo) : [])];
     const parole = soloAmmesse(chieste, ammesse) ? chieste : stretta ? paroleDa(ultima) : conSeguito(chiesteDaLui);
     /** Al motore vanno solo parole dell'utente: le ultime domande servono a capire «e domani?» o «controlla». */
-    const daCercare = stretta || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
+    const daCercare = stretta || domandaSemantica !== ultima || sue.length < 2 ? parole : `Domande precedenti, solo se servono a capire l’ultima: ${sue.slice(-4, -1).join(' / ')}\nDomanda: ${sue.at(-1)}${parole === sue.at(-1) ? '' : `\nParole utili: ${parole}`}`;
     // Link e social li legge solo Tavily: Groq non li apre e rischia di inventare.
     // Il link intero sta solo nella domanda appena arrivata: nella chat e per le AI è già oscurato.
     const riservato = linkPrivato(chiesto) && o.aperto && linkRiconosciuto(chiesto) && linkDaLeggere(chiesto) ? linkIn(chiesto) : null, link = riservato ?? linkIn(ultima);

@@ -168,7 +168,7 @@ export const server = createServer(async (req, res) => {
   if (p.endsWith('/audio/transcriptions')) { stato.chiamate.push('whisper'); const m = grezzo.toString('latin1'); stato.trascrizioni.push(Object.fromEntries(['model', 'language', 'prompt'].map((k) => [k, new RegExp(`name="${k}"\\r\\n\\r\\n([^\\r]*)`).exec(m)?.[1]])));
     if (stato.whisperRotto) return dai({}, 500);
     return dai({ text: 'Che tempo fa di solito a dicembre a Bologna?', duration: 3.2 }); }
-  if (p === '/search') { stato.ricerche.push(['tavily', j().query]); return dai({ results: [{ title: 'Meteo Modena', url: 'https://meteo.example.it/modena', content: 'Domani nuvoloso, massima 9 gradi' }] }); }
+  if (p === '/search') { stato.ricerche.push(['tavily', j().query]); return dai({ results: [{ title: 'Meteo Modena', url: 'https://meteo.example.it/modena', content: 'Previsioni ' + (j().query.match(/\d{1,2} [a-z]+ \d{4}/i)?.[0] ?? 'domani') + ', nuvoloso, massima 9 gradi' }] }); }
   if (p.includes('/ai/run/')) { stato.disegni.push(p.split('/').at(-1)); return dai({ result: { image: readFileSync('assets/icona.png').toString('base64') } }); }
   if (p.endsWith('/chat/completions')) {
     const c = j();

@@ -207,7 +207,10 @@ export function conSeguito(domande: string[]): string {
   const ultima = paroleDa(domande.at(-1) ?? ''), prima = paroleDa(domande.at(-2) ?? '');
   if (!prima || prima.length > 200 || DI_SE.test(domande.at(-2)!) || ultima.split(' ').length > 6 || !/^(e|ed|invece|anche|allora|ma)\b/i.test(ultima)) return ultima;
   const tempo = ultima.search(QUANDO) >= 0;
-  return paroleDa(`${(tempo ? prima.replace(QUANDO, ' ') : prima).replace(/[?!.\s]+$/, '')} ${ultima.replace(/^(e|ed|invece|anche|allora|ma)\s+/i, '')}`);
+  const fascia = /\b(?:tv|televisione|palinsest[oi])\b/i.test(prima) &&
+    /^(?:e|ed|invece|anche|allora|ma)\s+(?:stasera|questa sera|domani sera|in prima serata)[?!. ]*$/i.test(ultima);
+  const base = fascia ? prima.replace(/\b(?:(?:di|nel|al|del|della|in) )?(?:pomeriggio|mattina|mattino|prima serata|sera|stamattina|stasera|stanotte)\b/gi,' ') : prima;
+  return paroleDa(`${(tempo ? base.replace(QUANDO, ' ') : base).replace(/[?!.\s]+$/, '')} ${ultima.replace(/^(e|ed|invece|anche|allora|ma)\s+/i, '')}`);
 }
 
 /** Se l'AI chiede una ricerca restituisce le parole. */
@@ -238,7 +241,7 @@ export const RISULTATI = 10;
 // "Oggi" a Roma non coincide con le ultime 24 ore. Solo rassegne generiche.
 // Per previsioni, offerte, eventi e fonti specifiche la pubblicazione può essere molto precedente.
 export function rassegnaOggi(testo: string) {
-  return /^(?:(?:quali sono|mostrami|cerca|dammi|riassumi|leggi|trova) )?(?:le )?(?:(?:principali|ultime) )?(?:notizie|news)(?: principali)?(?: in italia| italiane| dal mondo)? (?:di )?oggi(?: in italia| dal mondo)?[?! .]*$/i.test(testo.trim().replace(/\s+/g,' '));
+  return /^(?:(?:quali sono|mostrami|cerca|dammi|riassumi|leggi|trova) )?(?:le )?(?:(?:principali|ultime) )?(?:notizie|news)(?: principali)?(?: in italia| italiane| dal mondo)? (?:di )?oggi(?: in italia| dal mondo)?(?:[?.!] (?:distingui|specifica) la data (?:degli eventi|dei fatti))?[?! .]*$/i.test(testo.trim().replace(/\s+/g,' '));
 }
 
 function delloStessoGiorno(data: unknown, ora: Date) {

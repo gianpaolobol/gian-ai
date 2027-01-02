@@ -606,6 +606,7 @@ it('[Codex] riassumi le notizie di oggi richiede articoli datati anche se Groq d
 it('[Codex] il seguito in prima serata consulta il web senza riprendere la vecchia fascia',async()=>{
   const r=await vai('',{messaggi:[{ruolo:'user',testo:'Programmi TV oggi pomeriggio?'},{ruolo:'assistant',testo:'Ecco.'},{ruolo:'user',testo:'E in prima serata?'}]});
   expect(r.web).toBe(true);
+  expect(JSON.stringify(chiamate[motori().indexOf('groq-web')].corpo)).not.toContain('pomeriggio');
   expect(motori()).toContain('groq-web');
 });
 it('[Codex] Excel con prezzi compilati da chi lo usa non richiede un listino esterno',async()=>{
@@ -639,4 +640,13 @@ it('[Codex] una pagina di un’altra città non alimenta il modello né la cache
   expect(motori()).toEqual(['tavily']);
   expect(r.testo).toContain('fonte coerente');
   expect(rpc.filter(x=>x.nome==='prenota_ricerca').every(x=>!x.a.p_impronta)).toBe(true);
+});
+it('[Codex] conserva il filtro temporale se si chiede la distinzione tra articolo e fatto',()=>{
+  expect(rassegnaOggi('Cerca le notizie di oggi dal mondo. Distingui la data degli eventi.')).toBe(true);
+  expect(rassegnaOggi('Cerca le notizie di oggi dal mondo. Confronta con ieri.')).toBe(false);
+});
+it('[Codex] cambia fascia anche nelle parole della ricerca TV',()=>{
+  const q=conSeguito(['Cosa c’è oggi pomeriggio in TV?','E in prima serata?']);
+  expect(q).toMatch(/TV.*prima serata/);
+  expect(q).not.toContain('pomeriggio');
 });
